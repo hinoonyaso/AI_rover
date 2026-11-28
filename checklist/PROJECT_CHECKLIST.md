@@ -465,9 +465,9 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 
 ## 16. MoveIt Servo / Visual Servoing (PRD `prd/moveit-servo.md` 승인 2026-11-28, TEST PLAN `prd/moveit-servo-test-plan.md`. Gazebo 먼저, 키보드 → 시각 서보, 제어 축 x·y·z·pitch)
 - [ ] S1 설치·설정·launch
-  - [ ] S1.1 호스트에 `ros-jazzy-moveit-servo` 설치(sudo, 사용자) + `setup/ENVIRONMENT_SETUP.md` 기록
-  - [ ] S1.2 `jetrover_manipulation/config/servo.yaml`(planning frame base_link, 끝점 end_effector_link, 출력 `/arm_controller/joint_trajectory`, use_sim_time)
-  - [ ] S1.3 `servo.launch.py`(robot_description·SRDF·kinematics 공유) + 0 명령 정지 확인
+  - [x] S1.1 호스트에 `ros-jazzy-moveit-servo` 설치(sudo, 사용자) + `setup/ENVIRONMENT_SETUP.md` 기록 — 2026-11-28 호스트·Jetson 모두 2.12.4. 호스트에 `pick_ik`도 필요(없으면 "No IK solver"로 안 움직임)
+  - [~] S1.2 (작성·Jetson 단독 기동 확인, Gazebo 미검증) `jetrover_manipulation/config/servo.yaml`(planning frame base_link, 끝점 end_effector_link, 출력 `/arm_controller/joint_trajectory`, use_sim_time)
+  - [~] S1.3 `servo.launch.py`(robot_description·SRDF·kinematics 공유) + 0 명령 정지 확인 — 0 명령 10 s 끝점 이동 0(2026-11-28 Gazebo). **홈 자세에서 정지 중에도 상태 코드 4(충돌 근접 감속)** → 어느 링크 쌍인지 확인 필요. 실행 `tools/sim/servo_trial_run.sh`(호스트)
 - [ ] S2 5축 x·y·z·pitch 축 제한 방식 결정(의사역행렬 그대로 / yaw 보정 / 자체 4D 야코비안) — 축별 이탈 측정 표
 - [ ] S3 키보드 Cartesian 조작 노드(`servo_keyboard.py`): 키→TwistStamped, 놓으면 0, 속도 상한, 단위시험
 - [ ] S4 안전: 관절 한계 여유·특이점 감속/정지·충돌(자기·바닥)·명령 timeout·작업 영역 상자
