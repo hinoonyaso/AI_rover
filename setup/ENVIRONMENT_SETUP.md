@@ -171,3 +171,9 @@ STM32 펌웨어(`firmware/rrc_m4`)의 micro-ROS 정적 라이브러리를 Jetson
 - USB GeneralPlus `1b3f:2008`, ALSA `plughw:CARD=Device,DEV=0`. `aplay`로 한국어 안내를 재생하고 사용자가 청취 확인했다. 시스템 기본 출력과 믹서 설정은 변경하지 않았다.
 - `~/.local/share/jetrover-tts/venv`: Python 3.12 venv, Piper 1.8.0 및 `tools/audio/requirements-jetson.txt` 고정 버전. `~/.local/share/jetrover-tts/voices/ko_KR-kss-medium.onnx`와 JSON. 설치·재현 명령, 모델 해시 및 라이선스는 `tools/audio/README.md`. 시스템 Python에 설치하지 않았다.
 - 음성 명령 파이프라인은 미구현; TTS 모델의 품질·지연과 상용 라이선스는 별도 평가가 필요하다.
+
+## 2026-11-28 — host PC: MoveIt Servo (Jetson 아님)
+- 이유: 체크리스트 16, `prd/moveit-servo.md` — Gazebo(호스트 전용)에서 팔 Cartesian 속도 제어·시각 서보.
+- 명령(host `sang@172.30.1.50`, sudo — 사용자 실행): `sudo apt install ros-jazzy-moveit-servo`
+- 확인: `ls /opt/ros/jazzy/share/moveit_servo` 존재, `ros2 pkg executables moveit_servo`에 `servo_node`.
+- 상태: **요청(미실행)** — 실행 후 결과를 여기 갱신. Jetson은 실기 Servo PRD 때 따로.

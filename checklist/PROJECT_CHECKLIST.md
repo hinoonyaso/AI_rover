@@ -463,12 +463,17 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [~] grasp success verification: 들어 올린 뒤 바닥을 다시 봐서 큐브가 남아 있으면 실패(시뮬레이션에서 실패 2/2·성공 6/6 판정 일치)
 - [ ] (고도화) AnyGrasp / GraspNet 계열 비교 — 우선순위 낮음
 
-## 16. MoveIt Servo / Visual Servoing
-- [ ] MoveIt Servo
-- [ ] Cartesian velocity
-- [ ] target pose error
-- [ ] Visual Servo loop
-- [ ] safety velocity limit
+## 16. MoveIt Servo / Visual Servoing (PRD `prd/moveit-servo.md` 승인 2026-11-28, TEST PLAN `prd/moveit-servo-test-plan.md`. Gazebo 먼저, 키보드 → 시각 서보, 제어 축 x·y·z·pitch)
+- [ ] S1 설치·설정·launch
+  - [ ] S1.1 호스트에 `ros-jazzy-moveit-servo` 설치(sudo, 사용자) + `setup/ENVIRONMENT_SETUP.md` 기록
+  - [ ] S1.2 `jetrover_manipulation/config/servo.yaml`(planning frame base_link, 끝점 end_effector_link, 출력 `/arm_controller/joint_trajectory`, use_sim_time)
+  - [ ] S1.3 `servo.launch.py`(robot_description·SRDF·kinematics 공유) + 0 명령 정지 확인
+- [ ] S2 5축 x·y·z·pitch 축 제한 방식 결정(의사역행렬 그대로 / yaw 보정 / 자체 4D 야코비안) — 축별 이탈 측정 표
+- [ ] S3 키보드 Cartesian 조작 노드(`servo_keyboard.py`): 키→TwistStamped, 놓으면 0, 속도 상한, 단위시험
+- [ ] S4 안전: 관절 한계 여유·특이점 감속/정지·충돌(자기·바닥)·명령 timeout·작업 영역 상자
+- [ ] S5 시각 서보 노드(`cube_servo.py`): `cubes/<색>` → 큐브 위 0.12 m 목표 비례 제어, 포화, 도착 판정, 검출 끊김 정지, 시간 제한, 단위시험 + Gazebo 3자리×3회
+- [ ] S6 시각 서보 도착 → `pick_detected.py` 집기 단계 연결 1회 이상 성공
+- [ ] (다음 PRD) 실기 팔 Servo: 짧은 이동 시간 스트리밍 명령 경로, 관절 읽기 주기, 지연 측정, L3
 
 ## 17. Mission Behavior Tree (BehaviorTree.CPP)
 - [~] Gazebo 경광등 점검: `prd/gazebo-stack-light.md`, 시험 `prd/gazebo-stack-light-test-plan.md` (2026-11-16 사용자 승인).
