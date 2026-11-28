@@ -1,0 +1,50 @@
+# MoveIt Servo settings for the JetRover arm in Gazebo (prd/moveit-servo.md, checklist 16).
+# Loaded under the `moveit_servo` namespace by launch/servo.launch.py. Gazebo only for now: the real
+# arm polls each servo every 0.3 s and moves over 2 s per command, too slow for a servo loop.
+# 한글: Gazebo용 MoveIt Servo 설정(PRD prd/moveit-servo.md). 실기 팔은 관절 읽기 0.3 s, 명령당 2 s라 아직 안 씀.
+
+move_group_name: arm                 # SRDF group: base_link -> end_effector_link (joint1..5)
+
+# Host Gazebo runs at ~0.45 real-time, so the loop and the latency allowance are relaxed.
+# 한글: 호스트 Gazebo 실시간 비율 약 0.45 → 주기와 지연 여유를 넉넉히.
+publish_period: 0.02                 # 50 Hz
+max_expected_latency: 0.2
+incoming_command_timeout: 0.2        # stop when the input stops / 입력이 끊기면 정지
+
+command_in_type: speed_units         # m/s and rad/s
+scale:
+  linear: 0.05                       # max 5 cm/s / 최대 5 cm/s
+  rotational: 0.3                    # max 0.3 rad/s
+  joint: 0.3
+apply_twist_commands_about_ee_frame: false
+
+cartesian_command_in_topic: ~/delta_twist_cmds
+joint_command_in_topic: ~/delta_joint_cmds
+pose_command_in_topic: ~/pose_target_cmds
+status_topic: ~/status
+joint_topic: /joint_states
+
+# Same trajectory controller name as the real bridge (Gazebo arm_mode:=moveit).
+# 한글: 실기 브리지와 같은 이름의 궤적 컨트롤러(Gazebo arm_mode:=moveit).
+command_out_topic: /arm_controller/joint_trajectory
+command_out_type: trajectory_msgs/JointTrajectory
+publish_joint_positions: true
+publish_joint_velocities: true
+publish_joint_accelerations: false
+
+use_smoothing: true
+smoothing_filter_plugin_name: online_signal_smoothing::ButterworthFilterPlugin
+
+# Safety: decelerate/stop near joint limits, singularities and collisions.
+# 한글: 관절 한계·특이점·충돌 근처에서 감속/정지.
+joint_limit_margins: [0.1]
+halt_all_joints_in_cartesian_mode: true
+lower_singularity_threshold: 17.0
+hard_stop_singularity_threshold: 30.0
+leaving_singularity_threshold_multiplier: 2.0
+check_collisions: true
+collision_check_rate: 10.0
+self_collision_proximity_threshold: 0.01
+scene_collision_proximity_threshold: 0.03
+is_primary_planning_scene_monitor: true
+check_octomap_collisions: false

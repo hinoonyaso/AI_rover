@@ -176,4 +176,4 @@ STM32 펌웨어(`firmware/rrc_m4`)의 micro-ROS 정적 라이브러리를 Jetson
 - 이유: 체크리스트 16, `prd/moveit-servo.md` — Gazebo(호스트 전용)에서 팔 Cartesian 속도 제어·시각 서보.
 - 명령(host `sang@172.30.1.50`, sudo — 사용자 실행): `sudo apt install ros-jazzy-moveit-servo`
 - 확인: `ls /opt/ros/jazzy/share/moveit_servo` 존재, `ros2 pkg executables moveit_servo`에 `servo_node`.
-- 상태: **요청(미실행)** — 실행 후 결과를 여기 갱신. Jetson은 실기 Servo PRD 때 따로.
+- 상태: **Jetson에 먼저 설치됨(2026-11-28 사용자, `ros-jazzy-moveit-servo` 2.12.4, `servo_node` 확인)** — 실기 Servo PRD 때 쓰고, 지금은 설정 형식 확인·launch 단독 기동 시험용. **호스트는 요청(미실행)** — Gazebo가 호스트 loopback DDS로 격리돼 있어 Servo도 호스트에서 돌아야 한다.
