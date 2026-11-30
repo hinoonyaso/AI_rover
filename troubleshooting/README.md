@@ -97,3 +97,4 @@
 - [063 음성 호출어 오인식](063-voice-wake-recognition.md) — 보드 호출어 `hello hi wonder`로 해결, 로봇 마이크 경로 연결·비프 잔향 오인식 수정. 오탐률·소음 인식률은 남음.
 - [064 RAG 조사 붙은 질문 유보](064-rag-korean-particle-abstain.md) — "라이다가…"가 근거 없음 처리; 끝 조사 제거 + 일반어 제외로 해결.
 - [065 Jetson Gazebo 임무 시간 초과](065-gazebo-jetson-slow-realtime.md) — 과부하로 Gazebo 약 1/5 실시간; 구간 제한을 시뮬 시간으로, START_OCCUPIED 1회 재시도.
+- [066 MoveIt Servo 5축 팔 정지](066-moveit-servo-5dof.md) — twist 입력은 특이점 계산이 6축 가정이라 불가(구조적), 홈 자세 손가락-카메라 받침 6.5 mm로 근접 감속; 근접 0.005로 해결, Cartesian은 자체 변환 → 관절 조그.
