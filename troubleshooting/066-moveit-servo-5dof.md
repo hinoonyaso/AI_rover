@@ -25,3 +25,9 @@
 ## 확인·재발 방지
 - 5축 미만 팔에 Servo를 쓸 때는 twist 입력을 쓰지 않는다. 근접 기준은 홈 자세 최소 자기 거리보다 작게(지금 6.5 mm).
 - 그리퍼를 더 닫거나 joint5를 돌리면 손가락-카메라 받침 거리가 바뀐다 — 실제 접근은 5 mm 기준과 충돌 검사가 막는다.
+
+## 추가 (같은 날): Gazebo 궤적 컨트롤러가 Servo 궤적을 거부
+- 증상: 변환 노드로 움직이기 시작했지만 약 4회 중 1회는 측정 구간에 0 이동이고 그 뒤에 움직였다(숙임 2회차 −2.5° 후 다음 회차 시작 전 −22°). 이탈 1.2~2.6 cm.
+- 원인: 명령·Servo 출력·관절값 타임라인 — Servo가 50 Hz로 궤적을 보내는 2.3 s 동안 관절 변화 0, 명령이 끝나자 0.5 s 안에 최종값으로 이동. Gazebo 로그 "Velocity of last trajectory point of joint joint2 is not zero" — JointTrajectoryController 기본값이 끝점 속도 ≠ 0 궤적을 거부.
+- 해결: `jetrover_gazebo/config/sim_controllers.yaml` `arm_controller`에 `allow_nonzero_velocity_at_trajectory_end: true`. 이후 16회 모두 이동, 거부 0, 이탈 ≤ 7.2 mm(`docs/benchmarks/sim/moveit_servo_20261130.md`). 실기 팔 경로(trajectory_bridge → base_node)는 이 컨트롤러를 쓰지 않는다.
+- 남음: 이동이 명령의 50~74 %(원인 미확인).

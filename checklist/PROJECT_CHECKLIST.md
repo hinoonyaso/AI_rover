@@ -468,7 +468,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] S1.1 호스트에 `ros-jazzy-moveit-servo` 설치(sudo, 사용자) + `setup/ENVIRONMENT_SETUP.md` 기록 — 2026-11-28 호스트·Jetson 모두 2.12.4. 호스트에 `pick_ik`도 필요(없으면 "No IK solver"로 안 움직임)
   - [~] S1.2 (작성·Jetson 단독 기동 확인, Gazebo 미검증) `jetrover_manipulation/config/servo.yaml`(planning frame base_link, 끝점 end_effector_link, 출력 `/arm_controller/joint_trajectory`, use_sim_time)
   - [~] S1.3 `servo.launch.py`(robot_description·SRDF·kinematics 공유) + 0 명령 정지 확인 — 0 명령 10 s 끝점 이동 0(2026-11-28 Gazebo). 홈 자세 코드 4(근접 감속) 원인 = 그리퍼 손가락 `r_link`↔카메라 받침 6.5 mm → `self_collision_proximity_threshold` 0.005로 해결(관절 조그 0.257/0.3 rad, troubleshooting/066). 실행 `tools/sim/servo_trial_run.sh`(호스트)
-- [~] S2 5축 x·y·z·pitch 축 제한 방식 결정 — 2026-11-30: **Servo twist 입력은 5축 팔에서 구조적으로 불가**(특이점 계산이 6축 가정, 범위 밖 읽기 → 항상 비상정지, 임계값 무관, troubleshooting/066). 관절 조그 입력은 동작 → 후보: 자체 4행 야코비안 변환 → Servo 관절 조그(안전 기능은 Servo 유지). 축별 이탈 측정 표는 변환 구현 후
+- [~] S2 5축 x·y·z·pitch 축 제한 방식 결정 — 2026-11-30: **Servo twist 입력은 5축 팔에서 구조적으로 불가**(특이점 계산이 6축 가정, 범위 밖 읽기 → 항상 비상정지, 임계값 무관, troubleshooting/066). 관절 조그 입력은 동작 → 후보: 자체 4행 야코비안 변환 → Servo 관절 조그(안전 기능은 Servo 유지). **2026-11-30 구현·측정**: `servo_cartesian_bridge.py`(4×4 야코비안 DLS → joint1~4 관절 조그, 단위시험 6) + Gazebo 컨트롤러 끝점 속도 허용. 시작 자세 joint2 −0.4/joint3 1.3/joint4 1.2에서 16회: 이탈 ≤ 7.2 mm 16/16, 정지 ≤ 0.5 s, 이동 비율 x·y 0.71~0.74 / **z·숙임 0.50~0.68(미달)** — 원인 확인 남음(`docs/benchmarks/sim/moveit_servo_20261130.md`)
 - [ ] S3 키보드 Cartesian 조작 노드(`servo_keyboard.py`): 키→TwistStamped, 놓으면 0, 속도 상한, 단위시험
 - [ ] S4 안전: 관절 한계 여유·특이점 감속/정지·충돌(자기·바닥)·명령 timeout·작업 영역 상자
 - [ ] S5 시각 서보 노드(`cube_servo.py`): `cubes/<색>` → 큐브 위 0.12 m 목표 비례 제어, 포화, 도착 판정, 검출 끊김 정지, 시간 제한, 단위시험 + Gazebo 3자리×3회
