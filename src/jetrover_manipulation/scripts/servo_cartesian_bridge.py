@@ -109,6 +109,7 @@ def twist_to_task(linear, angular, joint1):
 
 def main():
     import rclpy
+    import rclpy.executors
     from control_msgs.msg import JointJog
     from geometry_msgs.msg import TwistStamped
     from moveit_msgs.srv import ServoCommandType
@@ -186,8 +187,8 @@ def main():
     node = Bridge()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
-        pass
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass   # launch stop (SIGINT) / launch 종료
     finally:
         node.destroy_node()
         rclpy.try_shutdown()

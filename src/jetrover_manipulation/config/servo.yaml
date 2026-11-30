@@ -37,7 +37,11 @@ smoothing_filter_plugin_name: online_signal_smoothing::ButterworthFilterPlugin
 
 # Safety: decelerate/stop near joint limits, singularities and collisions.
 # 한글: 관절 한계·특이점·충돌 근처에서 감속/정지.
-joint_limit_margins: [0.1]
+# 0.1 -> 0.03 (2026-11-30): MoveIt limits are +-1.70 and the home pose has joint3 = 1.663, so with 0.1 the arm
+# was "at the limit" (1.60) at home and any command nudging joint3 up halted every joint (code 6). 1.67 stays
+# inside base_node's pulse clamp (+-1.676). 한글: 0.1이면 홈 자세(joint3 1.663)가 이미 한계(1.60) 안이라 모든 관절이
+# 멈췄다 → 0.03(1.67, 실기 펄스 제한 1.676 안쪽).
+joint_limit_margins: [0.03]
 halt_all_joints_in_cartesian_mode: true
 lower_singularity_threshold: 17.0
 hard_stop_singularity_threshold: 30.0

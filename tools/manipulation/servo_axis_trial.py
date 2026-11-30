@@ -107,14 +107,14 @@ def main():
             last = now
         p1, pitch1 = ee_pose()
         d = p1 - p0
-        expected = args.speed * args.seconds
+        expected = task[idx] * args.seconds      # signed: even runs go back / 부호 포함(짝수 회차는 되돌아감)
         if idx < 3:
             along = float(d[idx])
             off = float(np.linalg.norm(np.delete(d, idx)))
         else:
             along = pitch1 - pitch0
             off = float(np.linalg.norm(d))
-        row = {'axis': args.axis, 'speed': args.speed, 'seconds': args.seconds, 'run': run + 1,
+        row = {'axis': args.axis, 'speed': float(task[idx]), 'seconds': args.seconds, 'run': run + 1,
                'expected': round(expected, 4), 'along': round(along, 4),
                'ratio': round(along / expected, 3) if expected else None,
                'off_axis_m': round(off, 4), 'pitch_change_deg': round(math.degrees(pitch1 - pitch0), 2),
