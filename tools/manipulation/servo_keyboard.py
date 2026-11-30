@@ -34,19 +34,18 @@ def main():
     import rclpy
     from rclpy.parameter import Parameter
     from geometry_msgs.msg import TwistStamped
-    from moveit_msgs.srv import ServoCommandType
     from sensor_msgs.msg import JointState
 
     rclpy.init()
     node = rclpy.create_node('servo_keyboard', parameter_overrides=[Parameter('use_sim_time', value=True)])
     joints = {}
     node.create_subscription(JointState, '/joint_states', lambda m: joints.update(zip(m.name, m.position)), 10)
-    pub = node.create_publisher(TwistStamped, args.servo + '/delta_twist_cmds', 10)
-    switch = node.create_client(ServoCommandType, args.servo + '/switch_command_type')
-    if not switch.wait_for_service(timeout_sec=10.0):
-        sys.exit(f'no {args.servo}/switch_command_type (servo.launch.py running?)')
-    fut = switch.call_async(ServoCommandType.Request(command_type=ServoCommandType.Request.TWIST))
-    rclpy.spin_until_future_complete(node, fut, timeout_sec=5.0)
+    pub = node.create_publisher(TwistStamped, '/servo_cartesian_bridge/cmd', 10)
+    t_wait = time.time()
+    while pub.get_subscription_count() == 0 and time.time() - t_wait < 10:
+        rclpy.spin_once(node, timeout_sec=0.1)
+    if pub.get_subscription_count() == 0:
+        sys.exit('no /servo_cartesian_bridge/cmd subscriber (servo.launch.py running?)')
     print(__doc__.split('\n\n')[2])
 
     task, last_key = np.zeros(4), 0.0

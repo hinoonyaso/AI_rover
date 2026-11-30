@@ -5,8 +5,8 @@
 
   python3 tools/manipulation/servo_axis_trial.py --axis x --speed 0.03 --seconds 3 [--repeat 3] [--json out.jsonl]
 
-Needs Gazebo (arm_mode:=moveit) and `ros2 launch jetrover_manipulation servo.launch.py`. Switches
-the servo to twist mode, commands one task axis (x/y/z in base_link, or tool pitch) for --seconds of
+Needs Gazebo (arm_mode:=moveit) and `ros2 launch jetrover_manipulation servo.launch.py`. Sends
+/servo_cartesian_bridge/cmd (troubleshooting/066), commands one task axis (x/y/z in base_link, or tool pitch) for --seconds of
 SIM time, then zero, and reports the end-effector displacement (TF base_link -> end_effector_link):
 commanded-axis ratio to speed*seconds, off-axis drift and the servo status codes seen.
 """
@@ -39,7 +39,6 @@ def main():
     from rclpy.parameter import Parameter
     from geometry_msgs.msg import TwistStamped
     from moveit_msgs.msg import ServoStatus
-    from moveit_msgs.srv import ServoCommandType
     from sensor_msgs.msg import JointState
     import tf2_ros
 
@@ -50,8 +49,7 @@ def main():
     joints, codes = {}, []
     node.create_subscription(JointState, '/joint_states', lambda m: joints.update(zip(m.name, m.position)), 10)
     node.create_subscription(ServoStatus, args.servo + '/status', lambda m: codes.append(m.code), 10)
-    pub = node.create_publisher(TwistStamped, args.servo + '/delta_twist_cmds', 10)
-    switch = node.create_client(ServoCommandType, args.servo + '/switch_command_type')
+    pub = node.create_publisher(TwistStamped, '/servo_cartesian_bridge/cmd', 10)
 
     def spin_for(sim_s):
         end = node.get_clock().now().nanoseconds + int(sim_s * 1e9)
@@ -71,12 +69,12 @@ def main():
         msg.twist.angular.x, msg.twist.angular.y, msg.twist.angular.z = (float(v) for v in ang)
         pub.publish(msg)
 
-    if not switch.wait_for_service(timeout_sec=10.0):
-        sys.exit(f'no {args.servo}/switch_command_type (servo.launch.py running?)')
-    fut = switch.call_async(ServoCommandType.Request(command_type=ServoCommandType.Request.TWIST))
-    rclpy.spin_until_future_complete(node, fut, timeout_sec=5.0)
-    if not fut.result() or not fut.result().success:
-        sys.exit('could not switch the servo to twist mode')
+    # Wait for the cartesian bridge (servo.launch.py) to listen. / 변환 노드가 구독할 때까지 대기.
+    t_wait = time.time()
+    while pub.get_subscription_count() == 0 and time.time() - t_wait < 10:
+        rclpy.spin_once(node, timeout_sec=0.1)
+    if pub.get_subscription_count() == 0:
+        sys.exit('no /servo_cartesian_bridge/cmd subscriber (servo.launch.py running?)')
     start = time.time()
     while ('joint1' not in joints or not buf.can_transform('base_link', 'end_effector_link', rclpy.time.Time())) \
             and time.time() - start < 10:
