@@ -33,11 +33,17 @@ def main():
     ap.add_argument('--repeat', type=int, default=1)
     ap.add_argument('--servo', default='/servo_node')
     ap.add_argument('--json', default=None, help='append one JSON line per run')
+    # Start away from joint limits: the home pose has joint3 1.663, at the limit (troubleshooting/066).
+    # 한글: 관절 한계에서 먼 자세에서 시작(홈 자세 joint3 1.663은 한계에 붙어 있다).
+    ap.add_argument('--start-joints', type=float, nargs=5, default=None, metavar='Q',
+                    help='joint1..5 to reach first (one 4 s trajectory to arm_controller), e.g. 0 -0.4 1.3 1.2 0')
     args = ap.parse_args()
 
     import rclpy
     from rclpy.parameter import Parameter
     from geometry_msgs.msg import TwistStamped
+    from builtin_interfaces.msg import Duration
+    from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
     from moveit_msgs.msg import ServoStatus
     from sensor_msgs.msg import JointState
     import tf2_ros
@@ -50,6 +56,7 @@ def main():
     node.create_subscription(JointState, '/joint_states', lambda m: joints.update(zip(m.name, m.position)), 10)
     node.create_subscription(ServoStatus, args.servo + '/status', lambda m: codes.append(m.code), 10)
     pub = node.create_publisher(TwistStamped, '/servo_cartesian_bridge/cmd', 10)
+    arm = node.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 10)
 
     def spin_for(sim_s):
         end = node.get_clock().now().nanoseconds + int(sim_s * 1e9)
@@ -79,6 +86,20 @@ def main():
     while ('joint1' not in joints or not buf.can_transform('base_link', 'end_effector_link', rclpy.time.Time())) \
             and time.time() - start < 10:
         rclpy.spin_once(node, timeout_sec=0.1)
+
+    names = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5']
+    if args.start_joints:
+        # Joint-space P control through Servo (limits/collisions still checked). / Servo 관절 조그로 시작 자세까지.
+        # One trajectory point straight to the Gazebo arm controller (4 s). Driving there through Servo joint
+        # jog with a P loop overshot (joint3 ended at -1.56 instead of 1.3, 2026-11-30): Servo integrates its own
+        # state. 한글: Gazebo 팔 컨트롤러에 궤적 한 점(4 s). Servo 관절 조그 P 제어는 크게 지나쳤다.
+        traj = JointTrajectory(joint_names=names)
+        traj.points = [JointTrajectoryPoint(positions=[float(v) for v in args.start_joints],
+                                            time_from_start=Duration(sec=4))]
+        arm.publish(traj)
+        spin_for(6.0)
+        spin_for(1.0)
+        print('start joints', {n: round(joints[n], 3) for n in names}, file=sys.stderr)
 
     idx = AXES[args.axis]
     task = np.zeros(4)
@@ -119,7 +140,8 @@ def main():
                'ratio': round(along / expected, 3) if expected else None,
                'off_axis_m': round(off, 4), 'pitch_change_deg': round(math.degrees(pitch1 - pitch0), 2),
                'stop_after_s': stop_after, 'status_codes': sorted(set(codes)),
-               'start_xyz': [round(v, 3) for v in p0], 'start_pitch_deg': round(math.degrees(pitch0), 1)}
+               'delta_xyz': [round(float(v), 4) for v in d], 'start_xyz': [round(v, 3) for v in p0],
+               'start_pitch_deg': round(math.degrees(pitch0), 1)}
         print(json.dumps(row))
         if args.json:
             with open(args.json, 'a') as f:
