@@ -146,11 +146,50 @@ def inspection_nav_params(directory):
     return target
 
 
+SCENARIOS = {    # fixture state per scenario / 시나리오별 모형 상태
+    'gauge': {'normal': {'value': 3.2}, 'abnormal': {'value': 7.5}},
+    'valve': {'normal': {'angle': 0.0}, 'abnormal': {'angle': 90.0}},
+    'aisle': {'normal': {'box': None}, 'abnormal': {'box': 0.05}},
+}
+
+
+def spawn_station_fixture(kind, scenario, env, log):
+    """Spawn the gauge / valve / aisle fixture for the scenario (I7). / 시나리오의 점검 모형을 띄운다."""
+    sys.path.insert(0, str(ROOT / 'tools/mission'))
+    import make_inspection_fixture as fixture
+    from check_inspection_station import fixture_pose
+    station = fixture.station(kind)
+    setting = SCENARIOS[kind][scenario]
+    if kind in ('gauge', 'valve'):
+        name, pose = station['fixture']['name'], fixture_pose(station['fixture'])
+        text = (fixture.gauge_sdf(setting['value'], station) if kind == 'gauge'
+                else fixture.valve_sdf(setting['angle'], station))
+    else:
+        boxes = []
+        if setting['box']:
+            cx, cy = (sum(p[i] for p in station['aisle']['polygon']) / len(station['aisle']['polygon']) for i in (0, 1))
+            boxes = [(cx - 0.05, cx + 0.05, cy - 0.05, cy + 0.05, setting['box'])]
+        text, name, pose = fixture.aisle_sdf(boxes), 'inspection_aisle_objects', (0, 0, 0, 0, 0, 0)
+    path = Path(tempfile.mkdtemp(prefix='jetinspect-fixture-')) / f'{name}.sdf'
+    path.write_text(text)
+    x, y, z, roll, pitch, yaw = (f'{v:.5f}' for v in pose)
+    # `create` ignores the SDF model pose, so the pose goes on the command line (I5).
+    # 한글: create는 SDF 안의 자세를 무시하므로 자세를 인자로 넘긴다.
+    run_checked(['ros2', 'run', 'ros_gz_sim', 'create', '-world', 'jetrover_room', '-file', str(path), '-name', name,
+                 '-x', x, '-y', y, '-z', z, '-R', roll, '-P', pitch, '-Y', yaw], env, log, 30)
+
+
 def main():
     """Prepare, run, and clean up an isolated Gazebo mission. / 격리 Gazebo 임무를 준비·실행·정리한다."""
     require_simulation()
-    if len(sys.argv) != 2 or sys.argv[1] not in ('navigate_demo', 'inspect_stack_light', 'return_to_start'):
+    # Station kinds take an optional scenario that sets the fixture: normal / abnormal (I7).
+    # 한글: 점검 지점 임무는 모형 상태를 정하는 시나리오(normal/abnormal)를 선택적으로 받는다.
+    station_kinds = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
+    if (len(sys.argv) not in (2, 3) or sys.argv[1] not in ('navigate_demo', 'inspect_stack_light', 'return_to_start',
+                                                           *station_kinds)
+            or (len(sys.argv) == 3 and (sys.argv[1] not in station_kinds or sys.argv[2] not in ('normal', 'abnormal')))):
         raise ValueError('unsupported simulated mission')
+    scenario = sys.argv[2] if len(sys.argv) == 3 else 'normal'
     env = os.environ.copy()
     if not env.get('GZ_PARTITION', '').startswith('jetinspect_dashboard_'):
         raise RuntimeError('dedicated Gazebo partition required')
@@ -190,7 +229,9 @@ def main():
                     setup.flush()
                     if 'data: true' not in (directory / 'setup.log').read_text(errors='replace'):
                         raise RuntimeError('gazebo_fixture_unavailable')
-                nav_params = (inspection_nav_params(directory) if sys.argv[1] == 'inspect_stack_light'
+                if sys.argv[1] in station_kinds:
+                    spawn_station_fixture(sys.argv[1][len('inspect_'):], scenario, env, setup)
+                nav_params = (inspection_nav_params(directory) if sys.argv[1] in ('inspect_stack_light', *station_kinds)
                               else navigation_nav_params(directory))
                 nav = subprocess.Popen(['ros2', 'launch', 'jetrover_navigation', 'nav2.launch.py', 'use_sim_time:=true',
                                         f'params_file:={nav_params}', 'precise_approach:=false'],
@@ -200,6 +241,8 @@ def main():
                 args = ['/usr/bin/python3', str(ROOT / 'tools/mission/gazebo_nav_trial.py'), '--managed']
                 if sys.argv[1] == 'inspect_stack_light':
                     args.append('--inspect')
+                if sys.argv[1] in station_kinds:
+                    args.append('--inspect-' + sys.argv[1][len('inspect_'):])
                 if sys.argv[1] == 'return_to_start':
                     args.append('--return')
                 else:

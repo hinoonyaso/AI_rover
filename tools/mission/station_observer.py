@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+# 한글: 점검 지점(게이지·밸브·안전통로) 관측기(prd/equipment-inspection.md I7). Gazebo 임무가 점검 자세에 도착한 뒤
+#       로봇 카메라 영상(통로는 깊이 + TF)을 모아 등록 파일의 판정기로 판정한다. 판정 불가면 확인 불가로 끝내고
+#       정상으로 보고하지 않는다.
+"""Station observer for gauge / valve / aisle missions (prd/equipment-inspection.md I7).
+
+After the robot reaches the station pose, collect robot camera frames (the aisle also needs depth, camera
+info and TF map -> camera) and judge them with the registry settings. Until the verdict is known it keeps
+collecting; on timeout it returns 'unavailable' with diagnostics. Never reports unknown as normal.
+"""
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'src/jetrover_perception/scripts'))
+import aisle_check  # noqa: E402
+import gauge_reader  # noqa: E402
+import inspection_stations  # noqa: E402
+import valve_state  # noqa: E402
+
+KINDS = ('gauge', 'valve', 'aisle')
+WINDOW = 8                     # frames judged together / 함께 판정하는 프레임 수
+MIN_GAP_S = 0.2                # spacing between kept frames (sim time) / 프레임 간격
+
+
+def station_for(kind, registry=None):
+    """First registered station of this type. / 해당 종류의 첫 등록 지점."""
+    stations = registry or inspection_stations.load(ROOT / 'src/jetrover_perception/config/inspection_stations.yaml')
+    return next(s for s in stations.values() if s['type'] == kind)
+
+
+def summarize(kind, station, verdict):
+    """Compact, validated-shape result for the mission record. / 임무 기록용 요약."""
+    out = {'station': station['id'], 'type': kind, 'state': verdict['state'],
+           'frames': verdict.get('frames'), 'read_frames': verdict.get('read_frames')}
+    if kind == 'gauge':
+        out.update(value=verdict['value'], unit=verdict['unit'], normal_range=verdict['normal_range'])
+    elif kind == 'valve':
+        out.update(valve=verdict['valve'], normal_state=verdict['normal_state'],
+                   angle_to_pipe_deg=verdict['angle_to_pipe_deg'])
+    else:
+        out.update(aisle=verdict['aisle'], coverage=verdict['coverage'],
+                   objects=[{k: o[k] for k in ('x', 'y', 'size_x', 'size_y', 'height')} for o in verdict['objects']])
+    return out
+
+
+def judge(kind, station, colour, depth_frames):
+    if kind == 'gauge':
+        return gauge_reader.read(colour, tuple(station['roi']), station['gauge'])
+    if kind == 'valve':
+        return valve_state.read(colour, tuple(station['roi']), station['valve'])
+    return aisle_check.read(depth_frames, station['aisle'])
+
+
+def observe(node, kind, stop_requested, timeout=30.0):
+    """{'status': 'observed', 'inspection': {...}} / {'status': 'canceled'} / {'status': 'unavailable', ...}."""
+    import rclpy
+    from rclpy.qos import qos_profile_sensor_data
+    from sensor_msgs.msg import CameraInfo, Image
+    from tf2_ros import Buffer, TransformException, TransformListener
+
+    station = station_for(kind)
+    colour, depth, info = [], [], []
+    last = {'colour': -1e9, 'depth': -1e9}
+    counts = {'colour': 0, 'depth': 0, 'tf_missing': 0}
+    buf = Buffer()
+    listener = TransformListener(buf, node)
+
+    def now_s():
+        return node.get_clock().now().nanoseconds / 1e9
+
+    def on_colour(m):
+        counts['colour'] += 1
+        if m.encoding != 'rgb8' or now_s() - last['colour'] < MIN_GAP_S:
+            return
+        last['colour'] = now_s()
+        colour.append(np.frombuffer(m.data, np.uint8).reshape(m.height, m.width, 3).copy())
+        del colour[:-WINDOW]
+
+    def on_depth(m):
+        counts['depth'] += 1
+        if m.encoding != '32FC1' or not info or now_s() - last['depth'] < MIN_GAP_S:
+            return
+        try:
+            t = buf.lookup_transform('map', m.header.frame_id, rclpy.time.Time())
+        except TransformException:
+            counts['tf_missing'] += 1
+            return
+        last['depth'] = now_s()
+        q, p = t.transform.rotation, t.transform.translation
+        x, y, z, w = q.x, q.y, q.z, q.w
+        tf = np.eye(4)
+        tf[:3, :3] = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+        tf[:3, 3] = [p.x, p.y, p.z]
+        d = np.frombuffer(m.data, np.float32).reshape(m.height, m.width)
+        mm = np.nan_to_num(d * 1000.0, nan=0, posinf=0, neginf=0).clip(0, 65535).astype(np.uint16)
+        k = info[-1].k
+        depth.append(aisle_check.depth_to_map(mm, (k[0], k[4], k[2], k[5]), tf))
+        del depth[:-WINDOW]
+
+    subs = [node.create_subscription(Image, '/depth_cam/color/image_raw', on_colour, qos_profile_sensor_data)]
+    if kind == 'aisle':
+        subs += [node.create_subscription(Image, '/depth_cam/sim/depth_float', on_depth, qos_profile_sensor_data),
+                 node.create_subscription(CameraInfo, '/depth_cam/sim/camera_info', info.append, qos_profile_sensor_data)]
+    verdict = {'state': 'unknown', 'reason': 'no_frames'}
+    try:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if stop_requested():
+                return {'status': 'canceled', 'reason': 'inspection_canceled'}
+            rclpy.spin_once(node, timeout_sec=0.1)
+            frames = depth if kind == 'aisle' else colour
+            if len(frames) >= WINDOW:
+                verdict = judge(kind, station, colour, depth)
+                if verdict['state'] != 'unknown':
+                    return {'status': 'observed', 'inspection': summarize(kind, station, verdict)}
+                frames.clear()            # judge a fresh window next / 새 창으로 다시 판정
+        diagnostics = {'station': station['id'], 'type': kind, 'reason': verdict.get('reason', 'no_frames'),
+                       'frame_reasons': verdict.get('frame_reasons', []), **counts}
+        print(f'INSPECTION_DIAGNOSTIC {diagnostics}', flush=True)
+        return {'status': 'unavailable', 'reason': 'inspection_unconfirmed', 'diagnostics': diagnostics}
+    finally:
+        for s in subs:
+            node.destroy_subscription(s)
+        del listener

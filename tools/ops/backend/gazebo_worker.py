@@ -23,10 +23,15 @@ GAZEBO_ROOT = os.environ.get('JETINSPECT_GAZEBO_ROOT', '~/AI_rover')
 POSE_FILE = Path.home() / '.local/share/jetinspect-ops/run/gazebo-pose.json'
 
 
-def remote_command(kind):
+STATION_KINDS = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
+KINDS = ('navigate_demo', 'inspect_stack_light', 'return_to_start', *STATION_KINDS)
+
+
+def remote_command(kind, scenario=None):
     """SSH argv that runs the managed session on the Gazebo host. / 호스트에서 관리 세션을 실행하는 SSH 명령."""
-    if kind not in ('navigate_demo', 'inspect_stack_light', 'return_to_start'):
+    if kind not in KINDS or (scenario is not None and (kind not in STATION_KINDS or scenario not in ('normal', 'abnormal'))):
         raise ValueError('unsupported kind')
+    suffix = f' {scenario}' if scenario else ''
     root = GAZEBO_ROOT if GAZEBO_ROOT.startswith('~/') else shlex.quote(GAZEBO_ROOT)
     script = (
         'set -e; unset ROS_STATIC_PEERS ROS_DISCOVERY_SERVER FASTDDS_DEFAULT_PROFILES_FILE CYCLONEDDS_URI '
@@ -36,7 +41,7 @@ def remote_command(kind):
         'GZ_IP=127.0.0.1 FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/tools/mission/fastdds-loopback.xml" '
         f'GZ_PARTITION=jetinspect_dashboard_{uuid4().hex}; '
         'source /opt/ros/jazzy/setup.bash; source install/setup.bash; '
-        f'exec /usr/bin/python3 tools/mission/gazebo_managed_session.py {kind}')
+        f'exec /usr/bin/python3 tools/mission/gazebo_managed_session.py {kind}{suffix}')
     return ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=5',
             '-o', 'ServerAliveCountMax=3', GAZEBO_HOST, 'bash -c ' + shlex.quote(script)]
 
@@ -68,6 +73,7 @@ class GazeboWorker:
         self.cancel_sent = False
         self.pending_result = None
         self.kind = None
+        self.scenario = None
         self.read_offset = 0
 
     def _launch(self):
@@ -85,11 +91,11 @@ class GazeboWorker:
             env['GZ_PARTITION'] = 'jetinspect_dashboard_' + uuid4().hex
             command = 'set -e; source /opt/ros/jazzy/setup.bash; source "$1"; exec /usr/bin/python3 "$2" "$3"'
         else:
-            command = 'set -e; source /opt/ros/jazzy/setup.bash; source "$1"; args=(--managed); if [ "$3" = inspect_stack_light ]; then args+=(--inspect); fi; if [ "$3" = return_to_start ]; then args+=(--return); fi; exec /usr/bin/python3 "$2" "${args[@]}"'
+            command = 'set -e; source /opt/ros/jazzy/setup.bash; source "$1"; args=(--managed); if [ "$3" = inspect_stack_light ]; then args+=(--inspect); fi; if [ "$3" = return_to_start ]; then args+=(--return); fi; case "$3" in inspect_gauge|inspect_valve|inspect_aisle) args+=("--inspect-${3#inspect_}");; esac; exec /usr/bin/python3 "$2" "${args[@]}"'
         setup = Path(__file__).resolve().parents[3] / 'install/setup.bash'
         self.output = tempfile.TemporaryFile(mode='w+t', encoding='utf-8')
         if self.auto_start and GAZEBO_HOST != 'local':
-            self.process = subprocess.Popen(remote_command(self.kind), stdin=subprocess.PIPE, stdout=self.output,
+            self.process = subprocess.Popen(remote_command(self.kind, self.scenario), stdin=subprocess.PIPE, stdout=self.output,
                                             stderr=subprocess.STDOUT, text=True, close_fds=True)
             return
         self.process = subprocess.Popen(['/bin/bash', '-c', command, 'gazebo-worker', str(setup), str(script), self.kind],
@@ -102,7 +108,7 @@ class GazeboWorker:
             result = self.pending_result
             try:
                 self.manager.finish_gazebo(self.mission_id, result['state'], result['reason'],
-                                           result.get('colors'), result.get('diagnostics'))
+                                           result.get('colors'), result.get('diagnostics'), result.get('inspection'))
             except ContractError as error:
                 if error.code != 'stale_result':
                     raise
@@ -121,6 +127,12 @@ class GazeboWorker:
             self.manager.begin_gazebo(active['id'], active['version'], preparing=self.auto_start)
             self.mission_id = active['id']
             self.kind = active['kind']
+            # Station inspections carry the fixture scenario in their parameters (I7). / 모형 시나리오
+            try:
+                parameters = json.loads(active.get('parameters') or '{}')
+            except (TypeError, ValueError):
+                parameters = {}
+            self.scenario = parameters.get('scenario') if self.kind in STATION_KINDS else None
             self.read_offset = 0
             try:
                 self._launch()
@@ -176,7 +188,8 @@ class GazeboWorker:
         if not isinstance(result, dict) or result.get('state') not in ('succeeded', 'failed', 'canceled', 'interrupted'):
             result = {'state': 'interrupted', 'reason': 'gazebo_result_unconfirmed'}
         self.pending_result = {'state': result['state'], 'reason': str(result.get('reason', 'unknown'))[:128],
-                               'colors': result.get('colors'), 'diagnostics': result.get('diagnostics')}
+                               'colors': result.get('colors'), 'diagnostics': result.get('diagnostics'),
+                               'inspection': result.get('inspection')}
         # Retain the result until it is persisted; a transient DB failure must not lose it.
         # 한글: 일시적 DB 오류로 결과가 유실되지 않도록 저장될 때까지 보관한다.
         self.tick()

@@ -31,6 +31,15 @@ try {
   assert.ok(!robotViewer.includes('>듣기 시작</button>') && robotViewer.includes('운영자만'));
   const {stageLabel} = await vite.ssrLoadModule('/src/Missions.jsx');
   assert.equal(stageLabel('gazebo_paused'), '일시정지(목표 유지)');
+  // Gauge / valve / aisle results and diagnostics (prd/equipment-inspection.md I7). / 설비 점검 결과 표시
+  const {StationResult, StationDiagnostics, missionName} = await vite.ssrLoadModule('/src/Missions.jsx');
+  const gaugeHtml = renderToStaticMarkup(React.createElement(StationResult, {inspection: {station: 'gauge_a', type: 'gauge', state: 'abnormal', frames: 8, read_frames: 8, value: 7.49, unit: 'bar', normal_range: [2, 4]}}));
+  for (const value of ['7.49 bar', '이상', '2~4 bar']) assert.ok(gaugeHtml.includes(value), value);
+  const aisleHtml = renderToStaticMarkup(React.createElement(StationResult, {inspection: {station: 'aisle_a', type: 'aisle', state: 'abnormal', frames: 8, read_frames: 8, aisle: 'blocked', coverage: 0.93, objects: [{x: 0.8, y: 1.37, size_x: 0.15, size_y: 0.15, height: 0.05}]}}));
+  for (const value of ['막힘', '높이 5 cm', '관측 비율 93%']) assert.ok(aisleHtml.includes(value), value);
+  const stationDiag = renderToStaticMarkup(React.createElement(StationDiagnostics, {diagnostics: {station: 'gauge_a', type: 'gauge', reason: 'insufficient_readings', frame_reasons: ['dial_not_found'], colour: 40, depth: 0, tf_missing: 0}}));
+  assert.ok(stationDiag.includes('눈금판을 찾지 못했습니다') && stationDiag.includes('수신 컬러 40개'));
+  assert.equal(missionName({kind: 'inspect_valve', mode: 'gazebo'}), 'Gazebo 밸브 점검');
   assert.equal(stageLabel('gazebo_returning'), '출발점으로 복귀 중');
   const missionPage = render({page: 'missions'});
   for (const label of ['임무 관리', '시뮬레이션 전용', '임무 생성', 'Gazebo 출발점 복귀']) assert.ok(missionPage.includes(label), label);

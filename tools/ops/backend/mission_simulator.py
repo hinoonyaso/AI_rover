@@ -11,6 +11,7 @@ import sqlite3
 import threading
 from uuid import uuid4
 
+from mission_contract import STATION_KINDS, valid_station_diagnostics, valid_station_inspection
 from mission_contract import ContractError, validate_create_request, validate_transition, valid_inspection_result, valid_inspection_diagnostics
 
 
@@ -244,7 +245,8 @@ class SimulationManager:
         """Record the confirmed inspection stage once. / 확인된 점검 단계 진입을 한 번 기록한다."""
         with self._transaction() as conn:
             row = self._row(conn, mission_id)
-            if row['mode'] != 'gazebo' or row['kind'] != 'inspect_stack_light' or row['state'] != 'running':
+            if (row['mode'] != 'gazebo' or row['kind'] not in ('inspect_stack_light', *STATION_KINDS)
+                    or row['state'] != 'running'):
                 return
             if row['stage'] != 'gazebo_navigation':
                 return
@@ -254,7 +256,7 @@ class SimulationManager:
                             VALUES (?, ?, 'running', 'running', 'gazebo_inspection', ?, 'gazebo')''',
                          (mission_id, version, utc_now()))
 
-    def finish_gazebo(self, mission_id, outcome, reason, colors=None, diagnostics=None):
+    def finish_gazebo(self, mission_id, outcome, reason, colors=None, diagnostics=None, inspection=None):
         """Record a confirmed Gazebo result or interruption. / Gazebo 결과 또는 확인 불가 중단을 기록한다."""
         if outcome not in ('succeeded', 'failed', 'canceled', 'interrupted'):
             raise ContractError('invalid_outcome')
@@ -273,6 +275,17 @@ class SimulationManager:
             if (row['kind'] == 'inspect_stack_light' and outcome == 'failed' and
                     reason == 'inspection_unconfirmed' and valid_inspection_diagnostics(diagnostics)):
                 result = {'source': 'gazebo', 'simulated': True, 'diagnostics': diagnostics}
+            # Gauge / valve / aisle (I7): success needs a decided, valid verdict; an unconfirmed inspection is
+            # stored with bounded diagnostics. 한글: 성공은 판정된 유효 결과만, 확인 불가는 진단값과 함께 실패로.
+            if row['kind'] in STATION_KINDS:
+                if outcome == 'succeeded' and (reason != 'inspection_observed'
+                                               or not valid_station_inspection(row['kind'], inspection)):
+                    outcome, reason, result = 'interrupted', 'inspection_result_unconfirmed', None
+                elif outcome == 'succeeded':
+                    result['inspection'] = inspection
+                elif (outcome == 'failed' and reason == 'inspection_unconfirmed'
+                      and valid_station_diagnostics(diagnostics)):
+                    result = {'source': 'gazebo', 'simulated': True, 'diagnostics': diagnostics}
             return dict(self._transition(conn, row, outcome, stage=row['stage'], reason=reason, result=result, source='gazebo'))
 
     def get(self, mission_id):

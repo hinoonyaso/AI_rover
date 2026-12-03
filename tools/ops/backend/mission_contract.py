@@ -50,6 +50,9 @@ def validate_transition(current, target):
     return target
 
 
+STATION_KINDS = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
+
+
 def validate_create_request(payload):
     """Validate a simulation-only request and normalize its idempotency key.
 
@@ -65,12 +68,17 @@ def validate_create_request(payload):
         raise ContractError('invalid_request_id') from None
     if payload['mode'] not in ('simulation', 'gazebo'):
         raise ContractError('mode_unavailable')
-    supported = {'simulation': ('inspection_demo',), 'gazebo': ('navigate_demo', 'inspect_stack_light', 'return_to_start')}[payload['mode']]
+    supported = {'simulation': ('inspection_demo',),
+                 'gazebo': ('navigate_demo', 'inspect_stack_light', 'return_to_start', *STATION_KINDS)}[payload['mode']]
     if payload['kind'] not in supported:
         raise ContractError('unsupported_kind')
-    if payload['parameters'] != {} or not isinstance(payload['parameters'], dict):
+    parameters = payload['parameters']
+    # Station inspections may choose the simulated fixture state (prd/equipment-inspection.md I7).
+    # 한글: 점검 지점 임무는 가상 모형 상태(normal/abnormal)를 고를 수 있다.
+    allowed = ({}, {'scenario': 'normal'}, {'scenario': 'abnormal'}) if payload['kind'] in STATION_KINDS else ({},)
+    if not isinstance(parameters, dict) or parameters not in allowed:
         raise ContractError('invalid_parameters')
-    return {'request_id': key, 'mode': payload['mode'], 'kind': payload['kind'], 'parameters': {}}
+    return {'request_id': key, 'mode': payload['mode'], 'kind': payload['kind'], 'parameters': dict(parameters)}
 
 
 def valid_inspection_result(result):
@@ -104,3 +112,55 @@ def valid_inspection_diagnostics(value):
     colors = value['color_reasons']
     return (isinstance(colors, dict) and set(colors) <= {'red', 'yellow', 'green'} and
             all(isinstance(reason, str) and reason in reasons for reason in colors.values()))
+
+
+def _finite(value, low=-1e6, high=1e6):
+    import math
+    return type(value) in (int, float) and math.isfinite(value) and low <= value <= high
+
+
+def valid_station_inspection(kind, value):
+    """Validate a gauge / valve / aisle verdict before recording success (I7). / 지점 점검 결과 검증.
+
+    Only decided verdicts (normal / abnormal) are results; unknown is a failed inspection.
+    한글: 정상/이상으로 판정된 것만 결과다. 판정 불가는 점검 실패로 기록한다.
+    """
+    if kind not in STATION_KINDS or not isinstance(value, dict):
+        return False
+    typ = kind[len('inspect_'):]
+    common = {'station', 'type', 'state', 'frames', 'read_frames'}
+    extra = {'gauge': {'value', 'unit', 'normal_range'}, 'valve': {'valve', 'normal_state', 'angle_to_pipe_deg'},
+             'aisle': {'aisle', 'coverage', 'objects'}}[typ]
+    if set(value) != common | extra or value['type'] != typ or value['state'] not in ('normal', 'abnormal'):
+        return False
+    if (not isinstance(value['station'], str) or not 0 < len(value['station']) <= 64
+            or any(type(value[k]) is not int or not 3 <= value[k] <= 1000 for k in ('frames', 'read_frames'))):
+        return False
+    if typ == 'gauge':
+        rng = value['normal_range']
+        return (_finite(value['value']) and isinstance(value['unit'], str) and len(value['unit']) <= 16
+                and isinstance(rng, list) and len(rng) == 2 and all(_finite(v) for v in rng)
+                and (value['state'] == 'normal') == (rng[0] <= value['value'] <= rng[1]))
+    if typ == 'valve':
+        return (value['valve'] in ('open', 'closed') and value['normal_state'] in ('open', 'closed')
+                and _finite(value['angle_to_pipe_deg'], 0, 90)
+                and (value['state'] == 'normal') == (value['valve'] == value['normal_state']))
+    objects = value['objects']
+    return (value['aisle'] in ('clear', 'blocked') and _finite(value['coverage'], 0, 1)
+            and isinstance(objects, list) and len(objects) <= 50
+            and all(isinstance(o, dict) and set(o) == {'x', 'y', 'size_x', 'size_y', 'height'}
+                    and all(_finite(o[k]) for k in o) for o in objects)
+            and (value['aisle'] == 'blocked') == bool(objects)
+            and (value['state'] == 'normal') == (value['aisle'] == 'clear'))
+
+
+def valid_station_diagnostics(value):
+    """Validate bounded station-inspection diagnostics (no images). / 지점 점검 진단값 검증(영상 없음)."""
+    counts = {'colour', 'depth', 'tf_missing'}
+    if not isinstance(value, dict) or set(value) != counts | {'station', 'type', 'reason', 'frame_reasons'}:
+        return False
+    return (all(type(value[k]) is int and 0 <= value[k] <= 1000000 for k in counts)
+            and value['type'] in ('gauge', 'valve', 'aisle') and isinstance(value['station'], str)
+            and len(value['station']) <= 64 and isinstance(value['reason'], str) and len(value['reason']) <= 64
+            and isinstance(value['frame_reasons'], list) and len(value['frame_reasons']) <= 10
+            and all(isinstance(r, str) and len(r) <= 64 for r in value['frame_reasons']))

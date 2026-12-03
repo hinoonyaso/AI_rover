@@ -88,11 +88,16 @@ def main():
     한글: 시뮬레이션 하드웨어 확인 후 알려진 시뮬레이션 목표 한 개를 전송한다.
     """
     require_simulation()
-    if (any(arg not in ('--resume', '--managed', '--inspect', '--prepare-only', '--return', '--clear-start')
+    # --inspect-gauge/valve/aisle: drive to the registered station and judge it (prd/equipment-inspection.md I7).
+    # 한글: 등록된 점검 지점으로 가서 판정한다.
+    station_flags = ('--inspect-gauge', '--inspect-valve', '--inspect-aisle')
+    inspect_kind = next((f[len('--inspect-'):] for f in station_flags if f in sys.argv[1:]), None)
+    exclusive = [f for f in ('--inspect', '--return', *station_flags) if f in sys.argv[1:]]
+    if (any(arg not in ('--resume', '--managed', '--inspect', '--prepare-only', '--return', '--clear-start',
+                        *station_flags)
             for arg in sys.argv[1:]) or
             len(set(sys.argv[1:])) != len(sys.argv[1:]) or
-            ('--prepare-only' in sys.argv and len(sys.argv) != 2) or
-            ('--inspect' in sys.argv and '--return' in sys.argv)):
+            ('--prepare-only' in sys.argv and len(sys.argv) != 2) or len(exclusive) > 1):
         raise ValueError('unsupported or duplicate option')
     resume = '--resume' in sys.argv[1:]
     managed = '--managed' in sys.argv[1:]
@@ -109,9 +114,9 @@ def main():
         # Before or after driving only cancellation matters; pause/resume are ignored.
         # 한글: 주행 전후에는 취소만 의미가 있고 일시정지·재개는 무시한다.
         return read_command() == 'cancel'
-    def emit(state, reason, colors=None, diagnostics=None):
+    def emit(state, reason, colors=None, diagnostics=None, inspection=None):
         print('MISSION_RESULT ' + json.dumps({'state': state, 'reason': reason, 'colors': colors,
-                                               'diagnostics': diagnostics}), flush=True)
+                                               'diagnostics': diagnostics, 'inspection': inspection}), flush=True)
     import rclpy
     from rclpy.action import ActionClient
     from rclpy.parameter import Parameter
@@ -216,6 +221,10 @@ def main():
             emit('canceled', 'canceled_before_goal')
             return
         legs = [(1.0, 1.45, math.pi / 2, 'gazebo_navigation')]
+        if inspect_kind:
+            from station_observer import station_for
+            pose = station_for(inspect_kind)['robot_pose']
+            legs = [(pose['x'], pose['y'], pose['yaw'], 'gazebo_navigation')]
         if '--return' in sys.argv:
             # The demo point is ~0.2 m from the wall ahead; turning back from there deadlocked:
             # the controller moved, collision_monitor DirStop (LiDAR) stopped it, "Failed to make
@@ -351,6 +360,16 @@ def main():
             observation = observe(node, stop_requested)
             if observation['status'] == 'observed':
                 emit('succeeded', 'inspection_observed', observation['colors'])
+            elif observation['status'] == 'canceled':
+                emit('canceled', 'inspection_canceled')
+            else:
+                emit('failed', 'inspection_unconfirmed', diagnostics=observation.get('diagnostics'))
+        elif outcome == 'succeeded' and inspect_kind:
+            from station_observer import observe as observe_station
+            print('MISSION_STAGE gazebo_inspection', flush=True)
+            observation = observe_station(node, inspect_kind, stop_requested)
+            if observation['status'] == 'observed':
+                emit('succeeded', 'inspection_observed', inspection=observation['inspection'])
             elif observation['status'] == 'canceled':
                 emit('canceled', 'inspection_canceled')
             else:
