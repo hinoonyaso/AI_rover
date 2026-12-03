@@ -153,5 +153,26 @@ class QuestionSetTests(unittest.TestCase):
         self.assertTrue(all('bar' not in a and '열림' not in a for a in none))
 
 
+class VoiceMemoryTests(unittest.TestCase):
+    def test_memory_questions_route_to_memory(self):
+        from voice_intent import classify
+        for text in ('게이지 마지막 점검 결과 알려줘', '최근 실패한 점검은?', '통로에 물체 있었어?', '물체 어디 있었어?',
+                     '밸브 상태 어땠어'):
+            self.assertEqual(classify(text)['intent'], 'memory_query', text)
+        for text, intent in (('게이지 어디야', 'place_query'), ('임무 상태 알려줘', 'mission_status'),
+                             ('라이다가 안 되면 어떻게 해?', 'knowledge'), ('출발점으로 돌아가', 'return_home')):
+            self.assertEqual(classify(text)['intent'], intent, text)
+
+    def test_robot_voice_answers_from_memory(self):
+        from robot_voice import RobotVoice
+        voice = RobotVoice(missions=lambda: None, status=lambda: {}, knowledge=lambda q: {}, transcribe=None,
+                           memory=lambda q: {'answer': '압력 게이지 3.2 bar 정상'}, open_serial=lambda: None,
+                           speak=lambda t: None, beep=lambda: None)
+        self.assertIn('3.2 bar', voice.handle({'intent': 'memory_query', 'command': '게이지 결과'}))
+        broken = RobotVoice(missions=lambda: None, status=lambda: {}, knowledge=lambda q: {}, transcribe=None,
+                            memory=lambda q: 1 / 0, open_serial=lambda: None, speak=lambda t: None, beep=lambda: None)
+        self.assertIn('읽지 못했습니다', broken.handle({'intent': 'memory_query', 'command': '게이지 결과'}))
+
+
 if __name__ == '__main__':
     unittest.main()

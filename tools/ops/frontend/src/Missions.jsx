@@ -18,6 +18,37 @@ const diagnosticReasons = {insufficient_observation: '관측 시간이 부족합
 
 const stationReasons = {insufficient_readings: '판정할 수 있는 영상이 부족합니다.', unstable_reading: '프레임마다 값이 달라 판정하지 않았습니다.', inconsistent_readings: '프레임마다 결과가 달라 판정하지 않았습니다.', dial_not_found: '눈금판을 찾지 못했습니다.', needle_unclear: '바늘이 뚜렷하지 않습니다.', needle_outside_scale: '바늘이 눈금 밖에 있습니다.', handle_not_found: '밸브 손잡이를 찾지 못했습니다.', ambiguous_handle: '손잡이와 비슷한 물체가 있어 판정하지 않았습니다.', handle_not_elongated: '손잡이 방향을 알 수 없습니다.', partially_open: '밸브가 열림과 닫힘 사이에 있습니다.', floor_not_visible: '통로 바닥이 보이지 않습니다.', insufficient_coverage: '통로가 충분히 보이지 않아 비어 있다고 판정하지 않았습니다.', no_frames: '영상을 받지 못했습니다.'};
 
+// Robot memory: recent records and record-only answers (prd/semantic-map-memory.md M3).
+// 한글: 로봇 기억 — 최근 기록과 기록으로만 하는 답.
+const memoryKinds = {inspection: '점검', object: '물체', mission: '임무', failure: '실패'};
+export function MemoryList({rows}) {
+  if (!rows) return <p className="empty-state">기억을 불러오는 중입니다.</p>;
+  if (!rows.length) return <p className="empty-state">아직 기록이 없습니다. 임무가 끝나면 자동으로 쌓입니다.</p>;
+  return <div className="table-wrap"><table><thead><tr><th>시각</th><th>종류</th><th>대상</th><th>내용</th><th>출처</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td>{new Date(row.recorded_at).toLocaleString('ko-KR')}</td><td>{memoryKinds[row.kind] || row.kind}</td><td>{row.subject}</td><td>{row.summary}</td><td>{row.source_name}</td></tr>)}</tbody></table></div>;
+}
+
+export function MemoryPanel() {
+  const [rows, setRows] = useState(null);
+  const [question, setQuestion] = useState('');
+  const [reply, setReply] = useState(null);
+  const [error, setError] = useState('');
+  async function load() {
+    try { const r = await fetch('/api/memory?limit=30', {cache: 'no-store'}); if (!r.ok) throw new Error(); setRows((await r.json()).memory); setError(''); }
+    catch { setError('기억을 불러오지 못했습니다.'); }
+  }
+  useEffect(() => { load(); const timer = setInterval(load, 5000); return () => clearInterval(timer); }, []);
+  async function ask(event) {
+    event.preventDefault();
+    try { const r = await fetch('/api/memory/ask?q=' + encodeURIComponent(question)); if (!r.ok) throw new Error(); setReply(await r.json()); setError(''); }
+    catch { setError('질문에 답하지 못했습니다.'); }
+  }
+  return <section className="panel" style={{marginTop: 20}}><div className="panel-head"><div><h3>로봇 기억</h3><p>임무가 끝날 때 자동으로 남는 점검 결과·물체 위치·실패 기록 · 기록에 있는 것만 답합니다</p></div></div>
+    <form onSubmit={ask}><label htmlFor="memory-question">질문</label> <input id="memory-question" value={question} maxLength={200} onChange={e => setQuestion(e.target.value)} placeholder="예: 게이지 마지막 점검 결과는?"/> <button type="submit" disabled={question.trim().length < 2}>기억에서 찾기</button></form>
+    {reply && <p className="record-note"><b>{reply.answer}</b>{reply.records.length > 0 && ` · 근거 기록 ${reply.records.join(', ')}`}</p>}
+    {error && <p className="warning">{error}</p>}
+    <MemoryList rows={rows}/></section>;
+}
+
 export function StationResult({inspection}) {
   if (!inspection) return null;
   const normal = inspection.state === 'normal';
@@ -162,6 +193,7 @@ export default function Missions({role = 'operator'}) {
     {refreshError && <p className="warning" role="status">임무 목록을 갱신하지 못했습니다. {refreshError}</p>}
     {error && <p className="warning" role="alert">{error} <button type="button" className="dismiss-error" onClick={() => setError('')}>닫기</button></p>}
     <InspectionVideoReview role={role}/>
+    <MemoryPanel/>
     <div className="mission-layout"><section className="panel"><div className="panel-head"><div><h3>시뮬레이션 임무 목록</h3><p>종류 선택 → 임무 생성 → 상세에서 실행 · 페이지당 50건</p></div><div className="mission-create"><label htmlFor="mission-mode">임무 종류</label><select id="mission-mode" value={mode} disabled={busy} onChange={event => setMode(event.target.value)}><option value="simulation">모의 점검</option><option value="gazebo">Gazebo 주행</option><option value="gazebo_inspection">Gazebo 경광등 점검</option><option value="gazebo_return">Gazebo 출발점 복귀</option><option value="station_gauge">Gazebo 게이지 점검</option><option value="station_valve">Gazebo 밸브 점검</option><option value="station_aisle">Gazebo 안전통로 점검</option></select>{mode.startsWith('station_') && <><label htmlFor="mission-scenario">모형 상태</label><select id="mission-scenario" value={scenario} disabled={busy} onChange={event => setScenario(event.target.value)}><option value="normal">{scenarioNames.normal}</option><option value="abnormal">{scenarioNames.abnormal}</option></select></>}<button className="db-button" type="button" disabled={busy || role !== 'operator'} onClick={create}>+ 임무 생성</button></div></div>
       {missions === null ? <p className="empty-state">임무를 불러오는 중입니다.</p> : missions.length === 0 ? <p className="empty-state">생성된 시뮬레이션 임무가 없습니다.</p> : <div className="mission-list">{missions.map(item => <button type="button" key={item.id} className={item.id === selected ? 'mission-item active' : 'mission-item'} onClick={() => select(item.id)}><span><b>{missionName(item)}</b><small>{item.id.slice(0, 8)} · {new Date(item.created_at).toLocaleString('ko-KR')}</small></span><span className="pill neutral">{missionLabel(item.state, item.mode) || '상태 미확인'}</span></button>)}</div>}<div className="mission-actions"><button className="db-button" type="button" disabled={pageNumber === 0} onClick={() => page(pageNumber - 1, cursors[pageNumber - 1])}>이전</button><button className="db-button" type="button" disabled={nextCursor === null} onClick={nextPage}>다음</button></div></section>
       <section className="panel"><div className="panel-head"><div><h3>임무 상세</h3><p>상태와 단계별 기록</p></div>{mission && <span className="pill neutral">{mission.mode === 'gazebo' ? 'GAZEBO' : 'SIMULATION'}</span>}</div>{!mission ? <p className="empty-state">목록에서 임무를 선택하거나 새 임무를 생성하세요.</p> : <><div className="mission-details"><div><span>상태</span><b>{missionLabel(mission.state, mission.mode) || '미확인'}</b></div><div><span>현재 단계</span><b>{stageLabel(mission.stage)}</b></div><div><span>임무 ID</span><b className="mission-id">{mission.id}</b></div><div><span>결과 / 사유</span><b>{(mission.reason ? (reasons[mission.reason] || mission.reason) : null) || (mission.state === 'succeeded' ? (mission.mode === 'gazebo' ? 'Gazebo 주행 완료' : '모의 완료') : '—')}</b></div></div>{['interrupted', 'failed', 'canceled'].includes(mission.state) && <p className="record-note">다시 실행하려면 임무 종류를 선택하고 새 임무를 생성해 주세요.</p>}{stationNames[mission.kind] && <div className="inspection-results"><h4>가상 설비 점검 결과</h4>{mission.state === 'succeeded' ? <StationResult inspection={mission.result?.inspection}/> : <p className="record-note">확인된 점검 결과가 없습니다.</p>}<StationDiagnostics diagnostics={mission.state === 'failed' ? mission.result?.diagnostics : null}/></div>}{mission.kind === 'inspect_stack_light' && <div className="inspection-results"><h4>가상 경광등 관측 결과</h4>{inspectionColors ? <div className="inspection-colors">{Object.entries(colorNames).map(([key, label]) => <div className="inspection-color" key={key}><span className={`inspection-lamp ${key} ${inspectionColors[key]?.state || 'unknown'}`} aria-hidden="true"/><span>{label}</span><b>{colorStates[inspectionColors[key]?.state] || '미확인'}</b></div>)}</div> : <p className="record-note">{mission.state === 'succeeded' ? '점검 결과를 확인할 수 없습니다.' : '확인된 점검 결과가 없습니다.'}</p>}<InspectionDiagnostics diagnostics={mission.state === 'failed' ? mission.result?.diagnostics : null}/></div>}<div className="mission-actions"><button className="db-button" type="button" disabled={busy || role !== 'operator' || mission.state !== 'created'} onClick={() => command('start')}>{mission.mode === 'gazebo' ? 'Gazebo 실행' : '모의 실행'}</button><button className="db-button" type="button" disabled={busy || role !== 'operator' || !['created', 'queued', 'running'].includes(mission.state)} onClick={() => command('cancel')}>{mission.mode === 'gazebo' ? 'Gazebo 취소' : '모의 취소'}</button>{mission.mode === 'gazebo' && mission.state === 'running' && ['gazebo_navigation', 'gazebo_returning'].includes(mission.stage) && <> <button type="button" disabled={busy || role !== 'operator'} onClick={() => command('pause')}>일시정지</button></>}{mission.mode === 'gazebo' && mission.state === 'running' && mission.stage === 'gazebo_paused' && <> <button type="button" disabled={busy || role !== 'operator'} onClick={() => command('resume')}>계속</button></>}</div><h4 className="mission-history-title">상태 이력</h4>{events.length ? <div className="mission-history">{events.map(event => <div key={event.version}><span className="event-dot"/><b>{missionLabel(event.state, mission.mode) || event.state}{event.stage ? ` · ${stageLabel(event.stage)}` : ''}</b><time>{new Date(event.recorded_at).toLocaleString('ko-KR')}</time></div>)}</div> : <p className="record-note">이력을 불러오는 중입니다.</p>}</>}</section></div></div>;

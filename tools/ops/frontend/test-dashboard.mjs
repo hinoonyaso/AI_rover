@@ -40,6 +40,11 @@ try {
   const stationDiag = renderToStaticMarkup(React.createElement(StationDiagnostics, {diagnostics: {station: 'gauge_a', type: 'gauge', reason: 'insufficient_readings', frame_reasons: ['dial_not_found'], colour: 40, depth: 0, tf_missing: 0}}));
   assert.ok(stationDiag.includes('눈금판을 찾지 못했습니다') && stationDiag.includes('수신 컬러 40개'));
   assert.equal(missionName({kind: 'inspect_valve', mode: 'gazebo'}), 'Gazebo 밸브 점검');
+  // Robot memory list (prd/semantic-map-memory.md M3). / 로봇 기억 목록
+  const {MemoryList} = await vite.ssrLoadModule('/src/Missions.jsx');
+  const memoryHtml = renderToStaticMarkup(React.createElement(MemoryList, {rows: [{id: 3, recorded_at: '2026-12-04T01:25:00+00:00', kind: 'inspection', subject: 'gauge_a', summary: '압력 게이지 7.53 bar 이상', source_name: 'Gazebo 시뮬레이션'}]}));
+  for (const value of ['압력 게이지 7.53 bar 이상', 'Gazebo 시뮬레이션', '점검']) assert.ok(memoryHtml.includes(value), value);
+  assert.ok(renderToStaticMarkup(React.createElement(MemoryList, {rows: []})).includes('아직 기록이 없습니다'));
   assert.equal(stageLabel('gazebo_returning'), '출발점으로 복귀 중');
   const missionPage = render({page: 'missions'});
   for (const label of ['임무 관리', '시뮬레이션 전용', '임무 생성', 'Gazebo 출발점 복귀']) assert.ok(missionPage.includes(label), label);

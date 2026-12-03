@@ -591,7 +591,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [ ] Error history, Robot event history (M1의 실패 기록 + 기존 robot_events 조회)
 - [ ] 자연어 검색
   - [x] M2 구조화 조회 `/api/memory` + 규칙 기반 자연어 `/api/memory/ask`(`memory_routes.py`, 기록 근거 id 인용, 출처 표시) — 2026-12-04 고정 질문 20개 20/20(장소만 있고 점검 지점이 없으면 다른 지점 결과로 답하던 문제 수정), 기록 없으면 값을 지어내지 않음
-  - [ ] M3 대시보드 기억 화면 + 음성 "마지막 점검 결과"
+  - [x] M3 대시보드 기억 화면(임무 페이지 '로봇 기억': 최근 30건·질문) + 음성 `memory_query`("게이지 마지막 점검 결과", "물체 어디 있었어" — 장소 질문·지식 질문과 구분) — 2026-12-04 단위·화면 시험 통과
 
 ## 26. Voice AI (Mic → VAD → STT → LLM/Intent → BT → Robot → TTS)
 - [x] **하드웨어 확인(2026-09-28)**: 마이크 어레이 = USB `card 0` (XFM-DP-V0.0.18, iFlytek 원거리 마이크 어레이 보드, `arecord -D hw:0,0`), 스피커 = USB `card 1` (GeneralPlus USB Audio Device, `aplay -D plughw:1,0`, mono는 `plughw` 필요 — `hw`는 채널 수 불일치로 실패). 4초 녹음 후 재생 왕복으로 실사용 확인(목소리 들림, 무음 아님)

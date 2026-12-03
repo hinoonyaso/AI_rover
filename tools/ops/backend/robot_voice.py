@@ -369,6 +369,13 @@ class RobotVoice:
             return self._status_reply()
         if intent == 'knowledge':
             return self._knowledge_reply(command)
+        if intent == 'memory_query':
+            if self.memory is None:
+                return '기억 기록을 사용할 수 없습니다.'
+            try:
+                return self.memory(command)['answer']
+            except Exception:  # noqa: BLE001 - database failure / 저장소 오류
+                return '기억 기록을 읽지 못했습니다.'
         if intent == 'place_query':
             if self.places is None:
                 return '장소 정보를 사용할 수 없습니다.'

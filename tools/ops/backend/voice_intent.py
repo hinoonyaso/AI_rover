@@ -19,6 +19,26 @@ def interpret(transcript):
     return classify(transcript[match.end():])
 
 
+MEMORY_TOPICS = ('물체', '장애물', '이물질', '실패', '오류', '에러', '기록', '기억')
+MEMORY_ASK = ('마지막', '최근', '결과', '값', '몇번', '이상있', '이상없', '상태어땠', '어땠')
+
+
+def _names_place(compact):
+    """True when a semantic-map place name is in the question (cached). / 질문에 장소 이름이 있는지."""
+    global _PLACE_NAMES
+    if _PLACE_NAMES is None:
+        try:
+            import semantic_map
+            data = semantic_map.load(check_clearance=False)
+            _PLACE_NAMES = [semantic_map.normalize(n) for p in data['places'] for n in [p['name'], *p['aliases']]]
+        except Exception:  # noqa: BLE001 - voice keeps working without the map / 지도 없이도 동작
+            _PLACE_NAMES = []
+    return any(name in compact for name in _PLACE_NAMES)
+
+
+_PLACE_NAMES = None
+
+
 def classify(raw_command):
     """Classify a command whose wake word was already detected (e.g. by the R818 board).
 
@@ -48,7 +68,8 @@ def classify(raw_command):
     # Where-is questions about named places (semantic map) before the return intent: "출발점 어디야" must not
     # start a return. 한글: 장소 질문은 복귀 의도보다 먼저 본다("출발점 어디야"가 복귀가 되면 안 된다).
     if ((('어디' in compact) or any(word in compact for word in ('위치알려', '위치는', '위치가', '위치좀', '좌표')))
-            and not any(word in compact for word in ('돌아가', '이동', '가자', '가줘', '복귀해', '데려가'))):
+            and not any(word in compact for word in ('돌아가', '이동', '가자', '가줘', '복귀해', '데려가'))
+            and not any(word in compact for word in MEMORY_TOPICS)):
         return {'intent': 'place_query', 'command': text}
     if (any(word in compact for word in ('출발점', '처음위치', '원래위치', '복귀'))
             and not any(word in compact for word in ('실제', '실기', '로봇팔', '그리퍼'))):
@@ -64,6 +85,11 @@ def classify(raw_command):
         return {'intent': 'simulation_start', 'command': text}
     if (simulated or '임무' in compact) and any(word in compact for word in ('상태', '진행', '결과')):
         return {'intent': 'mission_status', 'command': text}
+    # Questions about what missions saw (robot memory, prd/semantic-map-memory.md M3). / 로봇 기억 질문
+    if ((any(word in compact for word in MEMORY_TOPICS) or (any(word in compact for word in MEMORY_ASK)
+                                                           and ('점검' in compact or _names_place(compact))))
+            and not any(word in compact for word in ('문서', '방법', '어떻게'))):
+        return {'intent': 'memory_query', 'command': text}
     if any(word in compact for word in ('문서', '방법', '원인', '어떻게', '설명')):
         return {'intent': 'knowledge', 'command': text}
     if any(word in compact for word in ('배터리', '전압', '센서', '라이다', 'lidar', '카메라', 'imu')) and any(word in compact for word in ('상태', '얼마', '몇', '수신', '연결', '알려')):
