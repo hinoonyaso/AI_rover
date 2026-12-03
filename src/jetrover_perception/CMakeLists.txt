@@ -21,6 +21,7 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_floor_plane test/test_floor_plane.py)
   ament_add_pytest_test(test_inspection_stations test/test_inspection_stations.py)
   ament_add_pytest_test(test_gauge_reader test/test_gauge_reader.py)
+  ament_add_pytest_test(test_valve_state test/test_valve_state.py)
 endif()
 
 ament_package()

@@ -89,3 +89,31 @@ def gauge_image(value, cfg, rng, roi=(220, 40, 200, 200), radius=None, jitter=15
     cv2.circle(img, c, int(r * 0.08), (25, 25, 25), -1, cv2.LINE_AA)       # hub / 축
     img = _finish(img, rng, light, blur, noise, tilt_deg, (cx, cy))
     return img, {'value': value, 'angle_deg': angle, 'center': (cx, cy), 'radius': r}
+
+
+def valve_image(handle_to_pipe_deg, cfg, rng, roi=(220, 60, 200, 180), jitter=15, light=1.0, blur=0.0, noise=3.0,
+                tilt_deg=0.0, roll_deg=0.0, handle=True):
+    """Ball valve on a pipe along pipe_axis_deg (+ camera roll) with the red lever at the given angle.
+
+    Truth: the lever-to-pipe angle as drawn (before tilt). 한글: 배관 위 볼 밸브, 빨간 손잡이를 주어진 각도로 그린다.
+    """
+    img = _background(rng)
+    x, y, w, h = roi
+    cx = x + w / 2 + rng.uniform(-jitter, jitter)
+    cy = y + h / 2 + rng.uniform(-jitter, jitter)
+    pipe = cfg['pipe_axis_deg'] + roll_deg
+    L = 0.48 * w
+    cv2.line(img, _pt(cx, cy, L, pipe), _pt(cx, cy, L, pipe + 180), (150, 150, 155), int(0.16 * h), cv2.LINE_AA)
+    for s in (+1, -1):                                                    # flanges / 플랜지
+        fx, fy = _pt(cx, cy, 0.36 * w, pipe + (0 if s > 0 else 180))
+        cv2.line(img, _pt(fx, fy, 0.14 * h, pipe + 90), _pt(fx, fy, 0.14 * h, pipe - 90), (110, 110, 115),
+                 int(0.05 * w), cv2.LINE_AA)
+    body = cv2.boxPoints(((cx, cy), (0.30 * w, 0.26 * h), -pipe))
+    cv2.fillPoly(img, [body.astype(np.int32)], (70, 70, 75), cv2.LINE_AA)
+    lever = pipe + handle_to_pipe_deg
+    if handle:
+        cv2.line(img, _pt(cx, cy, 0.06 * w, lever + 180), _pt(cx, cy, 0.40 * w, lever), (200, 25, 25),
+                 max(6, int(0.06 * w)), cv2.LINE_AA)
+        cv2.circle(img, (int(cx), int(cy)), int(0.045 * w), (60, 60, 60), -1, cv2.LINE_AA)
+    img = _finish(img, rng, light, blur, noise, tilt_deg, (cx, cy))
+    return img, {'handle_to_pipe_deg': handle_to_pipe_deg, 'center': (cx, cy)}

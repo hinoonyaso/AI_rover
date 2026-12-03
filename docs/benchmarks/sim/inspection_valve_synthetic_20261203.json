@@ -1,0 +1,16 @@
+{
+ "kind": "valve",
+ "count": 400,
+ "decided": 313,
+ "wrong": 0,
+ "accuracy_decided": 1.0,
+ "partial_decided": 0,
+ "unknown_rate_open_closed": 0.022,
+ "unknown_reasons": {
+  "partially_open": 79,
+  "ambiguous_handle": 5,
+  "handle_not_elongated": 3
+ },
+ "pass": true,
+ "seed": 0
+}
