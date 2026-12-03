@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+# 한글: 설비 점검 판정기 시험용 합성 영상(prd/equipment-inspection.md). 게이지·밸브 RGB와 통로 깊이 영상을
+#       정답과 함께 만든다. 조명·흐림·잡음·원근·위치 흔들림을 넣는다. 실제 설비 영상의 대체가 아니다.
+"""Synthetic test images for the inspection judges (prd/equipment-inspection.md).
+
+gauge_image(value, cfg, rng, ...) -> (640x360 RGB, truth)   analog dial with ticks, numbers, needle
+All images come with their ground truth; variation: lighting, blur, noise, perspective, position jitter.
+Not a substitute for real equipment images.
+"""
+import math
+
+import cv2
+import numpy as np
+
+from gauge_reader import needle_angle_for_value
+
+W, H = 640, 360
+
+
+def _background(rng):
+    img = np.full((H, W, 3), rng.integers(60, 140), np.uint8)
+    for _ in range(12):     # clutter rectangles / 배경 잡동사니
+        x, y = int(rng.integers(0, W)), int(rng.integers(0, H))
+        cv2.rectangle(img, (x, y), (x + int(rng.integers(10, 80)), y + int(rng.integers(10, 80))),
+                      [int(v) for v in rng.integers(30, 200, 3)], -1)
+    return img
+
+
+def _pt(cx, cy, r, deg):
+    a = math.radians(deg)
+    return int(round(cx + r * math.cos(a))), int(round(cy - r * math.sin(a)))
+
+
+def _finish(img, rng, light, blur, noise, tilt_deg, center):
+    """Perspective tilt around the dial centre, lighting, blur, noise. / 원근·조명·흐림·잡음."""
+    if tilt_deg:
+        ax = math.radians(tilt_deg) * (1 if rng.random() < 0.5 else -1)
+        cx, cy = center
+        s = math.cos(ax)
+        if rng.random() < 0.5:       # tilt about the vertical axis: x squeezed / 세로축 기울기
+            src = np.float32([[cx - 100, cy - 100], [cx + 100, cy - 100], [cx + 100, cy + 100], [cx - 100, cy + 100]])
+            k = 100 * s
+            d = 100 * 0.15 * math.sin(ax)
+            dst = np.float32([[cx - k, cy - 100 - d], [cx + k, cy - 100 + d], [cx + k, cy + 100 - d], [cx - k, cy + 100 + d]])
+        else:                        # tilt about the horizontal axis / 가로축 기울기
+            src = np.float32([[cx - 100, cy - 100], [cx + 100, cy - 100], [cx + 100, cy + 100], [cx - 100, cy + 100]])
+            k = 100 * s
+            d = 100 * 0.15 * math.sin(ax)
+            dst = np.float32([[cx - 100 - d, cy - k], [cx + 100 + d, cy - k], [cx + 100 - d, cy + k], [cx - 100 + d, cy + k]])
+        img = cv2.warpPerspective(img, cv2.getPerspectiveTransform(src, dst), (W, H), borderMode=cv2.BORDER_REPLICATE)
+    img = np.clip(img.astype(np.float32) * light, 0, 255)
+    if blur > 0:
+        img = cv2.GaussianBlur(img, (0, 0), blur)
+    img = img + rng.normal(0, noise, img.shape)
+    return np.clip(img, 0, 255).astype(np.uint8)
+
+
+def gauge_image(value, cfg, rng, roi=(220, 40, 200, 200), radius=None, jitter=15, light=1.0, blur=0.0,
+                noise=3.0, tilt_deg=0.0, needle=True):
+    """Gauge photo with the needle at `value`; truth has the true value and dial. / 정답 값의 게이지 영상."""
+    img = _background(rng)
+    x, y, w, h = roi
+    r = radius or 0.42 * min(w, h)
+    cx = x + w / 2 + rng.uniform(-jitter, jitter)
+    cy = y + h / 2 + rng.uniform(-jitter, jitter)
+    c = (int(round(cx)), int(round(cy)))
+    cv2.circle(img, c, int(r + 6), (40, 40, 40), -1, cv2.LINE_AA)          # bezel / 테두리
+    cv2.circle(img, c, int(r), (235, 235, 228), -1, cv2.LINE_AA)           # face / 눈금판
+    sweep = (cfg['min_angle_deg'] - cfg['max_angle_deg']) % 360.0
+    span = cfg['max_value'] - cfg['min_value']
+    for i in range(51):                                                    # ticks / 눈금
+        a = cfg['min_angle_deg'] - sweep * i / 50
+        major = i % 5 == 0
+        cv2.line(img, _pt(cx, cy, r * (0.78 if major else 0.85), a), _pt(cx, cy, r * 0.95, a), (20, 20, 20),
+                 2 if major else 1, cv2.LINE_AA)
+        if i % 10 == 0:
+            label = f'{cfg["min_value"] + span * i / 50:g}'
+            tx, ty = _pt(cx, cy, r * 0.64, a)
+            cv2.putText(img, label, (tx - 6 * len(label), ty + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.4 * r / 84,
+                        (30, 30, 30), 1, cv2.LINE_AA)
+    lo, hi = cfg['normal_range']                                           # green normal arc / 정상 구간
+    a_lo, a_hi = needle_angle_for_value(lo, cfg), needle_angle_for_value(hi, cfg)
+    cv2.ellipse(img, c, (int(r * 0.9), int(r * 0.9)), 0, -a_lo, -a_hi + (360 if a_hi > a_lo else 0),
+                (60, 160, 60), 3, cv2.LINE_AA)
+    angle = needle_angle_for_value(value, cfg)
+    if needle:
+        cv2.line(img, _pt(cx, cy, r * 0.18, angle + 180), _pt(cx, cy, r * 0.82, angle), (15, 15, 15),
+                 max(2, int(r / 28)), cv2.LINE_AA)
+    cv2.circle(img, c, int(r * 0.08), (25, 25, 25), -1, cv2.LINE_AA)       # hub / 축
+    img = _finish(img, rng, light, blur, noise, tilt_deg, (cx, cy))
+    return img, {'value': value, 'angle_deg': angle, 'center': (cx, cy), 'radius': r}

@@ -19,6 +19,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_depth_scan_filter test/test_depth_scan_filter.py)
   ament_add_pytest_test(test_depth_source_guard test/test_depth_source_guard.py)
   ament_add_pytest_test(test_floor_plane test/test_floor_plane.py)
+  ament_add_pytest_test(test_inspection_stations test/test_inspection_stations.py)
+  ament_add_pytest_test(test_gauge_reader test/test_gauge_reader.py)
 endif()
 
 ament_package()

@@ -647,8 +647,8 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [~] 공통: 경광등 합성 테스트 4건, 웹 인증·임무·검색 격리 테스트 22건, 음성 전용 환경 테스트 9건 통과(2026-11-19). 실제 센서 및 통합 기준선은 남음.
 - [~] 설비 점검: 녹화 영상 수동 영역 관측·선택적 근거 이미지·출처별 정답 비교 도구와 가상 임무 실패 진단 저장/화면 표시 추가. 격리 ROS·DB·Firefox와 합성 영상 시험 통과(2026-11-19). 녹화 영상의 운영자 전용 대시보드 분석·영역 지정·임시 근거 이미지 표시 추가 및 합성 영상 API/Firefox 시험 통과. 실제 영상·녹화 영상 결과 이력 연결·실제/가상 분리 평가는 남음.
   - [ ] **게이지·밸브·안전통로 확장** (PRD `prd/equipment-inspection.md` 승인 2026-12-03, TEST PLAN `prd/equipment-inspection-test-plan.md`. 로봇 동작 없음: Gazebo·합성만, 등록 영역 + 고전 CV, 통로는 깊이 바닥 평면)
-    - [ ] I1 점검 지점 등록 파일 `config/inspection_stations.yaml` + 스키마 검증 + 경광등 지점 이전
-    - [ ] I2 게이지 판독 `gauge_reader.py`: 원 검출 → 바늘 각도 → 눈금 보정 → 값·정상범위, 합성 600장 평가
+    - [~] I1 점검 지점 등록 파일 `config/inspection_stations.yaml` + 스키마 검증(`inspection_stations.py`, 단위시험 5) — 2026-12-03. 경광등 실제 사용처 이전은 I7에서, 영역·통로 좌표는 I5에서 확정
+    - [x] I2 게이지 판독 `gauge_reader.py`: 원 검출 → 테두리 타원 원근 보정 → 바늘 각도 → 눈금 보정 → 값·정상범위 — 합성 600장 2 % 이내 97.0 %·최대 3.17 %, 단위시험 4(`docs/benchmarks/sim/inspection_gauge_20261203.md`)
     - [ ] I3 밸브 상태 `valve_state.py`: 손잡이 분할 → 방향 → 배관과 각도 → OPEN/CLOSED/unknown, 합성 400장 평가
     - [ ] I4 안전통로 `aisle_check.py`: 깊이 + TF → 통로 다각형 → 바닥 평면 → 2 cm 이상 물체, 합성 깊이 400장 평가
     - [ ] I5 Gazebo 모형(게이지 바늘 값 설정, 밸브 손잡이 각도, 통로 장애물) + 고정 카메라 정답 확인

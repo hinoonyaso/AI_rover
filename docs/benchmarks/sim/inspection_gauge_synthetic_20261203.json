@@ -1,0 +1,28 @@
+{
+ "kind": "gauge",
+ "count": 600,
+ "unknown": 0,
+ "median_pct": 0.59,
+ "p95_pct": 1.84,
+ "max_pct": 3.17,
+ "within_2pct": 0.97,
+ "by_tilt": {
+  "tilt 0-10 deg": {
+   "n": 296,
+   "p95_pct": 1.05,
+   "within_2pct": 1.0
+  },
+  "tilt 10-15 deg": {
+   "n": 133,
+   "p95_pct": 1.67,
+   "within_2pct": 0.985
+  },
+  "tilt 15-20 deg": {
+   "n": 171,
+   "p95_pct": 2.13,
+   "within_2pct": 0.906
+  }
+ },
+ "pass": true,
+ "seed": 0
+}

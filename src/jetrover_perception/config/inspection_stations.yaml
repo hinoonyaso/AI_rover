@@ -1,0 +1,68 @@
+# Inspection stations (prd/equipment-inspection.md, checklist 32 I1). Loaded and validated by
+# scripts/inspection_stations.py. Image regions are pixels of the 640x360 colour image at the station's
+# robot pose with the arm at home; the judge refines inside them (no YOLO yet). Gazebo-only for now:
+# the fixture blocks are only used by the simulation, and no value here is validated on real equipment.
+# 한글: 점검 지점 등록. 영상 영역은 로봇이 점검 자세(팔 홈)일 때 640x360 컬러 영상의 픽셀 영역이고, 판정기가 그 안에서
+# 위치를 다시 맞춘다. 지금은 Gazebo 전용 — fixture는 시뮬레이션만 쓰고, 실제 설비로 검증한 값은 없다.
+version: 1
+stations:
+  - id: stack_light_a
+    type: stack_light
+    description: Gazebo stack light in front of the inspection pose / 점검 자세 앞 경광등
+    robot_pose: {x: 1.0, y: 1.45, yaw: 1.5708}      # map frame / 지도 좌표
+    # The stack light judge finds its three lamps by colour itself (stack_light_observer.fixture_regions).
+    # 한글: 경광등 판정기는 세 램프를 색으로 직접 찾는다.
+    roi: null
+    fixture:
+      sdf: tools/mission/stack_light_robot_view.sdf
+      name: robot_view_stack_light
+      position: [1.001, 1.770, 0.158]
+      orientation: [-0.301, 0.301, 0.640, 0.640]   # x, y, z, w
+
+  - id: gauge_a
+    type: gauge
+    description: Analog pressure gauge, 0-10 bar / 아날로그 압력계 0~10 bar
+    robot_pose: {x: 1.0, y: 1.45, yaw: 1.5708}
+    roi: [220, 40, 200, 200]                        # x, y, w, h (placeholder until I5) / I5에서 확정
+    gauge:
+      # Image angles in degrees, 0 = +x (right), counter-clockwise positive. The dial sweeps clockwise
+      # from min_angle to max_angle. 한글: 영상 각도(0 = 오른쪽, 반시계 +), 눈금은 min에서 시계 방향으로.
+      min_angle_deg: 225.0
+      max_angle_deg: -45.0
+      min_value: 0.0
+      max_value: 10.0
+      unit: bar
+      normal_range: [2.0, 4.0]
+    fixture:
+      sdf: tools/mission/gauge_fixture.sdf
+      name: inspection_gauge
+      position: [1.001, 1.770, 0.158]
+      orientation: [-0.301, 0.301, 0.640, 0.640]
+
+  - id: valve_a
+    type: valve
+    description: Quarter-turn ball valve on a horizontal pipe / 수평 배관의 1/4회전 볼 밸브
+    robot_pose: {x: 1.0, y: 1.45, yaw: 1.5708}
+    roi: [220, 60, 200, 180]
+    valve:
+      pipe_axis_deg: 0.0          # pipe direction in the image / 영상에서 배관 방향
+      open_max_deg: 25.0          # handle within this of the pipe = OPEN / 배관과 이 각도 안 = 열림
+      closed_min_deg: 65.0        # handle beyond this = CLOSED, in between = unknown (partly open)
+      handle_hue: [[0, 10], [170, 179]]   # red lever / 빨간 손잡이
+      normal_state: open
+    fixture:
+      sdf: tools/mission/valve_fixture.sdf
+      name: inspection_valve
+      position: [1.001, 1.770, 0.158]
+      orientation: [-0.301, 0.301, 0.640, 0.640]
+
+  - id: aisle_a
+    type: aisle
+    description: Safe aisle ahead of the inspection pose / 점검 자세 앞 안전통로
+    robot_pose: {x: 1.0, y: 1.45, yaw: 1.5708}
+    roi: null
+    aisle:
+      polygon: [[0.85, 1.65], [1.15, 1.65], [1.15, 2.00], [0.85, 2.00]]   # map frame, placeholder until I5
+      min_height_m: 0.02         # same floor-plane threshold as the obstacle filter (061)
+      min_coverage: 0.6          # observed fraction of the polygon needed for a verdict / 판정에 필요한 관측 비율
+      min_points: 3              # raised points in a cell group to count as an object / 물체로 볼 최소 점 수
