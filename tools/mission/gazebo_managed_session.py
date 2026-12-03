@@ -140,7 +140,9 @@ def station_nav_params(directory):
     config = workspace_paths(yaml.safe_load((ROOT / SIM_NAV_PARAMS).read_text()))
     goal = config['controller_server']['ros__parameters']['general_goal_checker']
     goal['xy_goal_tolerance'] = 0.05
-    goal['yaw_goal_tolerance'] = 0.087
+    # 0.087 -> 0.05 rad (2026-12-04): yaw shifts the image most; runs stopped ~6 deg off lost the dial/lever.
+    # 한글: 회전이 영상을 가장 크게 옮긴다. 약 6° 어긋난 도착에서 눈금판·레버가 영역 밖으로 나갔다.
+    goal['yaw_goal_tolerance'] = 0.05
     # DWB's own "near goal" distance must be inside the goal checker: with FollowPath 0.18 m the robot stopped
     # 16 cm short, rotation-only ("Nonrotation command near goal") while the checker wanted 5 cm (2026-12-03).
     # 한글: DWB의 도착 근처 거리(0.18)가 도착 판정(5 cm)보다 크면 16 cm 앞에서 회전만 하며 멈췄다 → 4 cm.

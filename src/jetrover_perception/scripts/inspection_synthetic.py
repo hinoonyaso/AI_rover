@@ -60,7 +60,8 @@ def gauge_image(value, cfg, rng, roi=(220, 40, 200, 200), radius=None, jitter=15
     """Gauge photo with the needle at `value`; truth has the true value and dial. / 정답 값의 게이지 영상."""
     img = _background(rng)
     x, y, w, h = roi
-    r = radius or 0.42 * min(w, h)
+    # Fixed dial size (Gazebo: radius 74 px) - a wider ROI must not grow the dial. / 영역을 넓혀도 눈금판 크기는 고정.
+    r = radius or 80.0
     cx = x + w / 2 + rng.uniform(-jitter, jitter)
     cy = y + h / 2 + rng.uniform(-jitter, jitter)
     c = (int(round(cx)), int(round(cy)))
