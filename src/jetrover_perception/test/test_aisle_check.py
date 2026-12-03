@@ -22,6 +22,12 @@ def station():
     return st['aisle'], pose
 
 
+def box_at(cfg, du=0.0, dv=0.0, size=0.10, height=0.05):
+    """Box around the polygon centre shifted by (du, dv) m. / 통로 중심 기준 상자."""
+    c = np.asarray(cfg['polygon']).mean(axis=0) + (du, dv)
+    return (c[0] - size / 2, c[0] + size / 2, c[1] - size / 2, c[1] + size / 2, height)
+
+
 def frame(pose, boxes, rng, tilt=(0.0, 0.0), judge_pose=None):
     depth = aisle_depth(pose, boxes, rng, true_tilt_deg=tilt)
     return depth_to_map(depth, DEPTH_INTRINSICS, camera_in_map(judge_pose or pose))
@@ -41,10 +47,11 @@ def test_empty_aisle_is_clear_despite_camera_tilt(station, tilt):
 @pytest.mark.parametrize('tilt', [(0.0, 0.0), (3.0, 2.0)])
 def test_five_cm_box_is_found_where_it_is(station, tilt):
     cfg, pose = station
-    r = check_frame(frame(pose, [(0.95, 1.05, 1.75, 1.85, 0.05)], np.random.default_rng(2), tilt), cfg)
+    box = box_at(cfg)
+    r = check_frame(frame(pose, [box], np.random.default_rng(2), tilt), cfg)
     assert r['state'] == 'blocked' and len(r['objects']) == 1
     o = r['objects'][0]
-    assert abs(o['x'] - 1.0) < 0.05 and abs(o['y'] - 1.8) < 0.05
+    assert abs(o['x'] - (box[0] + box[1]) / 2) < 0.05 and abs(o['y'] - (box[2] + box[3]) / 2) < 0.05
     assert 0.04 <= o['height'] <= 0.08
 
 
@@ -58,6 +65,6 @@ def test_verdict_over_frames(station):
     cfg, pose = station
     rng = np.random.default_rng(4)
     assert read([frame(pose, [], rng) for _ in range(4)], cfg)['state'] == 'normal'
-    blocked = read([frame(pose, [(0.9, 1.0, 1.85, 1.95, 0.1)], rng) for _ in range(4)], cfg)
+    blocked = read([frame(pose, [box_at(cfg, 0.05, 0.08, height=0.1)], rng) for _ in range(4)], cfg)
     assert blocked['state'] == 'abnormal' and blocked['objects']
     assert read([frame(pose, [], rng)] * 2, cfg)['state'] == 'unknown'

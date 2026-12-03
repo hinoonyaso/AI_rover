@@ -6,7 +6,7 @@
  "box5_detected": 1.0,
  "box10_detected": 1.0,
  "box_reported_clear": 0,
- "position_error_max_m": 0.001,
+ "position_error_max_m": 0.0,
  "position_error_p95_m": 0.0,
  "pass": true,
  "seed": 0

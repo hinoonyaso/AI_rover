@@ -647,11 +647,11 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [~] 공통: 경광등 합성 테스트 4건, 웹 인증·임무·검색 격리 테스트 22건, 음성 전용 환경 테스트 9건 통과(2026-11-19). 실제 센서 및 통합 기준선은 남음.
 - [~] 설비 점검: 녹화 영상 수동 영역 관측·선택적 근거 이미지·출처별 정답 비교 도구와 가상 임무 실패 진단 저장/화면 표시 추가. 격리 ROS·DB·Firefox와 합성 영상 시험 통과(2026-11-19). 녹화 영상의 운영자 전용 대시보드 분석·영역 지정·임시 근거 이미지 표시 추가 및 합성 영상 API/Firefox 시험 통과. 실제 영상·녹화 영상 결과 이력 연결·실제/가상 분리 평가는 남음.
   - [ ] **게이지·밸브·안전통로 확장** (PRD `prd/equipment-inspection.md` 승인 2026-12-03, TEST PLAN `prd/equipment-inspection-test-plan.md`. 로봇 동작 없음: Gazebo·합성만, 등록 영역 + 고전 CV, 통로는 깊이 바닥 평면)
-    - [~] I1 점검 지점 등록 파일 `config/inspection_stations.yaml` + 스키마 검증(`inspection_stations.py`, 단위시험 5) — 2026-12-03. 경광등 실제 사용처 이전은 I7에서, 영역·통로 좌표는 I5에서 확정
+    - [~] I1 점검 지점 등록 파일 `config/inspection_stations.yaml` + 스키마 검증(`inspection_stations.py`, 단위시험 5) — 2026-12-03, 영역·통로 좌표 I5에서 확정. 경광등 실제 사용처 이전은 I7에서
     - [x] I2 게이지 판독 `gauge_reader.py`: 원 검출 → 테두리 타원 원근 보정 → 바늘 각도 → 눈금 보정 → 값·정상범위 — 합성 600장 2 % 이내 97.0 %·최대 3.17 %, 단위시험 4(`docs/benchmarks/sim/inspection_gauge_20261203.md`)
     - [x] I3 밸브 상태 `valve_state.py`: 손잡이 색 분할(레버형 후보만, 모호하면 unknown) → 주성분 방향 → 배관과 각도 → OPEN/CLOSED/unknown — 합성 400장 판정 정확도 100 %(313장 오판 0), 부분 열림 판정 0, unknown 2.2 %, 단위시험 4(`docs/benchmarks/sim/inspection_valve_20261203.md`)
     - [x] I4 안전통로 `aisle_check.py`: 깊이 → 지도 → 통로 다각형 → 가장 낮은 면 기준 바닥 평면 → 2 cm 이상 물체(5 cm 격자) → BLOCKED/CLEAR/unknown(관측 비율 0.9는 CLEAR에만) — 합성 400장 5·10 cm 검출 100 %, 빈 통로 오검출 0, CLEAR 오보 0, 단위시험 8(`docs/benchmarks/sim/inspection_aisle_20261203.md`). `fit_floor_plane`을 `floor_plane.py`로 분리(깊이 필터와 공용)
-    - [ ] I5 Gazebo 모형(게이지 바늘 값 설정, 밸브 손잡이 각도, 통로 장애물) + 고정 카메라 정답 확인
+    - [x] I5 Gazebo 모형(`make_inspection_fixture.py`, 도형만) + 정지 로봇 카메라 확인(`check_inspection_station.py`, `tools/sim/inspection_station_run.sh`) — 2026-12-03 11/11 정답(게이지 5값 최대 0.11 %, 밸브 3상태, 통로 3상황). 등록 영역·통로 자세 실측 반영. 발견: 스캔 방 월드에서 밸브 판정기가 방의 빨간 물체를 손잡이로 봄(`docs/benchmarks/sim/inspection_gazebo_20261203.md`)
     - [ ] I6 로봇 시점 점검(점검 자세 ±5 cm·±5°)
     - [ ] I7 공통 점검 결과 형식 + Gazebo 임무 종류 + 관리 세션·작업자·저장 + 대시보드 표시, 경광등 회귀
 - [~] 웹 관제: 실제 IMU·LiDAR·카메라·배터리 대조, 센서 중단, 카메라 복구, DB/서버 재시작, 다른 PC HTTPS 로그인 및 1분 동시 부하 시험 완료(2026-11-19). 4개 인증 세션 5분 부하와 DB 중단 중 API 표시·복구 완료. 팔 홈 복귀 후 깊이 점 수신 약 7.4Hz. LiDAR 재시작 3회 중 1회 드라이버 시리얼 응답 대기 무한 정체 재현, 일부 응답만 수신한 원인 및 수정은 미완료. 팔 관절 매핑 요청 정체 수정 및 실제 서비스 재시작 후 복구 확인. 운영 서버 원격 장시간 부하 미시험.

@@ -23,7 +23,8 @@ stations:
     type: gauge
     description: Analog pressure gauge, 0-10 bar / 아날로그 압력계 0~10 bar
     robot_pose: {x: 1.0, y: 1.45, yaw: 1.5708}
-    roi: [220, 40, 200, 200]                        # x, y, w, h (placeholder until I5) / I5에서 확정
+    # Gazebo I5 (2026-12-03): dial centre (319, 180), radius 74 px at the robot camera. / 실측 눈금판 중심·반지름
+    roi: [224, 85, 190, 190]                        # x, y, w, h
     gauge:
       # Image angles in degrees, 0 = +x (right), counter-clockwise positive. The dial sweeps clockwise
       # from min_angle to max_angle. 한글: 영상 각도(0 = 오른쪽, 반시계 +), 눈금은 min에서 시계 방향으로.
@@ -43,7 +44,8 @@ stations:
     type: valve
     description: Quarter-turn ball valve on a horizontal pipe / 수평 배관의 1/4회전 볼 밸브
     robot_pose: {x: 1.0, y: 1.45, yaw: 1.5708}
-    roi: [220, 60, 200, 180]
+    # Gazebo I5: valve centre ~(320, 180), lever up to ~60 px from it. / 실측 밸브 중심, 레버 반경
+    roi: [225, 105, 190, 150]
     valve:
       pipe_axis_deg: 0.0          # pipe direction in the image / 영상에서 배관 방향
       open_max_deg: 25.0          # handle within this of the pipe = OPEN / 배관과 이 각도 안 = 열림
@@ -58,15 +60,18 @@ stations:
 
   - id: aisle_a
     type: aisle
-    description: Safe aisle ahead of the inspection pose / 점검 자세 앞 안전통로
-    robot_pose: {x: 1.0, y: 1.45, yaw: 1.5708}
+    description: Safe aisle on the route to the inspection pose / 점검 자세로 가는 길의 안전통로
+    # The gauge/valve pose faces a wall 0.5 m ahead; this pose has open floor ahead-left (the world's
+    # box is on the right). Camera sees floor 0.25-0.94 m ahead (Gazebo I5, 2026-12-03).
+    # 한글: 게이지·밸브 자세는 0.5 m 앞이 벽이라 통로는 다른 자세. 카메라 바닥 시야 0.25~0.94 m(오른쪽은 월드 상자).
+    robot_pose: {x: 1.0, y: 0.75, yaw: 1.5708}
     roi: null
     aisle:
       # Must lie inside the floor the camera sees from robot_pose (placeholder until I5): with y from 1.65 the
       # nearest 12 cm were never seen and boxes there were reported CLEAR (synthetic, 2026-12-03).
       # 한글: 점검 자세에서 카메라에 보이는 바닥 안이어야 한다(I5에서 확정). y 1.65부터였을 때 앞 12 cm가 안 보여
       # 그곳 상자를 CLEAR로 보고했다.
-      polygon: [[0.85, 1.80], [1.15, 1.80], [1.15, 2.15], [0.85, 2.15]]   # map frame
+      polygon: [[0.65, 1.20], [0.95, 1.20], [0.95, 1.55], [0.65, 1.55]]   # map frame: 0.45-0.80 m ahead, 0.05-0.35 m left
       min_height_m: 0.02         # same floor-plane threshold as the obstacle filter (061)
       # 0.6 -> 0.9 (2026-12-03): an unseen part of the aisle must not count as clear. / 안 보인 곳을 CLEAR로 치지 않게.
       min_coverage: 0.9

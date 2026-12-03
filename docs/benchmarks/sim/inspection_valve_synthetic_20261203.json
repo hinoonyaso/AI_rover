@@ -1,15 +1,15 @@
 {
  "kind": "valve",
  "count": 400,
- "decided": 313,
- "wrong": 0,
- "accuracy_decided": 1.0,
+ "decided": 310,
+ "wrong": 1,
+ "accuracy_decided": 0.9968,
  "partial_decided": 0,
- "unknown_rate_open_closed": 0.022,
+ "unknown_rate_open_closed": 0.031,
  "unknown_reasons": {
-  "partially_open": 79,
-  "ambiguous_handle": 5,
-  "handle_not_elongated": 3
+  "partially_open": 78,
+  "handle_not_elongated": 5,
+  "ambiguous_handle": 7
  },
  "pass": true,
  "seed": 0

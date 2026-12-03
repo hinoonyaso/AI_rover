@@ -34,7 +34,8 @@ def test_open_closed_partial(station):
     for lo, hi, want in ((-10, 10, 'open'), (80, 100, 'closed'), (30, 60, None)):
         for _ in range(30):
             img, _ = valve_image(rng.uniform(lo, hi), cfg, rng, light=rng.uniform(0.5, 1.5), blur=rng.uniform(0, 1.5),
-                                 noise=rng.uniform(2, 8), tilt_deg=rng.uniform(0, 20), roll_deg=rng.uniform(-3, 3))
+                                 noise=rng.uniform(2, 8), tilt_deg=rng.uniform(0, 20), roll_deg=rng.uniform(-3, 3),
+                                 roi=roi)
             r = read_frame(img, roi, cfg)
             if r['state'] in ('open', 'closed'):
                 decided += 1
@@ -45,7 +46,7 @@ def test_open_closed_partial(station):
 
 def test_red_box_next_to_the_lever_is_ambiguous(station):
     cfg, roi = station
-    img, t = valve_image(0.0, cfg, np.random.default_rng(2), jitter=0)
+    img, t = valve_image(0.0, cfg, np.random.default_rng(2), jitter=0, roi=roi)
     cx, cy = (int(v) for v in t['center'])
     cv2.line(img, (cx - 60, cy + 45), (cx + 30, cy + 45), (200, 25, 25), 12)   # second red lever-like bar
     assert read_frame(img, roi, cfg)['reason'] == 'ambiguous_handle'
@@ -54,10 +55,10 @@ def test_red_box_next_to_the_lever_is_ambiguous(station):
 def test_verdict_normal_abnormal_and_unknown(station):
     cfg, roi = station
     rng = np.random.default_rng(4)
-    assert read([valve_image(0, cfg, rng)[0] for _ in range(5)], roi, cfg)['state'] == 'normal'      # open = normal
-    closed = read([valve_image(90, cfg, rng)[0] for _ in range(5)], roi, cfg)
+    assert read([valve_image(0, cfg, rng, roi=roi)[0] for _ in range(5)], roi, cfg)['state'] == 'normal'      # open = normal
+    closed = read([valve_image(90, cfg, rng, roi=roi)[0] for _ in range(5)], roi, cfg)
     assert closed['state'] == 'abnormal' and closed['valve'] == 'closed'
-    no_handle = [valve_image(0, cfg, rng, handle=False)[0] for _ in range(5)]
+    no_handle = [valve_image(0, cfg, rng, handle=False, roi=roi)[0] for _ in range(5)]
     assert read(no_handle, roi, cfg)['state'] == 'unknown'
-    flip = [valve_image(a, cfg, rng)[0] for a in (0, 90, 0, 90, 0)]
+    flip = [valve_image(a, cfg, rng, roi=roi)[0] for a in (0, 90, 0, 90, 0)]
     assert read(flip, roi, cfg)['reason'] == 'inconsistent_readings'
