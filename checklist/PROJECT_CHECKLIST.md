@@ -557,8 +557,11 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [ ] locations, documents, document_chunks — 없음(문서 청크는 Qdrant에 있음, 24번) (2026-11-28 확인)
 - [ ] (최종 단계) PostgreSQL로 마이그레이션
 
-## 22. Semantic Map (desk, charger, door, delivery_station, storage)
+## 22. Semantic Map (desk, charger, door, delivery_station, storage) — PRD `prd/semantic-map-memory.md`(2026-12-04 초안, 가정 5개 사용자 확인 필요), 시험 `prd/semantic-map-memory-test-plan.md`. 로봇 동작 없음
 - [ ] 장소 이름, x, y, yaw, type, description
+  - [ ] S1 `semantic_map.yaml` + 검증(중복·종류·지도 안·LiDAR 여유 ≥ 0.40 m, 점검 지점은 등록 자세 참조) + 이름 해석(조사·별칭)
+  - [ ] S2 API `/api/places`, `/api/places/resolve` + 대시보드 장소 목록·지도 표시
+  - [ ] S3 음성 "X 어디야" → 장소 안내(주행 아님)
 - 목표: "책상으로 가" → LLM → desk → DB(x,y,yaw) → Nav2
 
 ## 23. LLM / VLM
@@ -582,10 +585,13 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] RAG API — `/api/knowledge/search|answer|ask`, EXAONE 우선·로컬 대체(`knowledge_routes.py`) (2026-11-28 갱신)
 - [~] 관제 UI 질의 화면(`Knowledge.jsx`, 단발 질의·출처 표시). 대화형 Chat(이전 문맥 유지)은 없음 (2026-11-28 갱신)
 
-## 25. Robot Memory
+## 25. Robot Memory — PRD `prd/semantic-map-memory.md`(2026-12-04 초안), 로봇 동작 없음
 - [ ] Mission memory, Detection memory, Object-location memory
-- [ ] Error history, Robot event history
+  - [ ] M1 기억 저장소(MySQL 테이블, SQLite 시험) + 임무 종료 시 자동 기록(지점 점검·경광등·통로 물체·실패), 출처 표시
+- [ ] Error history, Robot event history (M1의 실패 기록 + 기존 robot_events 조회)
 - [ ] 자연어 검색
+  - [ ] M2 구조화 조회 `/api/memory` + 규칙 기반 자연어 `/api/memory/ask`(기록 근거 인용, 없으면 "기록이 없습니다")
+  - [ ] M3 대시보드 기억 화면 + 음성 "마지막 점검 결과"
 
 ## 26. Voice AI (Mic → VAD → STT → LLM/Intent → BT → Robot → TTS)
 - [x] **하드웨어 확인(2026-09-28)**: 마이크 어레이 = USB `card 0` (XFM-DP-V0.0.18, iFlytek 원거리 마이크 어레이 보드, `arecord -D hw:0,0`), 스피커 = USB `card 1` (GeneralPlus USB Audio Device, `aplay -D plughw:1,0`, mono는 `plughw` 필요 — `hw`는 채널 수 불일치로 실패). 4초 녹음 후 재생 왕복으로 실사용 확인(목소리 들림, 무음 아님)
