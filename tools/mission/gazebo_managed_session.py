@@ -128,6 +128,28 @@ def navigation_nav_params(directory):
     return target
 
 
+def station_nav_params(directory):
+    """Gauge / valve / aisle missions: the validated drive variant with a 5 cm / 5 deg arrival tolerance.
+
+    The judges hold at +-5 cm / +-5 deg (I6, 2026-12-03), so the 3 cm needed by the stack light's fixed regions
+    is not required. The MPPI inspection file (10-11) lacks later settings (depth clearing, failure tolerance)
+    and its runs aborted or failed bringup on 2026-12-03 (stack light too).
+    한글: 판정기가 ±5 cm·±5°를 견디므로(I6) 검증된 주행 설정 + 5 cm·5° 도착 허용을 쓴다. MPPI 점검 파일은 이후 설정이
+    빠져 있고 12-03에 주행 중단·기동 실패가 났다(경광등도).
+    """
+    config = workspace_paths(yaml.safe_load((ROOT / SIM_NAV_PARAMS).read_text()))
+    goal = config['controller_server']['ros__parameters']['general_goal_checker']
+    goal['xy_goal_tolerance'] = 0.05
+    goal['yaw_goal_tolerance'] = 0.087
+    # DWB's own "near goal" distance must be inside the goal checker: with FollowPath 0.18 m the robot stopped
+    # 16 cm short, rotation-only ("Nonrotation command near goal") while the checker wanted 5 cm (2026-12-03).
+    # 한글: DWB의 도착 근처 거리(0.18)가 도착 판정(5 cm)보다 크면 16 cm 앞에서 회전만 하며 멈췄다 → 4 cm.
+    config['controller_server']['ros__parameters']['FollowPath']['xy_goal_tolerance'] = 0.04
+    target = directory / 'station_nav.yaml'
+    target.write_text(yaml.safe_dump(config, sort_keys=False))
+    return target
+
+
 def inspection_nav_params(directory):
     """Limit simulated inspection pose error for camera visibility.
 
@@ -231,7 +253,9 @@ def main():
                         raise RuntimeError('gazebo_fixture_unavailable')
                 if sys.argv[1] in station_kinds:
                     spawn_station_fixture(sys.argv[1][len('inspect_'):], scenario, env, setup)
-                nav_params = (inspection_nav_params(directory) if sys.argv[1] in ('inspect_stack_light', *station_kinds)
+                # Stack light too: its judge finds the lamps by colour, and the MPPI inspection file failed on 2026-12-03.
+                # 한글: 경광등도 같은 설정(램프를 색으로 찾으므로 위치 오차에 강함, MPPI 점검 설정은 12-03 실패).
+                nav_params = (station_nav_params(directory) if sys.argv[1] in ('inspect_stack_light', *station_kinds)
                               else navigation_nav_params(directory))
                 nav = subprocess.Popen(['ros2', 'launch', 'jetrover_navigation', 'nav2.launch.py', 'use_sim_time:=true',
                                         f'params_file:={nav_params}', 'precise_approach:=false'],
