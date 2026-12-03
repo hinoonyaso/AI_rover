@@ -652,7 +652,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
     - [x] I3 밸브 상태 `valve_state.py`: 손잡이 색 분할(레버형 후보만, 모호하면 unknown) → 주성분 방향 → 배관과 각도 → OPEN/CLOSED/unknown — 합성 400장 판정 정확도 100 %(313장 오판 0), 부분 열림 판정 0, unknown 2.2 %, 단위시험 4(`docs/benchmarks/sim/inspection_valve_20261203.md`)
     - [x] I4 안전통로 `aisle_check.py`: 깊이 → 지도 → 통로 다각형 → 가장 낮은 면 기준 바닥 평면 → 2 cm 이상 물체(5 cm 격자) → BLOCKED/CLEAR/unknown(관측 비율 0.9는 CLEAR에만) — 합성 400장 5·10 cm 검출 100 %, 빈 통로 오검출 0, CLEAR 오보 0, 단위시험 8(`docs/benchmarks/sim/inspection_aisle_20261203.md`). `fit_floor_plane`을 `floor_plane.py`로 분리(깊이 필터와 공용)
     - [x] I5 Gazebo 모형(`make_inspection_fixture.py`, 도형만) + 정지 로봇 카메라 확인(`check_inspection_station.py`, `tools/sim/inspection_station_run.sh`) — 2026-12-03 11/11 정답(게이지 5값 최대 0.11 %, 밸브 3상태, 통로 3상황). 등록 영역·통로 자세 실측 반영. 발견: 스캔 방 월드에서 밸브 판정기가 방의 빨간 물체를 손잡이로 봄(`docs/benchmarks/sim/inspection_gazebo_20261203.md`)
-    - [ ] I6 로봇 시점 점검(점검 자세 ±5 cm·±5°)
+    - [x] I6 로봇 시점 점검(점검 자세 ±5 cm·±5°) — 2026-12-03 최종 40/40(통로는 명목 자세 최악 조건). 1차 통로 CLEAR 오보 1건 → 바닥 후보 상대화 + 맞춤 품질 검사, 밸브 영역 확대 + 허브 조건(`docs/benchmarks/sim/inspection_gazebo_20261203.md`)
     - [ ] I7 공통 점검 결과 형식 + Gazebo 임무 종류 + 관리 세션·작업자·저장 + 대시보드 표시, 경광등 회귀
 - [~] 웹 관제: 실제 IMU·LiDAR·카메라·배터리 대조, 센서 중단, 카메라 복구, DB/서버 재시작, 다른 PC HTTPS 로그인 및 1분 동시 부하 시험 완료(2026-11-19). 4개 인증 세션 5분 부하와 DB 중단 중 API 표시·복구 완료. 팔 홈 복귀 후 깊이 점 수신 약 7.4Hz. LiDAR 재시작 3회 중 1회 드라이버 시리얼 응답 대기 무한 정체 재현, 일부 응답만 수신한 원인 및 수정은 미완료. 팔 관절 매핑 요청 정체 수정 및 실제 서비스 재시작 후 복구 확인. 운영 서버 원격 장시간 부하 미시험.
   - [x] LiDAR 드라이버 시작 정체 자동 복구(2026-11-22): `tools/lidar/lidar_watchdog.py` + 서비스 적용, 실기 정체 1회 자동 복구·재시작 5회 복구·정상 종료 확인. 근본 원인(응답 1바이트 부족)은 미확정.
