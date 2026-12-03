@@ -149,9 +149,12 @@ class RobotVoice:
     한글: 시리얼 포트·마이크와 제한된 동작 흐름을 소유한다.
     """
 
-    def __init__(self, *, missions, status, knowledge, transcribe, motion=None,
+    def __init__(self, *, missions, status, knowledge, transcribe, motion=None, places=None, memory=None,
                  open_serial=None, record=None, speak=None, beep=None, clock=time.monotonic):
         self.missions, self.status, self.knowledge = missions, status, knowledge
+        # places(question) -> {'answer': ...} (semantic map), memory(question) -> {'answer': ...} (robot memory).
+        # 한글: 장소 조회·기억 조회 함수(조회 전용).
+        self.places, self.memory = places, memory
         # motion(mission_id, 'pause'|'resume') -> bool, forwarded to the Gazebo worker.
         # 한글: 일시정지·재개를 Gazebo 작업자에 전달하는 함수.
         self.motion = motion
@@ -366,6 +369,13 @@ class RobotVoice:
             return self._status_reply()
         if intent == 'knowledge':
             return self._knowledge_reply(command)
+        if intent == 'place_query':
+            if self.places is None:
+                return '장소 정보를 사용할 수 없습니다.'
+            try:
+                return self.places(command)['answer']
+            except (OSError, ValueError):
+                return '장소 정보를 읽지 못했습니다.'
         if intent == 'mission_status':
             active = self._active_simulations()
             if active is None:

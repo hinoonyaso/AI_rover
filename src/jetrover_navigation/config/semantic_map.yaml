@@ -1,0 +1,50 @@
+# Semantic map: named places on the saved map (prd/semantic-map-memory.md S1, checklist 22).
+# Loaded and validated by tools/ops/backend/semantic_map.py. Map frame of maps/lap2_20261005 (= Gazebo world).
+# Inspection places reference config/inspection_stations.yaml by station id instead of repeating the pose.
+# Lookup only for now: nothing here sends the robot anywhere (driving to a place needs its own approval).
+# 한글: 저장 지도 위 장소 이름. 점검 지점은 점검 등록 파일의 자세를 id로 참조한다. 지금은 조회·표시 전용 —
+# 장소로 주행하는 기능은 별도 승인이 필요하다.
+version: 1
+map: maps/lap2_20261005.yaml
+places:
+  - id: start
+    name: 출발점
+    aliases: [시작점, 처음 위치, 원래 위치, 복귀 지점]
+    type: start
+    pose: {x: 1.30, y: 0.40, yaw: 1.45}       # dashboard Gazebo spawn / return point (troubleshooting/065)
+    description: 임무를 시작하고 돌아오는 자리(시뮬레이션 복귀 지점)
+
+  - id: inspection_entry
+    name: 점검 구역 입구
+    aliases: [점검 구역, 시범 지점]
+    type: waypoint
+    pose: {x: 1.00, y: 1.25, yaw: 1.5708}     # return mission outbound point (wall clearance)
+    description: 점검 지점 앞 경유지
+
+  - id: stack_light
+    name: 경광등
+    aliases: [신호등, 스택 라이트, 스택라이트, 표시등]
+    type: inspection
+    station: stack_light_a
+    description: 빨강·노랑·초록 경광등 점검 지점(Gazebo 모형)
+
+  - id: gauge
+    name: 압력 게이지
+    aliases: [게이지, 압력계, 계기]
+    type: inspection
+    station: gauge_a
+    description: 0~10 bar 아날로그 압력계, 정상 2~4 bar(Gazebo 모형)
+
+  - id: valve
+    name: 밸브
+    aliases: [볼 밸브, 볼밸브]
+    type: inspection
+    station: valve_a
+    description: 배관의 1/4회전 볼 밸브, 정상 열림(Gazebo 모형)
+
+  - id: aisle
+    name: 안전통로
+    aliases: [통로, 안전 통로]
+    type: aisle
+    station: aisle_a
+    description: 장애물이 없어야 하는 통로 구역(Gazebo)

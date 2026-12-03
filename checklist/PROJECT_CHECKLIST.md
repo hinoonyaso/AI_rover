@@ -559,9 +559,9 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 
 ## 22. Semantic Map (desk, charger, door, delivery_station, storage) — PRD `prd/semantic-map-memory.md`(2026-12-04 초안, 가정 5개 사용자 확인 필요), 시험 `prd/semantic-map-memory-test-plan.md`. 로봇 동작 없음
 - [ ] 장소 이름, x, y, yaw, type, description
-  - [ ] S1 `semantic_map.yaml` + 검증(중복·종류·지도 안·LiDAR 여유 ≥ 0.40 m, 점검 지점은 등록 자세 참조) + 이름 해석(조사·별칭)
-  - [ ] S2 API `/api/places`, `/api/places/resolve` + 대시보드 장소 목록·지도 표시
-  - [ ] S3 음성 "X 어디야" → 장소 안내(주행 아님)
+  - [x] S1 `semantic_map.yaml` + 검증(중복·종류·지도 안·LiDAR 여유 ≥ 0.40 m, 점검 지점은 등록 자세 참조) + 이름 해석(공백 뺀 질문 속 이름, 두 장소면 모호) — 2026-12-04 장소 6곳(여유 0.47~0.62 m), `tools/ops/backend/semantic_map.py`
+  - [x] S2 API `/api/places`, `/api/places/resolve`(`places_routes.py`) + 대시보드 로봇 관제 지도에 장소 표시·목록(같은 자세는 표시 하나)
+  - [x] S3 음성 "X 어디야" → `place_query`(복귀 의도보다 먼저, 이동 동사 있으면 제외) → 장소 안내. 단위시험 7(`tools/ops/test_semantic_map.py`)
 - 목표: "책상으로 가" → LLM → desk → DB(x,y,yaw) → Nav2
 
 ## 23. LLM / VLM

@@ -22,6 +22,7 @@ from sensor_services import router as sensor_services_router
 from knowledge_routes import router as knowledge_router
 from inspection_video_routes import router as inspection_video_router
 from voice_routes import router as voice_router, shutdown_robot
+from places_routes import router as places_router
 from page_cursor import decode_cursor, encode_cursor
 from pathlib import Path
 
@@ -183,6 +184,7 @@ app.include_router(sensor_services_router)
 app.include_router(knowledge_router)
 app.include_router(inspection_video_router)
 app.include_router(voice_router)
+app.include_router(places_router)
 
 
 import battery_settings

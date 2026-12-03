@@ -45,6 +45,11 @@ def classify(raw_command):
         return {'intent': 'end', 'command': text}
     if any(word in compact for word in ('계속', '재개', '다시가', '다시출발')):
         return {'intent': 'resume', 'command': text}
+    # Where-is questions about named places (semantic map) before the return intent: "출발점 어디야" must not
+    # start a return. 한글: 장소 질문은 복귀 의도보다 먼저 본다("출발점 어디야"가 복귀가 되면 안 된다).
+    if ((('어디' in compact) or any(word in compact for word in ('위치알려', '위치는', '위치가', '위치좀', '좌표')))
+            and not any(word in compact for word in ('돌아가', '이동', '가자', '가줘', '복귀해', '데려가'))):
+        return {'intent': 'place_query', 'command': text}
     if (any(word in compact for word in ('출발점', '처음위치', '원래위치', '복귀'))
             and not any(word in compact for word in ('실제', '실기', '로봇팔', '그리퍼'))):
         return {'intent': 'return_home', 'command': text}

@@ -154,12 +154,14 @@ def robot(request):
         if _robot is None:
             from robot_voice import RobotVoice
             import knowledge_routes
+            import places_routes
             app = request.app
             status = getattr(app.state, 'robot_status', None)
             _robot = RobotVoice(
                 missions=lambda: getattr(app.state, 'mission_manager', None),
                 status=lambda: {'robot': status()} if status else {},
                 knowledge=knowledge_routes.ask_with_fallback,
+                places=places_routes.answer,
                 motion=lambda mission_id, command: bool(
                     getattr(app.state, 'gazebo_worker', None)
                     and app.state.gazebo_worker.send_motion(mission_id, command)),
