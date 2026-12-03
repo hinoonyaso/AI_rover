@@ -21,6 +21,7 @@ from mission_contract import ContractError
 GAZEBO_HOST = os.environ.get('JETINSPECT_GAZEBO_HOST', 'sang@172.30.1.50')
 GAZEBO_ROOT = os.environ.get('JETINSPECT_GAZEBO_ROOT', '~/AI_rover')
 POSE_FILE = Path.home() / '.local/share/jetinspect-ops/run/gazebo-pose.json'
+DEBUG_DIR = os.environ.get('JETINSPECT_INSPECTION_DEBUG_DIR', '')   # host path / 호스트 경로
 
 
 STATION_KINDS = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
@@ -33,13 +34,16 @@ def remote_command(kind, scenario=None):
         raise ValueError('unsupported kind')
     suffix = f' {scenario}' if scenario else ''
     root = GAZEBO_ROOT if GAZEBO_ROOT.startswith('~/') else shlex.quote(GAZEBO_ROOT)
+    # Optional simulation diagnosis dump for unconfirmed inspections (station_observer.dump_debug).
+    # 한글: 확인 불가 점검 진단 덤프(선택, 시뮬레이션 전용).
+    debug = f' JETINSPECT_INSPECTION_DEBUG_DIR={shlex.quote(DEBUG_DIR)}' if DEBUG_DIR else ''
     script = (
         'set -e; unset ROS_STATIC_PEERS ROS_DISCOVERY_SERVER FASTDDS_DEFAULT_PROFILES_FILE CYCLONEDDS_URI '
         'PYTHONPATH FASTDDS_BUILTIN_TRANSPORTS ROS_LOCALHOST_ONLY; '
         f'cd {root}; echo "MISSION_INFO host_commit=$(git rev-parse --short HEAD 2>/dev/null)"; '
         'export ROS_DOMAIN_ID=31 ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET RMW_IMPLEMENTATION=rmw_fastrtps_cpp '
         'GZ_IP=127.0.0.1 FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/tools/mission/fastdds-loopback.xml" '
-        f'GZ_PARTITION=jetinspect_dashboard_{uuid4().hex}; '
+        f'GZ_PARTITION=jetinspect_dashboard_{uuid4().hex}{debug}; '
         'source /opt/ros/jazzy/setup.bash; source install/setup.bash; '
         f'exec /usr/bin/python3 tools/mission/gazebo_managed_session.py {kind}{suffix}')
     return ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=5',

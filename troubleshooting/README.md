@@ -98,3 +98,4 @@
 - [064 RAG 조사 붙은 질문 유보](064-rag-korean-particle-abstain.md) — "라이다가…"가 근거 없음 처리; 끝 조사 제거 + 일반어 제외로 해결.
 - [065 Jetson Gazebo 임무 시간 초과](065-gazebo-jetson-slow-realtime.md) — 과부하로 Gazebo 약 1/5 실시간; 구간 제한을 시뮬 시간으로, START_OCCUPIED 1회 재시도.
 - [066 MoveIt Servo 5축 팔 정지](066-moveit-servo-5dof.md) — twist 입력은 특이점 계산이 6축 가정이라 불가(구조적), 홈 자세 손가락-카메라 받침 6.5 mm로 근접 감속; 근접 0.005로 해결, Cartesian은 자체 변환 → 관절 조그.
+- [067 Gazebo 설비 점검 임무 실패 원인](067-gazebo-inspection-missions.md) — 낡은 MPPI 점검 설정, DWB 도착 근처 거리 교착, 통로 지점이 월드 상자와 겹침, 영역 이탈; 이상 시나리오 카메라 방향 조사 중.

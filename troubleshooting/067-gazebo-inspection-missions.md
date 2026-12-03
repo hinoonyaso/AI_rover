@@ -1,0 +1,25 @@
+# 067 — Gazebo 설비 점검 임무(대시보드 끝단) 실패 원인들 (2026-12-03~04)
+
+- 상태: **대부분 해결, 1건 조사 중**(아래 "남은 것")
+- 관련: `prd/equipment-inspection.md` I7, `tools/mission/gazebo_managed_session.py`, `tools/mission/station_observer.py`, `tools/mission/test_dashboard_auto_gazebo.py`, `src/jetrover_perception/config/inspection_stations.yaml`
+
+## 증상과 원인 (발견 순서)
+1. **경광등 포함 모든 점검 임무가 주행에서 실패** — `nav2_aborted`(2.3~8 s) 또는 Nav2 기동 실패("Failed to bring up all requested nodes", 목표 거부). 점검 임무만 쓰던 MPPI 설정 `nav2_params_sim_inspect.yaml`(10-11)이 이후 설정(깊이 지우기 `depth_clear`, `failure_tolerance` 등)을 갖고 있지 않았다. 일반 주행(`navigate_demo`, `sim_tol05`)은 성공.
+   → 점검 임무 전부 **검증된 주행 설정 + 도착 5 cm·3°**(`station_nav_params`). 판정기가 ±5 cm·±5°를 견딘다(I6).
+2. **목표 16 cm 앞에서 제자리 회전만 하며 정지(시간 초과)** — DWB의 자체 "목표 근처" 거리 `FollowPath.xy_goal_tolerance` 0.18 m가 도착 판정(5 cm)보다 커서 회전만 허용("RotateToGoal/Nonrotation command near goal", "No valid trajectories")하는 교착. 11-23의 3 cm 시도 실패도 같은 원인으로 보인다.
+   → `FollowPath.xy_goal_tolerance` 0.04(도착 판정 안쪽).
+3. **안전통로 3/3 `nav2_aborted`(error 208 = 경로 없음)** — 통로 지점 (1.0, 0.75)이 월드의 낮은 상자 `obstacle_0`(1.21, 1.00, 28×25×10 cm)와 로봇 외곽이 겹침. 정지 시험(I5·I6)에서는 로봇이 상자 모서리에 걸쳐 앞이 들린 채(카메라 기준 바닥이 −9 cm) 시험됐다.
+   → 통로 지점 (0.75, 0.70), 다각형 x 0.60~0.90 y 1.20~1.55로 이동 후 I5 3/3, I6 16/16 재확인.
+4. **게이지·밸브 영역 이탈(확인 불가)** — 도착 오차로 대상이 등록 영역 밖. → 게이지 영역 확대 [150,50,340,260], 도착 방향 허용 5° → 3°. 합성 평가용 눈금판·밸브를 영역 크기와 무관한 고정 크기로(영역을 넓히면 그림이 커져 평가가 왜곡됐다).
+5. **경광등 1/3 기동 실패** — Nav2 수명주기 기동 중 AMCL TF 대기 시간 초과로 planner가 활성화되지 않아 목표 거부(`simulated goal not accepted`). 간헐, 이번 변경과 무관(기존 문제).
+
+## 남은 것 (조사 중)
+- 대시보드 경로에서 **이상(abnormal) 시나리오의 게이지·밸브가 간헐적으로 확인 불가**. 진단 덤프(`JETINSPECT_INSPECTION_DEBUG_DIR`, 시뮬레이션 전용): 로봇 자세는 정확(예: (0.971, 1.386, 1.587))한데 **카메라가 다른 곳을 본다** — 게이지가 영상 오른쪽 끝(중심 x≈548, 정상 319), 밸브가 영상 위쪽(y≈105, 정상 180). 팔(카메라) 자세가 홈이 아닌 것으로 보인다(추정). 호스트 직접 실행 3/3은 정상. 관절값을 덤프에 추가해 재시험 중.
+
+- **2026-12-04 07:00 이후 호스트 Gazebo가 아예 기동하지 않음**(`gazebo_start_timeout`, 토픽 0개). 원인: 06:56 unattended-upgrade가 NVIDIA 사용자 라이브러리를 580.178 → 580.196으로 올렸는데 커널 모듈은 580.178 그대로 — `nvidia-smi`: "Failed to initialize NVML: Driver/library version mismatch". 카메라 센서 렌더링이 안 되어 컨트롤러가 뜨지 않는다. **호스트 재부팅 필요(사용자)**. 위의 카메라 방향 문제(00:45~01:30)는 이 업데이트 전이라 별개다.
+  재발 방지 후보(사용자 결정): 호스트에서 NVIDIA 패키지 자동 업데이트 제외(`/etc/apt/apt.conf.d/50unattended-upgrades`의 `Package-Blacklist`).
+
+## 확인·재발 방지
+- 판정 결과는 한 번도 틀리지 않았다(정상 모형 → 정상, 이상 모형 → 이상). 실패는 모두 "확인 불가"나 주행 실패로 끝났다 — 판정 불가를 정상으로 기록하지 않는 설계가 동작.
+- 점검 지점을 정할 때 `tools/nav/goal_clearance.py`뿐 아니라 월드의 낮은 물체(LiDAR에 안 보임)와 로봇 외곽 겹침도 확인한다.
+- 진단: `JETINSPECT_INSPECTION_DEBUG_DIR=/tmp/x`(작업자 환경 → 호스트 세션)로 확인 불가 때 마지막 영상·TF 자세·팔 관절을 남긴다.

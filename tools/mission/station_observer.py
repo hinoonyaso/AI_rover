@@ -8,6 +8,8 @@ After the robot reaches the station pose, collect robot camera frames (the aisle
 info and TF map -> camera) and judge them with the registry settings. Until the verdict is known it keeps
 collecting; on timeout it returns 'unavailable' with diagnostics. Never reports unknown as normal.
 """
+import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -55,11 +57,40 @@ def judge(kind, station, colour, depth_frames):
     return aisle_check.read(depth_frames, station['aisle'])
 
 
+def dump_debug(buf, colour, diagnostics, joints=None):
+    """Save the last frame and the TF robot pose when a verdict is unconfirmed (simulation diagnosis only).
+
+    Enabled by JETINSPECT_INSPECTION_DEBUG_DIR; nothing is written otherwise (no images in the mission DB).
+    한글: 시뮬레이션 진단용. 환경 변수를 준 경우에만 확인 불가 때 마지막 영상과 TF 로봇 자세를 남긴다.
+    """
+    folder = os.environ.get('JETINSPECT_INSPECTION_DEBUG_DIR')
+    if not folder:
+        return
+    import math
+    import rclpy
+    out = Path(folder)
+    out.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime('%Y%m%d_%H%M%S')
+    record = dict(diagnostics)
+    try:
+        t = buf.lookup_transform('map', 'base_footprint', rclpy.time.Time()).transform
+        q = t.rotation
+        record['robot_pose'] = {'x': round(t.translation.x, 3), 'y': round(t.translation.y, 3),
+                                'yaw': round(math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)), 3)}
+    except Exception as exc:  # noqa: BLE001 - diagnosis only / 진단용
+        record['robot_pose'] = str(exc)[:120]
+    record['arm_joints'] = {k: round(v, 3) for k, v in (joints or {}).items() if k.startswith('joint')}
+    (out / f'{stamp}_{diagnostics["station"]}.json').write_text(json.dumps(record))
+    if colour:
+        import cv2
+        cv2.imwrite(str(out / f'{stamp}_{diagnostics["station"]}.png'), cv2.cvtColor(colour[-1], cv2.COLOR_RGB2BGR))
+
+
 def observe(node, kind, stop_requested, timeout=30.0):
     """{'status': 'observed', 'inspection': {...}} / {'status': 'canceled'} / {'status': 'unavailable', ...}."""
     import rclpy
     from rclpy.qos import qos_profile_sensor_data
-    from sensor_msgs.msg import CameraInfo, Image
+    from sensor_msgs.msg import CameraInfo, Image, JointState
     from tf2_ros import Buffer, TransformException, TransformListener
 
     station = station_for(kind)
@@ -103,7 +134,9 @@ def observe(node, kind, stop_requested, timeout=30.0):
         depth.append(aisle_check.depth_to_map(mm, (k[0], k[4], k[2], k[5]), tf))
         del depth[:-WINDOW]
 
-    subs = [node.create_subscription(Image, '/depth_cam/color/image_raw', on_colour, qos_profile_sensor_data)]
+    joints = {}
+    subs = [node.create_subscription(Image, '/depth_cam/color/image_raw', on_colour, qos_profile_sensor_data),
+            node.create_subscription(JointState, '/joint_states', lambda m: joints.update(zip(m.name, m.position)), 10)]
     if kind == 'aisle':
         subs += [node.create_subscription(Image, '/depth_cam/sim/depth_float', on_depth, qos_profile_sensor_data),
                  node.create_subscription(CameraInfo, '/depth_cam/sim/camera_info', info.append, qos_profile_sensor_data)]
@@ -122,6 +155,7 @@ def observe(node, kind, stop_requested, timeout=30.0):
                 frames.clear()            # judge a fresh window next / 새 창으로 다시 판정
         diagnostics = {'station': station['id'], 'type': kind, 'reason': verdict.get('reason', 'no_frames'),
                        'frame_reasons': verdict.get('frame_reasons', []), **counts}
+        dump_debug(buf, colour, diagnostics, joints)
         print(f'INSPECTION_DIAGNOSTIC {diagnostics}', flush=True)
         return {'status': 'unavailable', 'reason': 'inspection_unconfirmed', 'diagnostics': diagnostics}
     finally:
