@@ -20,7 +20,9 @@ MIN_ELONGATION = 2.5             # major/minor axis ratio; below = seen end-on o
 # 2026-12-03). 한글: 손잡이 색 덩어리가 둘 이상 비슷한 크기면 어느 쪽이 손잡이인지 모르므로 unknown.
 AMBIGUOUS_FRACTION = 0.5
 # Lever pixels must come within this fraction of min(ROI w, h) of the ROI centre (valve hub). / 허브 근접 기준
-HUB_DISTANCE_FRACTION = 0.35
+# 0.35 -> 0.6 (I6 rerun 2026-12-03): with the robot 5 cm aside the lever's nearest pixel was 81 px from the ROI centre.
+# 한글: 로봇이 5 cm 옆이면 레버 가장 가까운 점이 영역 중심에서 81 px였다.
+HUB_DISTANCE_FRACTION = 0.6
 
 
 def _unknown(reason, **extra):
