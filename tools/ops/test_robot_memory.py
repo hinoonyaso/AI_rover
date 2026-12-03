@@ -89,5 +89,69 @@ class MemoryTests(unittest.TestCase):
             robot_memory.MAX_ROWS = old
 
 
+class QuestionSetTests(unittest.TestCase):
+    """Fixed 20-question set (test plan M2): cited record kind/subject must match, no record -> no answer."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(dir='/tmp')
+        cls.m = SimulationManager(Path(cls.tmp.name) / 'missions.db')
+        cls.map = semantic_map.load(check_clearance=False)
+        t = MemoryTests('test_retention_limit')
+        t.m, t.map = cls.m, cls.map
+        t.finish('inspect_gauge', 'succeeded', 'inspection_observed', inspection={**GAUGE, 'state': 'normal', 'value': 3.2})
+        t.finish('inspect_gauge', 'succeeded', 'inspection_observed', inspection=GAUGE)
+        t.finish('inspect_aisle', 'succeeded', 'inspection_observed', inspection=AISLE)
+        t.finish('inspect_valve', 'failed', 'inspection_unconfirmed', diagnostics=DIAG)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.m.close()
+        cls.tmp.cleanup()
+
+    def cited(self, question):
+        result = robot_memory.answer(question, lambda s, k, st, n: self.m.memory(s, k, st, n), self.map)
+        rows = {r['id']: r for r in self.m.memory(limit=100)}
+        return result, [(rows[i]['kind'], rows[i]['subject']) for i in result['records']]
+
+    def test_question_set(self):
+        cases = [
+            ('게이지 마지막 점검 결과 알려줘', ('inspection', 'gauge_a')),
+            ('압력 게이지 값은?', ('inspection', 'gauge_a')),
+            ('압력계 최근 결과', ('inspection', 'gauge_a')),
+            ('게이지 이상 있었어?', ('inspection', 'gauge_a')),
+            ('게이지 점검 몇 번 했어', ('inspection', 'gauge_a')),
+            ('통로에 물체 있었어?', ('object', 'aisle_a')),
+            ('안전통로 장애물 위치', ('object', 'aisle_a')),
+            ('통로 막힌 곳 있어?', ('object', 'aisle_a')),
+            ('안전통로 점검 결과', ('inspection', 'aisle_a')),
+            ('통로 마지막 점검', ('inspection', 'aisle_a')),
+            ('최근 실패한 점검은?', ('failure', None)),
+            ('밸브 점검 실패 이유', ('failure', 'valve_a')),
+            ('오류 난 임무 있어?', ('failure', None)),
+            ('밸브 상태 어땠어?', None),            # no valve verdict recorded / 밸브 판정 기록 없음
+            ('밸브 마지막 점검 결과', None),
+            ('경광등 결과 알려줘', None),
+            ('경광등 이상 있었어?', None),
+            ('출발점 점검 결과', None),             # no station there / 점검 지점 아님
+            ('게이지 실패 기록', None),             # gauge never failed / 게이지 실패 없음
+            ('밸브 이상 몇 번이야', None),
+        ]
+        hits = 0
+        for question, expected in cases:
+            result, cited = self.cited(question)
+            if expected is None:
+                ok = not cited and '없습니다' in result['answer']
+            else:
+                ok = bool(cited) and all(k == expected[0] and (expected[1] is None or s == expected[1]) for k, s in cited)
+            hits += ok
+            if not ok:
+                print('MISS', question, result['answer'], cited)
+        self.assertGreaterEqual(hits / len(cases), 0.95)
+        # No record -> never an invented value. / 기록이 없으면 값을 지어내지 않는다.
+        none = [self.cited(q)[0]['answer'] for q, e in cases if e is None]
+        self.assertTrue(all('bar' not in a and '열림' not in a for a in none))
+
+
 if __name__ == '__main__':
     unittest.main()

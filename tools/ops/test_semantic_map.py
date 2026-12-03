@@ -61,7 +61,6 @@ class SemanticMapTests(unittest.TestCase):
         self.assertIn('x 1.00, y 1.45', sm.describe(sm.resolve('게이지', self.map)['place']))
 
 
-
 class VoicePlaceTests(unittest.TestCase):
     def test_where_questions_are_place_queries_not_motion(self):
         from voice_intent import classify

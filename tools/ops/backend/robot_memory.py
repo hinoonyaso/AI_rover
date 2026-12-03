@@ -83,7 +83,10 @@ def plan(question, semantic_map=None):
     import semantic_map as sm
     q = sm.normalize(question)
     place = sm.resolve(question, semantic_map)['place'] if semantic_map else None
-    query = {'subject': place['station'] if place and place.get('station') else None,
+    # A named place without an inspection station keeps its own id as subject, so it matches nothing instead
+    # of falling back to "any subject" ("출발점 점검 결과" answered with the aisle, 2026-12-04).
+    # 한글: 점검 지점이 없는 장소는 자기 id로 찾아 아무것도 안 나오게 한다(다른 지점 결과로 답하던 문제).
+    query = {'subject': (place.get('station') or place['id']) if place else None,
              'place': place['name'] if place else None, 'kind': None, 'state': None,
              'count': any(sm.normalize(w) in q for w in COUNT), 'limit': 1}
     if any(w in q for w in OBJECT):
@@ -120,10 +123,12 @@ def answer(question, fetch, semantic_map=None):
         rows = [r for r in rows if r['mission_id'] == rows[0]['mission_id']]
     target = query['place'] or {'object': '안전통로', 'failure': '임무'}.get(query['kind'], '점검')
     if not rows:
-        what = {'inspection': '점검 결과', 'object': '물체 기록', 'failure': '실패 기록'}[query['kind']]
-        if query['kind'] == 'object' and fetch(query['subject'], 'inspection', None, 1):
-            return {'answer': f'{target}에서 물체를 본 기록이 없습니다(마지막 통로 점검 기준).', 'records': [], 'query': query}
-        return {'answer': f'{target} {what}이 기록에 없습니다.', 'records': [], 'query': query}
+        if query['kind'] == 'object':
+            return {'answer': f'{target}에서 물체를 본 기록이 없습니다.', 'records': [], 'query': query}
+        if query['kind'] == 'failure':
+            return {'answer': f'{target} 실패 기록이 없습니다.', 'records': [], 'query': query}
+        import semantic_map as sm
+        return {'answer': f'{sm.topic(f"{target} 점검 결과")} 기록에 없습니다.', 'records': [], 'query': query}
     if query['count']:
         text = f'{target} 기록은 {len(rows)}건입니다. 가장 최근: {rows[0]["summary"]} ({when(rows[0]["recorded_at"])}).'
     else:
