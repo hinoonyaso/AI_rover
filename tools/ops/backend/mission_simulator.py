@@ -12,6 +12,7 @@ import threading
 from uuid import uuid4
 
 from mission_contract import STATION_KINDS, valid_station_diagnostics, valid_station_inspection
+import robot_memory
 from mission_contract import ContractError, validate_create_request, validate_transition, valid_inspection_result, valid_inspection_diagnostics
 
 
@@ -58,6 +59,10 @@ class SimulationManager:
                 conn.execute('''CREATE TABLE IF NOT EXISTS mission_execution_slot (
                     id INTEGER PRIMARY KEY CHECK (id = 1), mission_id TEXT REFERENCES missions(id))''')
                 conn.execute('INSERT OR IGNORE INTO mission_execution_slot (id, mission_id) VALUES (1, NULL)')
+                conn.execute('''CREATE TABLE IF NOT EXISTS robot_memory (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, recorded_at TEXT NOT NULL, mission_id TEXT,
+                    source TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, state TEXT NOT NULL,
+                    summary TEXT NOT NULL, details TEXT, x REAL, y REAL)''')
                 for row in conn.execute("SELECT * FROM missions WHERE state IN ('queued','running','cancel_requested')").fetchall():
                     self._transition(conn, row, 'interrupted', reason='manager_restarted', source='recovery')
                 conn.execute('UPDATE mission_execution_slot SET mission_id = NULL WHERE id = 1')
@@ -105,7 +110,38 @@ class SimulationManager:
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)''', (row['id'], version, row['state'], state, stage, now, source, reason))
         if state in TERMINAL:
             conn.execute('UPDATE mission_execution_slot SET mission_id = NULL WHERE id = 1 AND mission_id = ?', (row['id'],))
+            self._remember(conn, row, state, reason, result, now)
         return self._row(conn, row['id'])
+
+    def _remember(self, conn, row, state, reason, result, now):
+        """Robot memory rows for a finished mission, same transaction (prd/semantic-map-memory.md M1).
+
+        한글: 끝난 임무의 기억 행을 같은 트랜잭션에서 쓴다. 보관은 최근 MAX_ROWS개.
+        """
+        for entry in robot_memory.entries_for(row['kind'], row['mode'], state, reason, result):
+            conn.execute('''INSERT INTO robot_memory (recorded_at, mission_id, source, kind, subject, state, summary,
+                details, x, y) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (now, row['id'], row['mode'], entry['kind'], entry['subject'], entry['state'], entry['summary'],
+                 entry['details'], entry['x'], entry['y']))
+        cut = conn.execute('SELECT id FROM robot_memory ORDER BY id DESC LIMIT 1 OFFSET ?', (robot_memory.MAX_ROWS,)).fetchone()
+        if cut:
+            conn.execute('DELETE FROM robot_memory WHERE id <= ?', (cut['id'],))
+
+    def memory(self, subject=None, kind=None, state=None, limit=50, before_id=None):
+        """Memory rows newest first, optionally filtered. / 최신순 기억 조회(조건 선택)."""
+        if not 1 <= int(limit) <= 500:
+            raise ContractError('invalid_request')
+        where, args = [], []
+        for column, value in (('subject', subject), ('kind', kind), ('state', state)):
+            if value is not None:
+                where.append(f'{column} = ?')
+                args.append(value)
+        if before_id is not None:
+            where.append('id < ?')
+            args.append(int(before_id))
+        sql = 'SELECT * FROM robot_memory' + (' WHERE ' + ' AND '.join(where) if where else '') + ' ORDER BY id DESC LIMIT ?'
+        with self._transaction() as conn:
+            return [dict(r) for r in conn.execute(sql, (*args, int(limit))).fetchall()]
 
     def create(self, payload):
         """Create once per request key. / 요청 키별 임무를 한 번 생성한다."""

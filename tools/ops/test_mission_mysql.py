@@ -29,6 +29,22 @@ class MySQLMissionTests(unittest.TestCase):
             cur.execute(f'DROP DATABASE `{self.db}`')
         self.admin.close()
 
+    def test_robot_memory_in_mysql(self):
+        # Finished station inspection -> memory rows in MySQL (prd/semantic-map-memory.md M1). / MySQL 기억
+        self.manager = MySQLMissionManager(self.socket, self.db)
+        row, _ = self.manager.create({'request_id': str(uuid4()), 'mode': 'gazebo', 'kind': 'inspect_aisle',
+                                      'parameters': {'scenario': 'abnormal'}})
+        row = self.manager.start(row['id'])
+        row = self.manager.begin_gazebo(row['id'], row['version'])
+        inspection = {'station': 'aisle_a', 'type': 'aisle', 'state': 'abnormal', 'frames': 8, 'read_frames': 8,
+                      'aisle': 'blocked', 'coverage': 0.95,
+                      'objects': [{'x': 0.72, 'y': 1.36, 'size_x': 0.15, 'size_y': 0.15, 'height': 0.05}]}
+        self.manager.finish_gazebo(row['id'], 'succeeded', 'inspection_observed', inspection=inspection)
+        objects = self.manager.memory('aisle_a', 'object')
+        self.assertEqual(len(objects), 1)
+        self.assertAlmostEqual(objects[0]['x'], 0.72)
+        self.assertEqual(self.manager.memory('aisle_a', 'inspection')[0]['state'], 'abnormal')
+
     def test_migration_owner_and_restart(self):
         with tempfile.TemporaryDirectory(dir='/tmp') as folder:
             legacy = Path(folder) / 'old.sqlite3'

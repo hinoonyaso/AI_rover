@@ -587,7 +587,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 
 ## 25. Robot Memory — PRD `prd/semantic-map-memory.md`(2026-12-04 초안), 로봇 동작 없음
 - [ ] Mission memory, Detection memory, Object-location memory
-  - [ ] M1 기억 저장소(MySQL 테이블, SQLite 시험) + 임무 종료 시 자동 기록(지점 점검·경광등·통로 물체·실패), 출처 표시
+  - [x] M1 기억 저장소(`robot_memory` 테이블, MySQL·SQLite 같은 코드) + 임무 종료 시 같은 트랜잭션에서 자동 기록(지점 점검·경광등·통로 물체 위치·실패·임무 결과), 출처(gazebo/simulation/real), 최근 5,000개 보관 — 2026-12-04 단위시험 4 + MySQL 1(`tools/ops/backend/robot_memory.py`)
 - [ ] Error history, Robot event history (M1의 실패 기록 + 기존 robot_events 조회)
 - [ ] 자연어 검색
   - [ ] M2 구조화 조회 `/api/memory` + 규칙 기반 자연어 `/api/memory/ask`(기록 근거 인용, 없으면 "기록이 없습니다")

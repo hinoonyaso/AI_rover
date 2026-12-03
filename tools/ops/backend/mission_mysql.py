@@ -56,6 +56,12 @@ class MySQLMissionManager(SimulationManager):
                     '''CREATE TABLE IF NOT EXISTS mission_execution_slot (
                     id INT PRIMARY KEY, mission_id VARCHAR(36),
                     FOREIGN KEY (mission_id) REFERENCES missions(id)) ENGINE=InnoDB''',
+                    # Robot memory (prd/semantic-map-memory.md M1). / 로봇 기억
+                    '''CREATE TABLE IF NOT EXISTS robot_memory (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY, recorded_at VARCHAR(40) NOT NULL, mission_id VARCHAR(36),
+                    source VARCHAR(32) NOT NULL, kind VARCHAR(32) NOT NULL, subject VARCHAR(64) NOT NULL,
+                    state VARCHAR(32) NOT NULL, summary VARCHAR(300) NOT NULL, details TEXT, x DOUBLE, y DOUBLE,
+                    INDEX memory_subject (subject, kind, id)) ENGINE=InnoDB''',
                     '''CREATE TABLE IF NOT EXISTS mission_migrations (
                     name VARCHAR(100) PRIMARY KEY, completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB''',
                 ):
