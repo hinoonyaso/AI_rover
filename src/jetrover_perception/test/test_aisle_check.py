@@ -68,3 +68,19 @@ def test_verdict_over_frames(station):
     blocked = read([frame(pose, [box_at(cfg, 0.05, 0.08, height=0.1)], rng) for _ in range(4)], cfg)
     assert blocked['state'] == 'abnormal' and blocked['objects']
     assert read([frame(pose, [], rng)] * 2, cfg)['state'] == 'unknown'
+
+
+@pytest.mark.parametrize('tilt', [(7.0, 0.0), (-7.0, 2.0)])
+def test_large_camera_pose_error_never_reports_a_box_clear(station, tilt):
+    # I6 (2026-12-03): with the camera pose off (real robot TF ~7 deg, Gazebo robot tilted on an edge) the old
+    # absolute floor window lost the floor and a 5 cm box came out CLEAR. 한글: 카메라 자세가 크게 틀어져도
+    # 상자를 CLEAR로 보고하지 않는다(I6에서 실제로 났던 실패).
+    cfg, pose = station
+    rng = np.random.default_rng(6)
+    box = box_at(cfg)
+    lifted = camera_in_map(pose)
+    lifted[2, 3] += 0.09                                     # camera 9 cm higher than the TF says / 9 cm 높게
+    depth = aisle_depth(pose, [box], rng, true_tilt_deg=tilt)
+    for judge in (camera_in_map(pose), lifted):
+        r = check_frame(depth_to_map(depth, DEPTH_INTRINSICS, judge), cfg)
+        assert r['state'] != 'clear', r

@@ -14,7 +14,11 @@ import numpy as np
 from floor_plane import fit_floor_plane
 
 CELL_M = 0.05
-FLOOR_WINDOW_M = 0.08            # map-z band searched for floor points / 바닥 후보 높이 범위
+FLOOR_WINDOW_M = 0.06            # floor candidates around the low surface / 낮은 면 주변 바닥 후보 범위
+MAX_FLOOR_TILT_DEG = 12.0        # fitted floor plausibility (camera pose error) / 바닥 평면 타당성
+MAX_FLOOR_OFFSET_M = 0.15
+MIN_FLOOR_FRACTION = 0.6         # non-raised aisle points on the plane (within 1.5 cm) / 솟지 않은 점 중 평면 위 비율
+MAX_BELOW_FRACTION = 0.10        # points > 3 cm below the plane / 평면 3 cm 아래 점 비율
 MAX_OBJECT_HEIGHT_M = 1.0
 
 
@@ -52,19 +56,37 @@ def _cells(xy, origin):
 
 
 def robust_floor(pts):
-    """Floor plane from the lowest surface: seed on the lowest 40 % of points, refine on those within 1.5 cm.
+    """Floor plane from the lowest surface inside the aisle, or None when the fit is not trustworthy.
 
-    A near 5 cm box fills many pixels inside the floor window and pulled a plain fit below its 50 % inlier
-    test (synthetic, 2026-12-03). 한글: 가까운 5 cm 상자 점이 많아 그냥 맞추면 실패했다 → 가장 낮은 면부터.
+    Candidates are taken relative to the low surface (25th height percentile), not to z = 0: with the camera
+    pose off (the real robot's camera TF was ~7 deg / 5 cm off, troubleshooting/061; a robot tilted on an
+    edge in Gazebo put the floor at -9 cm) an absolute +-8 cm window kept only part of the floor, the plane
+    tilted and a 5 cm box was reported CLEAR (I6, 2026-12-03). Seed on the lowest 40 %, refine within 1.5 cm,
+    then reject implausible fits so a bad floor gives unknown, never CLEAR.
+    한글: 바닥 후보를 z = 0이 아니라 낮은 면(높이 25 백분위) 기준으로 잡는다. 카메라 자세가 틀어지면 고정 창(±8 cm)이
+    바닥 일부만 남겨 평면이 기울고 5 cm 상자를 CLEAR로 보고했다(I6). 맞춤이 이상하면 None → unknown.
     """
-    floor = pts[np.abs(pts[:, 2]) <= FLOOR_WINDOW_M]
+    if len(pts) < 30:
+        return None
+    base = np.percentile(pts[:, 2], 25)
+    floor = pts[np.abs(pts[:, 2] - base) <= FLOOR_WINDOW_M]
     if len(floor) < 30:
         return None
     low = floor[floor[:, 2] <= np.percentile(floor[:, 2], 40)]
     a = np.column_stack((low[:, 0], low[:, 1], np.ones(len(low))))
     seed = np.linalg.lstsq(a, low[:, 2], rcond=None)[0]
     resid = floor[:, 2] - (seed[0] * floor[:, 0] + seed[1] * floor[:, 1] + seed[2])
-    return fit_floor_plane(floor[np.abs(resid) <= 0.015])
+    plane = fit_floor_plane(floor[np.abs(resid) <= 0.015])
+    if plane is None:
+        return None
+    centre = pts[:, :2].mean(axis=0)
+    height = pts[:, 2] - (plane[0] * pts[:, 0] + plane[1] * pts[:, 1] + plane[2])
+    if (np.degrees(np.arctan(np.hypot(plane[0], plane[1]))) > MAX_FLOOR_TILT_DEG
+            or abs(plane[0] * centre[0] + plane[1] * centre[1] + plane[2]) > MAX_FLOOR_OFFSET_M
+            or np.mean(np.abs(height[height < 0.02]) <= 0.015) < MIN_FLOOR_FRACTION
+            or np.mean(height < -0.03) > MAX_BELOW_FRACTION):
+        return None
+    return plane
 
 
 def check_frame(points_map, cfg):
@@ -73,7 +95,7 @@ def check_frame(points_map, cfg):
     pts = points_map[inside_polygon(points_map[:, :2], poly)]
     plane = robust_floor(pts)
     if plane is None:
-        return _unknown('floor_not_visible', points=int(len(pts)))
+        return _unknown('floor_not_reliable', points=int(len(pts)))
     height = pts[:, 2] - (plane[0] * pts[:, 0] + plane[1] * pts[:, 1] + plane[2])
     # Coverage: 5 cm cells of the polygon with any observation. / 관측된 격자 비율.
     origin = poly.min(axis=0)

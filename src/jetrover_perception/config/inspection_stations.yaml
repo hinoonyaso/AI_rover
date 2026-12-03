@@ -44,8 +44,9 @@ stations:
     type: valve
     description: Quarter-turn ball valve on a horizontal pipe / 수평 배관의 1/4회전 볼 밸브
     robot_pose: {x: 1.0, y: 1.45, yaw: 1.5708}
-    # Gazebo I5: valve centre ~(320, 180), lever up to ~60 px from it. / 실측 밸브 중심, 레버 반경
-    roi: [225, 105, 190, 150]
+    # Gazebo I5: valve centre ~(320, 180), lever up to ~60 px from it. I6 (2026-12-03): 190 px clipped the lever when
+    # the robot stood 5 cm aside (valve shifts ~50 px) -> widened. 한글: 로봇이 5 cm 옆이면 밸브가 약 50 px 밀려 레버가 잘렸다 → 넓힘.
+    roi: [195, 100, 250, 160]
     valve:
       pipe_axis_deg: 0.0          # pipe direction in the image / 영상에서 배관 방향
       open_max_deg: 25.0          # handle within this of the pipe = OPEN / 배관과 이 각도 안 = 열림

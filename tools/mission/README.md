@@ -55,3 +55,14 @@ JSON 파일의 `cases`에 각 영상의 `id`, `source`(`synthetic` / `gazebo` / 
 `/usr/bin/python3 tools/mission/evaluate_stack_light_videos.py /path/to/cases.json`으로 실행하면 출처별 일치 수·판정 유보·파일 오류를 분리해 출력한다. `source`는 사용자가 입력한 라벨이며 영상의 실제 출처를 자동 검증하지 않는다. 실제 영상이 준비되지 않으면 실제 성능은 평가하지 않는다.
 
 합성 정상·깜빡임·짧은 영상·가림·모호한 밝기 사례는 `/usr/bin/python3 tools/mission/evaluate_stack_light_synthetic.py`로 재현할 수 있다. 이 결과는 합성 예제의 회귀 확인이며 실제 설비 정확도가 아니다.
+
+## 게이지·밸브·안전통로 점검 (2026-12-03, `prd/equipment-inspection.md`)
+로봇 동작 없이 Gazebo·합성 영상으로만 만든 점검이다. 실제 설비 성능은 검증하지 않았다.
+- 판정기: `src/jetrover_perception/scripts/{gauge_reader,valve_state,aisle_check}.py`, 지점 등록 `config/inspection_stations.yaml`(검증 `inspection_stations.py`).
+- 합성 평가: `python3 tools/mission/evaluate_inspection_synthetic.py gauge|valve|aisle --count N`(결과 `docs/benchmarks/sim/inspection_*_20261203.md`).
+- Gazebo 모형: `make_inspection_fixture.py gauge --value 3.2 | valve --angle 90 | aisle --box ...`. 정지 로봇으로 확인(호스트):
+  `TRIAL_CMD="python3 tools/mission/check_inspection_station.py gauge --value 3.2" bash tools/sim/inspection_station_run.sh`(통로는 `POSE="1.0 0.75 1.5708"`).
+  `ros_gz_sim create`는 SDF 안의 자세를 무시하므로 자세를 인자로 넘긴다.
+- 임무: Gazebo `inspect_gauge|inspect_valve|inspect_aisle`, 매개변수 `{"scenario": "normal"|"abnormal"}`(모형 상태). 관리 세션이 모형을 띄우고
+  `gazebo_nav_trial.py --inspect-<종류>`가 등록 지점 자세로 간 뒤 `station_observer.py`로 판정한다. 판정 불가는 실패(진단값)로 기록하고 정상으로 기록하지 않는다.
+- 대시보드 끝단 시험(Jetson, 호스트로 SSH): `python3 tools/mission/test_dashboard_auto_gazebo.py --kind inspect_valve --scenario abnormal`.

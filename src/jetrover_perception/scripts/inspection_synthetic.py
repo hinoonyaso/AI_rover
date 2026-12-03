@@ -92,15 +92,18 @@ def gauge_image(value, cfg, rng, roi=(220, 40, 200, 200), radius=None, jitter=15
 
 
 def valve_image(handle_to_pipe_deg, cfg, rng, roi=(220, 60, 200, 180), jitter=15, light=1.0, blur=0.0, noise=3.0,
-                tilt_deg=0.0, roll_deg=0.0, handle=True):
+                tilt_deg=0.0, roll_deg=0.0, handle=True, size=200):
     """Ball valve on a pipe along pipe_axis_deg (+ camera roll) with the red lever at the given angle.
 
     Truth: the lever-to-pipe angle as drawn (before tilt). 한글: 배관 위 볼 밸브, 빨간 손잡이를 주어진 각도로 그린다.
     """
     img = _background(rng)
-    x, y, w, h = roi
-    cx = x + w / 2 + rng.uniform(-jitter, jitter)
-    cy = y + h / 2 + rng.uniform(-jitter, jitter)
+    # Drawn at a fixed size (like the Gazebo fixture), centred in the ROI; a wider ROI must not grow the valve.
+    # 한글: 고정 크기로 그린다(영역을 넓혀도 밸브가 커지지 않게).
+    x, y, w0, h0 = roi
+    w, h = size, 0.9 * size
+    cx = x + w0 / 2 + rng.uniform(-jitter, jitter)
+    cy = y + h0 / 2 + rng.uniform(-jitter, jitter)
     pipe = cfg['pipe_axis_deg'] + roll_deg
     L = 0.48 * w
     cv2.line(img, _pt(cx, cy, L, pipe), _pt(cx, cy, L, pipe + 180), (150, 150, 155), int(0.16 * h), cv2.LINE_AA)

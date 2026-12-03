@@ -19,6 +19,8 @@ MIN_ELONGATION = 2.5             # major/minor axis ratio; below = seen end-on o
 # synthetic set a red box next to the valve was taken for the lever and read exactly 0 or 90 deg (5/300,
 # 2026-12-03). 한글: 손잡이 색 덩어리가 둘 이상 비슷한 크기면 어느 쪽이 손잡이인지 모르므로 unknown.
 AMBIGUOUS_FRACTION = 0.5
+# Lever pixels must come within this fraction of min(ROI w, h) of the ROI centre (valve hub). / 허브 근접 기준
+HUB_DISTANCE_FRACTION = 0.35
 
 
 def _unknown(reason, **extra):
@@ -44,7 +46,7 @@ def _blob_direction(labels, k):
     return float(np.degrees(np.arctan2(major[1], major[0])) % 180.0), elongation, int(len(xs))
 
 
-def handle_direction(mask, min_area=0):
+def handle_direction(mask, min_area=0, hub=None, max_hub_distance=None):
     """(angle_deg mod 180, elongation, area) of the lever blob, None, or 'ambiguous'. / 손잡이 덩어리 방향.
 
     Candidates are blobs of at least min_area that are elongated like a lever; stubby blobs of the same
@@ -54,6 +56,18 @@ def handle_direction(mask, min_area=0):
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
     blobs = [(int(stats[k, cv2.CC_STAT_AREA]), k) for k in range(1, count)
              if stats[k, cv2.CC_STAT_AREA] >= max(min_area, 20)]
+    if hub is not None:
+        # The lever is attached at the valve hub (the registered valve centre = ROI centre): drop blobs that do
+        # not come near it, e.g. a red bar at the ROI edge (I6, 2026-12-03). 한글: 손잡이는 밸브 중심에 붙어 있다 →
+        # 중심 가까이 오지 않는 덩어리(영역 가장자리의 빨간 막대 등)는 뺀다.
+        ys, xs = np.indices(labels.shape)
+        near = []
+        for area, k in blobs:
+            sel = labels == k
+            d = np.min(np.hypot(xs[sel] - hub[0], ys[sel] - hub[1]))
+            if d <= max_hub_distance:
+                near.append((area, k))
+        blobs = near
     if not blobs:
         return None
     described = sorted(((area, k, _blob_direction(labels, k)) for area, k in blobs), reverse=True)
@@ -77,7 +91,8 @@ def read_frame(image, roi, cfg):
         return _unknown('bad_image')
     x, y, w, h = roi
     mask = handle_mask(image[y:y + h, x:x + w], cfg['handle_hue'])
-    found = handle_direction(mask, MIN_AREA_FRACTION * w * h)
+    found = handle_direction(mask, MIN_AREA_FRACTION * w * h, hub=(w / 2, h / 2),
+                             max_hub_distance=HUB_DISTANCE_FRACTION * min(w, h))
     if found == 'ambiguous':
         return _unknown('ambiguous_handle')
     if found is None or found[2] < MIN_AREA_FRACTION * w * h:

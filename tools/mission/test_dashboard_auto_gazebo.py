@@ -17,9 +17,19 @@ from test_dashboard_gazebo import ROOT, VENV, request, stop
 
 def main():
     """Run one inspection without prestarting Gazebo. / Gazebo 선행 기동 없이 점검을 한 번 실행한다."""
-    if sys.argv[1:] not in ([], ['--cancel-preparing'], ['--cancel-navigation']):
+    # --kind inspect_gauge|inspect_valve|inspect_aisle [--scenario normal|abnormal] (prd/equipment-inspection.md I7):
+    # the verdict must match the fixture scenario. 한글: 지점 점검은 판정이 모형 시나리오와 같아야 한다.
+    args = sys.argv[1:]
+    kind, scenario = 'inspect_stack_light', None
+    if args[:1] == ['--kind'] and len(args) >= 2:
+        kind, args = args[1], args[2:]
+        if args[:1] == ['--scenario'] and len(args) >= 2:
+            scenario, args = args[1], args[2:]
+    if (args not in ([], ['--cancel-preparing'], ['--cancel-navigation'])
+            or kind not in ('inspect_stack_light', 'inspect_gauge', 'inspect_valve', 'inspect_aisle')
+            or (scenario is not None and (kind == 'inspect_stack_light' or scenario not in ('normal', 'abnormal')))):
         raise ValueError('unsupported test option')
-    cancel_stage = {'--cancel-preparing': 'gazebo_preparing', '--cancel-navigation': 'gazebo_navigation'}.get(sys.argv[1] if sys.argv[1:] else '')
+    cancel_stage = {'--cancel-preparing': 'gazebo_preparing', '--cancel-navigation': 'gazebo_navigation'}.get(args[0] if args else '')
     with tempfile.TemporaryDirectory(prefix='auto-gazebo-test-', dir='/tmp') as folder:
         directory = Path(folder)
         env = os.environ.copy()
@@ -43,8 +53,8 @@ def main():
                     if time.monotonic() >= deadline:
                         raise
                     time.sleep(.5)
-            mission = request('/api/missions', {'request_id': str(uuid4()), 'mode': 'gazebo',
-                                                'kind': 'inspect_stack_light', 'parameters': {}})
+            mission = request('/api/missions', {'request_id': str(uuid4()), 'mode': 'gazebo', 'kind': kind,
+                                                'parameters': {'scenario': scenario} if scenario else {}})
             mission_id = mission['id']
             request(f'/api/missions/{mission_id}/start', {})
             deadline = time.monotonic() + 420
@@ -75,6 +85,11 @@ def main():
                             'gazebo_preparing' not in [event['stage'] for event in events] or
                             'gazebo_inspection' not in [event['stage'] for event in events]):
                         raise RuntimeError('automatic Gazebo inspection did not succeed')
+                    if kind != 'inspect_stack_light':
+                        verdict = (mission.get('result') or {}).get('inspection') or {}
+                        if verdict.get('state') != (scenario or 'normal'):
+                            raise RuntimeError(f'verdict {verdict.get("state")} does not match scenario {scenario or "normal"}')
+                        print('VERDICT_OK', json.dumps(verdict), flush=True)
                     return
                 time.sleep(2)
             raise RuntimeError('automatic Gazebo inspection timed out')
