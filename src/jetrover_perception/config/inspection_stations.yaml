@@ -62,7 +62,12 @@ stations:
     robot_pose: {x: 1.0, y: 1.45, yaw: 1.5708}
     roi: null
     aisle:
-      polygon: [[0.85, 1.65], [1.15, 1.65], [1.15, 2.00], [0.85, 2.00]]   # map frame, placeholder until I5
+      # Must lie inside the floor the camera sees from robot_pose (placeholder until I5): with y from 1.65 the
+      # nearest 12 cm were never seen and boxes there were reported CLEAR (synthetic, 2026-12-03).
+      # 한글: 점검 자세에서 카메라에 보이는 바닥 안이어야 한다(I5에서 확정). y 1.65부터였을 때 앞 12 cm가 안 보여
+      # 그곳 상자를 CLEAR로 보고했다.
+      polygon: [[0.85, 1.80], [1.15, 1.80], [1.15, 2.15], [0.85, 2.15]]   # map frame
       min_height_m: 0.02         # same floor-plane threshold as the obstacle filter (061)
-      min_coverage: 0.6          # observed fraction of the polygon needed for a verdict / 판정에 필요한 관측 비율
+      # 0.6 -> 0.9 (2026-12-03): an unseen part of the aisle must not count as clear. / 안 보인 곳을 CLEAR로 치지 않게.
+      min_coverage: 0.9
       min_points: 3              # raised points in a cell group to count as an object / 물체로 볼 최소 점 수

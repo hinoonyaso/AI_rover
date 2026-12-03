@@ -650,7 +650,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
     - [~] I1 점검 지점 등록 파일 `config/inspection_stations.yaml` + 스키마 검증(`inspection_stations.py`, 단위시험 5) — 2026-12-03. 경광등 실제 사용처 이전은 I7에서, 영역·통로 좌표는 I5에서 확정
     - [x] I2 게이지 판독 `gauge_reader.py`: 원 검출 → 테두리 타원 원근 보정 → 바늘 각도 → 눈금 보정 → 값·정상범위 — 합성 600장 2 % 이내 97.0 %·최대 3.17 %, 단위시험 4(`docs/benchmarks/sim/inspection_gauge_20261203.md`)
     - [x] I3 밸브 상태 `valve_state.py`: 손잡이 색 분할(레버형 후보만, 모호하면 unknown) → 주성분 방향 → 배관과 각도 → OPEN/CLOSED/unknown — 합성 400장 판정 정확도 100 %(313장 오판 0), 부분 열림 판정 0, unknown 2.2 %, 단위시험 4(`docs/benchmarks/sim/inspection_valve_20261203.md`)
-    - [ ] I4 안전통로 `aisle_check.py`: 깊이 + TF → 통로 다각형 → 바닥 평면 → 2 cm 이상 물체, 합성 깊이 400장 평가
+    - [x] I4 안전통로 `aisle_check.py`: 깊이 → 지도 → 통로 다각형 → 가장 낮은 면 기준 바닥 평면 → 2 cm 이상 물체(5 cm 격자) → BLOCKED/CLEAR/unknown(관측 비율 0.9는 CLEAR에만) — 합성 400장 5·10 cm 검출 100 %, 빈 통로 오검출 0, CLEAR 오보 0, 단위시험 8(`docs/benchmarks/sim/inspection_aisle_20261203.md`). `fit_floor_plane`을 `floor_plane.py`로 분리(깊이 필터와 공용)
     - [ ] I5 Gazebo 모형(게이지 바늘 값 설정, 밸브 손잡이 각도, 통로 장애물) + 고정 카메라 정답 확인
     - [ ] I6 로봇 시점 점검(점검 자세 ±5 cm·±5°)
     - [ ] I7 공통 점검 결과 형식 + Gazebo 임무 종류 + 관리 세션·작업자·저장 + 대시보드 표시, 경광등 회귀

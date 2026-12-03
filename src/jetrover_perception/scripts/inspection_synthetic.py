@@ -117,3 +117,50 @@ def valve_image(handle_to_pipe_deg, cfg, rng, roi=(220, 60, 200, 180), jitter=15
         cv2.circle(img, (int(cx), int(cy)), int(0.045 * w), (60, 60, 60), -1, cv2.LINE_AA)
     img = _finish(img, rng, light, blur, noise, tilt_deg, (cx, cy))
     return img, {'handle_to_pipe_deg': handle_to_pipe_deg, 'center': (cx, cy)}
+
+
+# ---- aisle depth / 통로 깊이 ----
+DEPTH_INTRINSICS = (460.0, 460.0, 320.0, 180.0)         # fx, fy, cx, cy (640x360, synthetic) / 합성용
+
+
+def camera_in_map(robot_pose, pitch_down_deg=45.0, offset=(0.162, -0.013, 0.348), extra_tilt_deg=(0.0, 0.0)):
+    """4x4 map <- camera optical frame for a robot at (x, y, yaw) with the arm at home. / 지도 <- 카메라."""
+    x, y, yaw = robot_pose
+    p = np.radians(pitch_down_deg + extra_tilt_deg[0])
+    roll = np.radians(extra_tilt_deg[1])
+    s, c = np.sin(p), np.cos(p)
+    r_base = np.column_stack(((0.0, -1.0, 0.0), (-s, 0.0, -c), (c, 0.0, -s)))   # optical -> base (pitched)
+    cr, sr = np.cos(roll), np.sin(roll)
+    r_base = np.array([[1, 0, 0], [0, cr, -sr], [0, sr, cr]]) @ r_base
+    cy, sy = np.cos(yaw), np.sin(yaw)
+    r_map = np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]])
+    t = np.eye(4)
+    t[:3, :3] = r_map @ r_base
+    t[:3, 3] = np.array([x, y, 0.0]) + r_map @ np.asarray(offset)
+    return t
+
+
+def aisle_depth(robot_pose, boxes, rng, noise_mm=4.0, true_tilt_deg=(0.0, 0.0), dropout=0.02, pitch_down_deg=45.0):
+    """Depth image (mm) of the floor z=0 plus axis-aligned boxes (xmin, xmax, ymin, ymax, zmax) in the map.
+
+    true_tilt_deg: camera pose error the judge does not know about (pitch, roll). / 판정기가 모르는 실제 기울기 오차.
+    """
+    t = camera_in_map(robot_pose, pitch_down_deg, extra_tilt_deg=true_tilt_deg)
+    fx, fy, cx, cy = DEPTH_INTRINSICS
+    vs, us = np.indices((H, W)).astype(float)
+    d = np.stack(((us - cx) / fx, (vs - cy) / fy, np.ones_like(us)), axis=-1)
+    r = d @ t[:3, :3].T
+    o = t[:3, 3]
+    with np.errstate(divide='ignore', invalid='ignore'):
+        s = np.where(r[..., 2] < 0, -o[2] / r[..., 2], np.inf)
+        for b in boxes:
+            lo = np.array([b[0], b[2], 0.0]) - o
+            hi = np.array([b[1], b[3], b[4]]) - o
+            t1, t2 = lo / r, hi / r
+            near = np.max(np.minimum(t1, t2), axis=-1)
+            far = np.min(np.maximum(t1, t2), axis=-1)
+            hit = (near <= far) & (near > 0)
+            s = np.where(hit & (near < s), near, s)
+    depth = np.where(np.isfinite(s) & (s < 4.0), s * 1000.0 + rng.normal(0, noise_mm, s.shape), 0)
+    depth[rng.random(depth.shape) < dropout] = 0
+    return np.clip(depth, 0, 65535).astype(np.uint16)

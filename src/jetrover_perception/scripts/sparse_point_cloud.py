@@ -64,6 +64,8 @@ from sensor_msgs_py import point_cloud2
 from std_msgs.msg import Header
 from tf2_ros import Buffer, StaticTransformBroadcaster, TransformException, TransformListener
 
+from floor_plane import fit_floor_plane  # noqa: F401 (re-exported for tests) / 공용 바닥 평면 맞추기
+
 # Static frame at the camera position with base_footprint's axes (floor-aware mode). The voxel layer
 # raytraces from the cloud frame's origin, so it must stay at the camera (rays to the floor behind a
 # low box pass above it, S4); a static frame also means the costmap needs no arm TF at the image stamp.
@@ -79,22 +81,6 @@ def quat_to_matrix(q):
         [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
-
-
-def fit_floor_plane(points, min_samples=30, inlier_m=0.01, min_inlier_fraction=0.5):
-    """Least-squares plane z = a*x + b*y + c, refit once on the inliers (drops a low object's top).
-
-    한글: 최소제곱 평면 z = ax + by + c. 한 번 맞춘 뒤 잔차 inlier_m 안의 점으로 다시 맞춘다(낮은 물체 윗면 제거).
-    """
-    if len(points) < min_samples:
-        return None
-    a = np.column_stack((points[:, 0], points[:, 1], np.ones(len(points))))
-    coef = np.linalg.lstsq(a, points[:, 2], rcond=None)[0]
-    keep = np.abs(a @ coef - points[:, 2]) <= inlier_m
-    # Most candidates must lie on the plane, otherwise it is not the floor. / 대부분이 평면 위여야 바닥이다.
-    if keep.sum() < max(min_samples, min_inlier_fraction * len(points)):
-        return None
-    return np.linalg.lstsq(a[keep], points[keep, 2], rcond=None)[0]
 
 
 def floor_plane_points(depth, background, us, vs, intrinsics, rotation, translation, margin_mm,
