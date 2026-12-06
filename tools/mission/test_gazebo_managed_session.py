@@ -76,6 +76,23 @@ class ManagedSessionTests(unittest.TestCase):
                     self.assertIn(sid, registry)
                     self.assertEqual(grid[row, col], 254, sid)
 
+    def test_nav2_ready_needs_both_managers_after_last_relaunch(self):
+        """troubleshooting/067: a relaunch must not count lines from the previous launch. / 재실행 전 줄 무시."""
+        loc = '[lifecycle_manager-3] [INFO] [1.0] [lifecycle_manager_localization]: Managed nodes are active\n'
+        nav = '[lifecycle_manager-14] [INFO] [2.0] [lifecycle_manager_navigation]: Managed nodes are active\n'
+        proc = SimpleNamespace(poll=lambda: None)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(session, 'check_cancel', lambda: None):
+            path = Path(tmp) / 'nav.log'
+            for content, ready in ((loc, False), (loc + nav, True),
+                                   (loc + nav + session.RELAUNCH_MARK + ' 1 ====\n' + loc, False),
+                                   (loc + session.RELAUNCH_MARK + ' 1 ====\n' + nav + loc, True)):
+                path.write_text(content)
+                if ready:
+                    session.wait_log(path, 'nav2_ready', proc, 1)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        session.wait_log(path, 'nav2_ready', proc, 0.6)
+
 
 if __name__ == '__main__':
     unittest.main()

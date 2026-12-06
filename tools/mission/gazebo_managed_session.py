@@ -56,6 +56,10 @@ def check_cancel():
             raise Canceled()
 
 
+RELAUNCH_MARK = '==== SESSION: Nav2 relaunch'
+NAV2_ATTEMPTS = 3              # first launch + 2 relaunches / 첫 실행 + 재실행 2회
+
+
 def wait_log(path, text, process, timeout):
     """Wait for a bounded startup signal while accepting cancellation.
 
@@ -70,6 +74,13 @@ def wait_log(path, text, process, timeout):
             content = path.read_text(errors='replace')
             if text == 'localization_ready':
                 if any('[lifecycle_manager_localization]' in line and 'Managed nodes are active' in line for line in content.splitlines()):
+                    return
+            elif text == 'nav2_ready':
+                # Both lifecycle managers active, counted after the last relaunch marker only.
+                # 한글: 두 lifecycle 관리자 모두 활성(마지막 재실행 표시 이후만 본다).
+                lines = content.rsplit(RELAUNCH_MARK, 1)[-1].splitlines()
+                if all(any(f'[lifecycle_manager_{part}]' in line and 'Managed nodes are active' in line for line in lines)
+                       for part in ('localization', 'navigation')):
                     return
             elif text in content:
                 return
@@ -308,23 +319,24 @@ def main():
                                f'params_file:={nav_params}', 'precise_approach:=false']
                 nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
                                        start_new_session=True)
-                # Fast DDS sometimes drops the map_server change_state response ("failed to send response ...
-                # client will not receive response"); the lifecycle manager then waits forever. Localization is
-                # normally active ~1 s after launch, so relaunch Nav2 once after 40 s (troubleshooting/067).
-                # 한글: Fast DDS가 map_server 상태 전환 응답을 가끔 잃어 lifecycle 관리자가 영원히 기다린다.
-                # 보통 실행 1초 만에 활성화되므로 40초 안에 안 되면 Nav2를 한 번 다시 띄운다.
-                try:
-                    wait_log(directory / 'nav.log', 'localization_ready', nav, 40)
-                except RuntimeError as error:
-                    if str(error) != 'gazebo_start_timeout':
-                        raise
+                # Fast DDS sometimes drops a lifecycle change_state response ("failed to send response ... client will
+                # not receive response"): the lifecycle manager then waits forever (map_server, amcl, controller_server
+                # seen). Both managers are normally active 1 / 6 s after launch, so wait for both and relaunch Nav2 up to
+                # twice after 40 s (troubleshooting/067). 한글: Fast DDS가 상태 전환 응답을 가끔 잃어 lifecycle 관리자가
+                # 영원히 기다린다. 두 관리자는 보통 1·6초 만에 활성화되므로 둘 다 기다리고 40초 안에 안 되면 최대 2번 다시 띄운다.
+                for attempt in range(NAV2_ATTEMPTS):
+                    try:
+                        wait_log(directory / 'nav.log', 'nav2_ready', nav, 40)
+                        break
+                    except RuntimeError as error:
+                        if str(error) != 'gazebo_start_timeout' or attempt == NAV2_ATTEMPTS - 1:
+                            raise
                     stop_group(nav)
-                    navlog.write('\n==== SESSION: localization not active after 40 s, relaunching Nav2 ====\n')
+                    navlog.write(f'\n{RELAUNCH_MARK} {attempt + 1}: lifecycle not active after 40 s ====\n')
                     navlog.flush()
                     print('MISSION_STAGE gazebo_nav_relaunch', flush=True)
                     nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
                                            start_new_session=True)
-                    wait_log(directory / 'nav.log', 'localization_ready', nav, 100)
                 if tour:
                     # Localize with the trial's checks (sim clock, spawn pose, AMCL) but send no goal, then start the
                     # inspection action server; the BT runner drives the tour.

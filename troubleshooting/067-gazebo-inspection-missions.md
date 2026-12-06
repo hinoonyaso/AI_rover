@@ -41,4 +41,10 @@
 - 수정:
   1. `gazebo_managed_session.py`: localization이 실행 40 s 안에 활성화되지 않으면 Nav2를 한 번 다시 띄운다(정상은 약 1 s).
   2. `gazebo_nav_trial.py`: 서비스 호출(하드웨어 목록·`use_sim_time` 조회)을 4 s × 최대 3회 재시도.
+- 2026-12-07 점검 순회 3회 중 1회: 첫 실행 amcl 응답 유실 → 재실행 → 이번엔 **controller_server** 응답 유실로 navigation이 활성화 안 됨
+  (세션은 localization만 기다려 진행 → BT 준비 확인 `nav2_action_unavailable`). 한 세션에 2번 날 만큼 잦다(약 40세션 중 6번).
+  → 세션이 **localization·navigation 두 관리자 모두** 활성화를 기다리고(정상 1 s·6 s), 40 s 안에 안 되면 **최대 2번** 다시 띄움.
+  재실행 뒤에는 마지막 재실행 표시 이후 줄만 본다(이전 실행의 활성 줄 무시, 단위시험).
+- 근본 대책 후보(사용자 결정 필요): 호스트 Gazebo 세션만 Cyclone DDS로(`sudo apt install ros-jazzy-rmw-cyclonedds-cpp`, 세션은 ssh 표준 출력으로만
+  대시보드와 연결되므로 내부 RMW를 바꿔도 된다. 단 여러 도구의 Fast DDS 전제 확인 코드를 바꿔야 함).
 - 남은 위험: BT의 액션 목표 요청 응답이 유실되면 그 지점은 주행 시간 초과 → 1회 재시도로 흡수된다(점검 액션은 실패로 기록).
