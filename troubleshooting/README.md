@@ -101,3 +101,4 @@
 - [067 Gazebo 설비 점검 임무 실패 원인](067-gazebo-inspection-missions.md) — 낡은 MPPI 점검 설정, DWB 도착 근처 거리 교착, 통로 지점이 월드 상자와 겹침, 영역 이탈; 이상 시나리오 카메라 방향 조사 중.
 - [068 카메라 TF 약 5~7° 기울어짐](068-camera-tf-tilt.md) — 깊이 바닥 평면 vs TF: 기울기 5~7°·높이 +2 cm, 단일 관절 영점으로 설명 안 됨, 장착 자세 의심(조사 중).
 - [069 Jetson 재부팅(SSH 끊김) — SVD 메모리 폭주](069-jetson-oom-reboot-svd.md) — `svd` 기본 full_matrices로 N×N 행렬 약 7 GB → OOM 후 재부팅 2회; full_matrices=False, 분석은 `tools/diagnostics/memcap.sh`로.
+- [070 mission_bt_runner 종료 멈춤](070-mission-bt-runner-exit-deadlock.md) — detach한 `std::getline(cin)` 스레드가 stdio 잠금을 쥐어 결과 출력 후 exit 데드락; poll 읽기 + join으로 해결.
