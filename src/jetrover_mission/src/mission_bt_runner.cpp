@@ -9,6 +9,8 @@
 #include <atomic>
 #include <cstdio>
 #include <deque>
+#include <poll.h>
+#include <unistd.h>
 #include <iostream>
 #include <mutex>
 #include <string>
@@ -112,19 +114,31 @@ int main(int argc, char ** argv)
   executor.add_node(node);
   std::thread spin([&executor]() {executor.spin();});
 
-  // stdin reader thread; EOF counts as cancel (the session closed). / 표준 입력, EOF = 취소.
+  // stdin reader thread; EOF counts as cancel (the session closed). It polls fd 0 instead of a blocking
+  // std::getline: a thread blocked in std::cin held the stdio lock and exit() deadlocked on it after the
+  // result was printed (host tour 2026-12-07). / 표준 입력(EOF = 취소). 막히는 getline 대신 poll —
+  // cin에서 막힌 스레드가 stdio 잠금을 쥐어 결과 출력 후 종료가 멈췄다.
   std::mutex mutex;
   std::deque<std::string> commands;
+  std::atomic<bool> stop_reader{false};
   std::thread reader([&]() {
-      std::string line;
-      while (std::getline(std::cin, line)) {
+      std::string pending;
+      char buf[256];
+      while (!stop_reader) {
+        pollfd pfd{STDIN_FILENO, POLLIN, 0};
+        if (::poll(&pfd, 1, 100) <= 0) {continue;}
+        const ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
         std::lock_guard<std::mutex> lock(mutex);
-        commands.push_back(line);
+        if (n <= 0) {
+          commands.push_back("cancel");
+          return;
+        }
+        pending.append(buf, static_cast<size_t>(n));
+        for (size_t nl; (nl = pending.find('\n')) != std::string::npos; pending.erase(0, nl + 1)) {
+          commands.push_back(pending.substr(0, nl));
+        }
       }
-      std::lock_guard<std::mutex> lock(mutex);
-      commands.push_back("cancel");
     });
-  reader.detach();
   auto poll = [&]() -> std::string {
       std::lock_guard<std::mutex> lock(mutex);
       if (commands.empty()) {return "";}
@@ -141,6 +155,8 @@ int main(int argc, char ** argv)
       "failed", std::string("bt_error: ") + e.what(), ctx->records());
   }
   std::cout << "MISSION_RESULT " << result << std::endl;
+  stop_reader = true;
+  reader.join();
   executor.cancel();
   spin.join();
   rclcpp::shutdown();

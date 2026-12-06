@@ -21,8 +21,9 @@ for i in $(seq 1 "$N"); do
   line=$(timeout 600 /usr/bin/python3 tools/mission/gazebo_managed_session.py "$KIND" $SCEN < <(sleep 900) 2>&1 \
          | tee "$OUT/run$i.out" | grep '^MISSION_RESULT ' | tail -1)
   t1=$(date +%s)
-  state=$(echo "$line" | sed -n 's/.*"state": "\([^"]*\)".*/\1/p')
-  reason=$(echo "$line" | sed -n 's/.*"reason": "\([^"]*\)".*/\1/p')
+  # Top-level fields only (a tour result nests per-station states). / 최상위 값만(순회 결과는 지점별 state 포함).
+  state=$(echo "${line#MISSION_RESULT }" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("state",""))' 2>/dev/null)
+  reason=$(echo "${line#MISSION_RESULT }" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("reason", ""), *(["judged=%s failed=%s" % (d["judged"], d["failed"])] if "judged" in d else []))' 2>/dev/null)
   echo "$i,$(date -d @"$t0" +%T),$((t1 - t0)),${state:-none},${reason:-}" | tee -a "$OUT/results.csv"
   sleep 5
 done
