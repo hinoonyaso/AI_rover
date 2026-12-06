@@ -1,6 +1,6 @@
 # 067 — Gazebo 설비 점검 임무(대시보드 끝단) 실패 원인들 (2026-12-03~04)
 
-- 상태: **대부분 해결, 1건 조사 중**(아래 "남은 것")
+- 상태: **해결(2026-12-06)**, 기동 간헐 문제(#5)만 남음
 - 관련: `prd/equipment-inspection.md` I7, `tools/mission/gazebo_managed_session.py`, `tools/mission/station_observer.py`, `tools/mission/test_dashboard_auto_gazebo.py`, `src/jetrover_perception/config/inspection_stations.yaml`
 
 ## 증상과 원인 (발견 순서)
@@ -18,6 +18,12 @@
 
 - **2026-12-04 07:00 이후 호스트 Gazebo가 아예 기동하지 않음**(`gazebo_start_timeout`, 토픽 0개). 원인: 06:56 unattended-upgrade가 NVIDIA 사용자 라이브러리를 580.178 → 580.196으로 올렸는데 커널 모듈은 580.178 그대로 — `nvidia-smi`: "Failed to initialize NVML: Driver/library version mismatch". 카메라 센서 렌더링이 안 되어 컨트롤러가 뜨지 않는다. **호스트 재부팅 필요(사용자)**. 위의 카메라 방향 문제(00:45~01:30)는 이 업데이트 전이라 별개다.
   재발 방지 후보(사용자 결정): 호스트에서 NVIDIA 패키지 자동 업데이트 제외(`/etc/apt/apt.conf.d/50unattended-upgrades`의 `Package-Blacklist`).
+
+## 해결 (2026-12-06, 호스트 재부팅 후)
+- 재부팅으로 NVIDIA 불일치 해소 → Gazebo 정상. 이상 시나리오 게이지는 재부팅 후 2/2 정상 — 재부팅 전 "카메라가 다른 곳을 봄"은 GPU 문제와 관련된 것으로 추정(관절값 덤프로 팔은 정확히 홈 확인).
+- 밸브 닫힘 확인 불가: 팔은 홈, 로봇이 약 6 cm 멀리 서 밸브가 영상 위(y≈120)에 보여 세워진 레버가 영역 위로 나감 → 밸브 영역 [160, 30, 320, 235].
+- 게이지 확인 불가 1회: 멀리 서서 눈금판 반지름 약 63 px < 최소 반지름(영역의 25 % = 65 px) → 최소 반지름 0.15, 게이지 영역 [150, 20, 340, 290].
+- 대시보드 끝단 최종: 게이지 정상 2·이상 2, 밸브 정상 2·이상 4, 통로 정상 2·이상 1, 경광등 3 — 모두 시나리오와 일치, 오판 0. 남은 실패는 #5와 같은 기동 간헐 문제(목표 거부 2, Gazebo 시작 시간 초과 1).
 
 ## 확인·재발 방지
 - 판정 결과는 한 번도 틀리지 않았다(정상 모형 → 정상, 이상 모형 → 이상). 실패는 모두 "확인 불가"나 주행 실패로 끝났다 — 판정 불가를 정상으로 기록하지 않는 설계가 동작.
