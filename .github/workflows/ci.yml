@@ -73,6 +73,8 @@ jobs:
           colcon test --packages-select jetrover_interfaces jetrover_base jetrover_microros jetrover_nav_plugins \
             jetrover_mission
           colcon test-result --verbose
+          source install/setup.bash
+          python3 tools/mission/test_inspection_action_server.py -v
       - name: Benchmark analyzer on a synthetic rosbag
         shell: bash
         run: |

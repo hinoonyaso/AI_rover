@@ -67,9 +67,12 @@ BT::NodeStatus InspectStation::on_result(rclcpp_action::ResultCode code, const R
     on_failure("inspection_" + std::string(code == rclcpp_action::ResultCode::CANCELED ? "canceled" : "aborted"));
     return BT::NodeStatus::FAILURE;
   }
-  // unknown is a judged outcome ("not confirmed", never recorded as normal); unavailable/canceled are failures.
-  // 한글: unknown은 판정 결과(확인 불가)로 기록, unavailable·canceled는 실패.
-  if (result.state != "normal" && result.state != "abnormal" && result.state != "unknown") {
+  // unknown is a judged outcome ("not confirmed", never recorded as normal); observed = stack light colours
+  // (no normal rule); unavailable/canceled are failures.
+  // 한글: unknown은 판정 결과(확인 불가)로 기록, observed는 경광등 색 관측, unavailable·canceled는 실패.
+  if (result.state != "normal" && result.state != "abnormal" && result.state != "unknown" &&
+    result.state != "observed")
+  {
     on_failure(result.reason.empty() ? "inspection_" + result.state : result.reason);
     return BT::NodeStatus::FAILURE;
   }

@@ -86,14 +86,18 @@ def dump_debug(buf, colour, diagnostics, joints=None):
         cv2.imwrite(str(out / f'{stamp}_{diagnostics["station"]}.png'), cv2.cvtColor(colour[-1], cv2.COLOR_RGB2BGR))
 
 
-def observe(node, kind, stop_requested, timeout=30.0):
-    """{'status': 'observed', 'inspection': {...}} / {'status': 'canceled'} / {'status': 'unavailable', ...}."""
+def observe(node, kind, stop_requested, timeout=30.0, station=None):
+    """{'status': 'observed', 'inspection': {...}} / {'status': 'canceled'} / {'status': 'unavailable', ...}.
+
+    station: a registry entry to judge (inspection tour, prd/mission-bt.md B5); default the first of this kind.
+    한글: station을 주면 그 등록 지점으로 판정(점검 순회), 없으면 해당 종류의 첫 지점.
+    """
     import rclpy
     from rclpy.qos import qos_profile_sensor_data
     from sensor_msgs.msg import CameraInfo, Image, JointState
     from tf2_ros import Buffer, TransformException, TransformListener
 
-    station = station_for(kind)
+    station = station or station_for(kind)
     colour, depth, info = [], [], []
     last = {'colour': -1e9, 'depth': -1e9}
     counts = {'colour': 0, 'depth': 0, 'tf_missing': 0}

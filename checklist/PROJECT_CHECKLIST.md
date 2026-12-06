@@ -477,9 +477,9 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 
 ## 17. Mission Behavior Tree (BehaviorTree.CPP)
 - [ ] **점검 순회 BT** — PRD `prd/mission-bt.md`(2026-12-06, 사용자 결정: 점검 순회 / BT.CPP + Python 액션 / 대시보드 임무 종류 / 지점 실패는 기록 후 다음), TEST PLAN `prd/mission-bt-test-plan.md`
-  - [ ] B1 `jetrover_mission` 패키지(BT.CPP 4.10) + `jetrover_interfaces/action/InspectStation.action` + CI 목록·apt 의존성
-  - [ ] B2 BT 노드(C++): NavigateToStation(Nav2 액션), InspectStation(점검 액션), Record 결과/실패, CheckRobotReady, AbortRequested + gtest(가짜 액션 서버)
-  - [ ] B3 트리 `trees/inspection_tour.xml` + `mission_bt_runner`(stdin cancel/pause/resume, `/mission/abort`, MISSION_STAGE/RESULT 출력) + 시나리오 시험
+  - [x] B1 `jetrover_mission` 패키지(BT.CPP 4.10) + `jetrover_interfaces/action/InspectStation.action` + CI 목록·apt 의존성 — 2026-12-06 Jetson 빌드(-j1) 통과, behaviortree_ros2는 없어 자체 `RosActionNode` 템플릿
+  - [x] B2 BT 노드(C++): NavigateToStation(Nav2 액션), InspectStation(점검 액션), Record 결과/실패, CheckRobotReady, AbortRequested + gtest(가짜 액션 서버) — 실패 사유 nav2_aborted/nav2_timeout/inspection_unavailable 등, unknown은 판정으로 기록
+  - [x] B3 트리 `trees/inspection_tour.xml` + `mission_bt_runner`(stdin cancel/pause/resume, `/mission/abort`, MISSION_STAGE/RESULT 출력) + 시나리오 시험 — gtest 9개(전부 판정·주행 실패 1회 재시도 후 기록·재시도 성공·주행 시간 초과 목표 취소·점검 불가·취소·비상 중단·일시정지 후 중단 지점 재실행·준비 안 됨) 5회 반복 전부 통과(2026-12-06)
   - [ ] B4 Python 점검 액션 서버(`station_observer.observe`·경광등 판정 감쌈) + 단위시험 + Gazebo 단일 지점 1회
   - [ ] B5 순회 전용 점검 지점 3~4곳 등록·모형 배치(goal_clearance + 낮은 물체 겹침 확인), 정지 로봇 판정 정답
   - [ ] B6 관리 세션 `inspect_tour`(시나리오 프리셋) — 호스트 3회 연속 성공, 주행 불가 지점·취소·비상 중단

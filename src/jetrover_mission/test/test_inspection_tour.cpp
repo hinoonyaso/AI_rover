@@ -210,12 +210,13 @@ TEST(InspectionTour, NavigationTimeoutCancelsGoal)
 TEST(InspectionTour, InspectionUnavailableIsAFailure)
 {
   Harness h;
-  h.inspect_script = {{"b", {"unavailable"}}};
+  h.inspect_script = {{"b", {"unavailable"}}, {"c", {"observed"}}};
   h.run();
   const auto records = h.ctx->records();
   ASSERT_EQ(records.size(), 3u);
   EXPECT_EQ(records[1].state, "failed");
   EXPECT_EQ(records[1].reason, "inspection_unavailable");
+  EXPECT_EQ(records[2].state, "observed");          // stack light colours are a result / 경광등 관측은 결과
 }
 
 TEST(InspectionTour, CancelStopsImmediatelyAndCancelsActiveGoal)
