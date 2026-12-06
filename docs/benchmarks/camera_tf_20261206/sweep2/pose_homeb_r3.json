@@ -1,0 +1,34 @@
+{
+ "frame": "depth_cam_color_optical_frame",
+ "frames": 15,
+ "inlier_fraction": 0.893,
+ "camera_height_measured_m": 0.3712,
+ "camera_height_tf_m": 0.3486,
+ "height_error_m": 0.0225,
+ "tilt_error_deg": 8.4,
+ "pitch_error_deg": 8.36,
+ "roll_error_deg": -1.74,
+ "arm_joints": {
+  "joint1": 0.0042,
+  "joint2": -0.6576,
+  "joint3": 1.6588,
+  "joint4": 1.4661,
+  "joint5": 0.0168
+ },
+ "camera_xyz_tf_m": [
+  0.1608,
+  -0.0131,
+  0.3486
+ ],
+ "normal_measured": [
+  0.01759,
+  -0.50264,
+  -0.86432
+ ],
+ "normal_tf": [
+  0.00289,
+  -0.62301,
+  -0.78221
+ ],
+ "pose": "homeb"
+}

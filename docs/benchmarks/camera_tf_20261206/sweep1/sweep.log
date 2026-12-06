@@ -1,0 +1,86 @@
+21:41:03 pose home move start
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.667, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+21:41:19 pose home measure
+21:41:31 pose home r2 failed
+21:41:36 pose j3p move start
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.667, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.663, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.454, 'joint5': 0.017}
+WARNING: joint3 is 1.676, target 1.863 -- command rejected or not reached
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+21:42:56 pose j3p measure
+21:43:03 pose j3p r1 failed
+21:43:11 pose home2 move start
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.454, 'joint5': 0.017}
+21:43:34 pose home2 measure
+21:43:41 pose home2 r1 failed
+21:43:47 pose j4p move start
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.454, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.659, 'joint5': 0.017}
+21:44:10 pose j4p measure
+21:44:20 pose j4m move start
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.659, 'joint5': 0.017}
+after:  {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.659, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.659, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.659, 'joint5': 0.017}
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.659, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.659, 'joint5': 0.017}
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.659, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.257, 'joint5': 0.017}
+21:44:52 pose j4m measure
+21:44:57 pose j4m r1 failed
+21:44:59 pose j4m r2 failed
+21:45:02 pose home3 move start
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.257, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.676, 'joint4': 1.257, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.257, 'joint5': 0.017}
+after:  {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.257, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.257, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.257, 'joint5': 0.017}
+before: {'joint1': 0.008, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.257, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+21:45:31 pose home3 measure
+21:45:42 pose j2p move start
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.658, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.452, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.452, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+after:  {'joint1': 0.008, 'joint2': -0.452, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.452, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.452, 'joint3': 1.68, 'joint4': 1.458, 'joint5': 0.017}
+21:46:05 pose j2p measure
+21:46:15 pose j2m move start
+before: {'joint1': 0.008, 'joint2': -0.452, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.452, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+before: {'joint1': 0.008, 'joint2': -0.452, 'joint3': 1.676, 'joint4': 1.462, 'joint5': 0.017}
+after:  {'joint1': 0.008, 'joint2': -0.85, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+before: {'joint1': 0.008, 'joint2': -0.855, 'joint3': 1.68, 'joint4': 1.458, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.855, 'joint3': 1.676, 'joint4': 1.462, 'joint5': 0.017}
+before: {'joint1': 0.004, 'joint2': -0.855, 'joint3': 1.68, 'joint4': 1.458, 'joint5': 0.017}
+after:  {'joint1': 0.004, 'joint2': -0.855, 'joint3': 1.68, 'joint4': 1.462, 'joint5': 0.017}
+21:46:43 pose j2m measure

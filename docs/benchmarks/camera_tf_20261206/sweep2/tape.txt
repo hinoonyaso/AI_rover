@@ -1,0 +1,8 @@
+j2m tape 0.38
+j1p tape 0.365
+j1m tape 0.365
+j3m tape 0.395
+j4p tape 0.36
+j4m tape 0.395
+j2p tape 0.34
+home tape 0.38
