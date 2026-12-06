@@ -400,6 +400,10 @@ def main():
                                 print(line.decode(errors='replace'), flush=True)
                 if not isinstance(result, dict):
                     raise RuntimeError('gazebo_result_unconfirmed')
+                if tour and result.get('state') == 'aborted':
+                    # The dashboard contract has no "aborted": an emergency abort is a failed mission (reason kept).
+                    # 한글: 대시보드 계약에 aborted가 없으므로 비상 중단은 실패(사유 emergency_abort 유지)로 넘긴다.
+                    result['state'] = 'failed'
         except Canceled:
             result = {'state': 'canceled', 'reason': 'gazebo_preparation_canceled'}
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:

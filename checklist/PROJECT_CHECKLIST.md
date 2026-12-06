@@ -482,7 +482,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] B3 트리 `trees/inspection_tour.xml` + `mission_bt_runner`(stdin cancel/pause/resume, `/mission/abort`, MISSION_STAGE/RESULT 출력) + 시나리오 시험 — gtest 9개(전부 판정·주행 실패 1회 재시도 후 기록·재시도 성공·주행 시간 초과 목표 취소·점검 불가·취소·비상 중단·일시정지 후 중단 지점 재실행·준비 안 됨) 5회 반복 전부 통과(2026-12-06)
   - [x] B4 Python 점검 액션 서버(`station_observer.observe`·경광등 판정 감쌈) + 단위시험 + Gazebo 단일 지점 1회 — `tools/mission/inspection_action_server.py`(경광등은 `observed`, 판정 불가는 unavailable), 단위시험 9, 2026-12-07 Gazebo 정지 로봇 액션 호출 4/4 정답(`tools/sim/tour_station_check.sh`)
   - [x] B5 순회 전용 점검 지점 3~4곳 등록·모형 배치(goal_clearance + 낮은 물체 겹침 확인), 정지 로봇 판정 정답 — gauge_t(0.35, 1.05, 서쪽 벽, 여유 0.49 m)·valve_t(1.80, 0.20, 남쪽 벽, 0.46 m) + 기존 stack_light_a·aisle_a. 정지 판정 게이지 3.2/7.5·밸브 0°/90° 4/4 정답, 눈금판 중심 기존과 같음(320, 180)
-  - [ ] B6 관리 세션 `inspect_tour`(시나리오 프리셋) — 호스트 3회 연속 성공, 주행 불가 지점·취소·비상 중단
+  - [x] B6 관리 세션 `inspect_tour`(시나리오 프리셋) — 호스트 3회 연속 성공, 주행 불가 지점·취소·비상 중단 — 2026-12-07 호스트: 정상 3회 연속 성공(판정 4/4씩, 회당 약 3.5분), 이상 1회(밸브 닫힘·게이지 7.59·통로 막힘 전부 이상 정답), 도달 불가 1회(blocked_t `nav2_aborted` 기록 후 gauge_t 계속), 주행 중 취소 2.2 s·비상 중단(발행 후 약 2 s) 즉시 종료, 남은 프로세스 0(`tools/sim/tour_interrupt.py`). 오판 0. 발견·수정: 실행기 종료 데드락(070), Fast DDS 상태 전환 응답 유실 → 두 lifecycle 관리자 대기 + 최대 2회 재실행(067)
   - [ ] B7 대시보드 임무 종류·지점별 결과·기억 저장 + 기존 단일 지점 임무 회귀
 - [~] Gazebo 경광등 점검: `prd/gazebo-stack-light.md`, 시험 `prd/gazebo-stack-light-test-plan.md` (2026-11-16 사용자 승인).
   - [~] 대시보드 Gazebo 자동 준비 (`prd/dashboard-gazebo-auto-start.md`, 2026-11-17): 격리 환경·가상 경광등 자동 생성 및 임무 완료/취소 시 정리. 사전 수동 실행 없는 API→주행→점검 1회 성공, 준비 중 취소 1회 및 잔여 프로세스 없음. 반복·강제 종료 검증은 남음.
