@@ -29,8 +29,10 @@ def find_dial(gray, roi):
     x, y, w, h = roi
     crop = cv2.medianBlur(gray[y:y + h, x:x + w], 5)
     size = min(w, h)
+    # minRadius 0.25 -> 0.15 of the ROI (2026-12-06): arriving ~6 cm farther made the dial r~63 px, below
+    # 0.25 x 260 = 65 px, and it was not found. 한글: 조금 멀리 서면 눈금판이 최소 반지름보다 작아 못 찾았다.
     circles = cv2.HoughCircles(crop, cv2.HOUGH_GRADIENT, dp=1.2, minDist=size,
-                               param1=100, param2=30, minRadius=int(0.25 * size), maxRadius=int(0.55 * size))
+                               param1=100, param2=30, minRadius=int(0.15 * size), maxRadius=int(0.55 * size))
     if circles is None:
         return None
     # Largest circle whose centre is well inside the ROI. / ROI 안쪽 중심의 가장 큰 원.

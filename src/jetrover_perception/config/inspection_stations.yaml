@@ -25,7 +25,7 @@ stations:
     robot_pose: {x: 1.0, y: 1.45, yaw: 1.5708}
     # Gazebo I5 (2026-12-03): dial centre (319, 180), radius 74 px at the robot camera. / 실측 눈금판 중심·반지름
     # Widened for arrival error (dashboard runs stopped up to ~6 cm / ~6 deg off, 2026-12-04). / 도착 오차 대비 확대
-    roi: [150, 50, 340, 260]                        # x, y, w, h
+    roi: [150, 20, 340, 290]                        # x, y, w, h (2026-12-06: dial seen up to y~50 when farther)
     gauge:
       # Image angles in degrees, 0 = +x (right), counter-clockwise positive. The dial sweeps clockwise
       # from min_angle to max_angle. 한글: 영상 각도(0 = 오른쪽, 반시계 +), 눈금은 min에서 시계 방향으로.
