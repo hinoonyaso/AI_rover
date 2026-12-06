@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<!-- Inspection tour (prd/mission-bt.md). 한글: 점검 순회 트리.
+     - An emergency abort (/mission/abort) halts everything at the next tick (ReactiveSequence re-checks it).
+     - Each station: drive (retry once, time-limited) -> inspect (time-limited) -> record; any failure records the
+       station as failed and the tour goes on (user decision 2026-12-06).
+     한글: 비상 중단은 매 tick 확인. 지점마다 주행(1회 재시도·시간 제한) → 판정 → 기록, 실패하면 실패로 기록하고 다음 지점.
+     Blackboard inputs from mission_bt_runner: stations ("a;b;c"), nav_attempts, nav_timeout_ms, inspect_timeout_ms,
+     ready_timeout_s. -->
+<root BTCPP_format="4" main_tree_to_execute="InspectionTour">
+  <BehaviorTree ID="InspectionTour">
+    <ReactiveSequence name="abortable">
+      <Inverter>
+        <AbortRequested/>
+      </Inverter>
+      <Sequence name="tour">
+        <CheckRobotReady timeout_s="{ready_timeout_s}"/>
+        <LoopString queue="{stations}" value="{station}">
+          <Fallback name="station_or_failure">
+            <Sequence name="station">
+              <RetryUntilSuccessful num_attempts="{nav_attempts}">
+                <Timeout msec="{nav_timeout_ms}">
+                  <NavigateToStation station="{station}"/>
+                </Timeout>
+              </RetryUntilSuccessful>
+              <Timeout msec="{inspect_timeout_ms}">
+                <InspectStation station="{station}" state="{state}" reason="{reason}" inspection="{inspection}"/>
+              </Timeout>
+              <RecordStationResult station="{station}" state="{state}" reason="{reason}" inspection="{inspection}"/>
+            </Sequence>
+            <RecordStationFailure station="{station}"/>
+          </Fallback>
+        </LoopString>
+      </Sequence>
+    </ReactiveSequence>
+  </BehaviorTree>
+</root>

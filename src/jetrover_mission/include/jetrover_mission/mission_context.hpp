@@ -1,0 +1,104 @@
+// Shared state of one mission run (prd/mission-bt.md). 한글: 임무 한 번 실행의 공유 상태.
+// The BT nodes get it through their builders; the runner owns it and prints the final result from it.
+#pragma once
+
+#include <atomic>
+#include <cstdio>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include <rclcpp/rclcpp.hpp>
+
+namespace jetrover_mission
+{
+
+struct StationPose
+{
+  double x{0.0};
+  double y{0.0};
+  double yaw{0.0};
+};
+
+struct StationRecord
+{
+  std::string station;
+  std::string state;            // normal | abnormal | unknown | failed
+  std::string reason;
+  std::string inspection_json;  // raw JSON object from the inspection server, "" if none
+};
+
+class MissionContext
+{
+public:
+  explicit MissionContext(rclcpp::Node::SharedPtr node)
+  : node(std::move(node)) {}
+
+  rclcpp::Node::SharedPtr node;
+  std::map<std::string, StationPose> stations;
+  std::atomic<bool> abort_requested{false};
+  std::string nav_action{"navigate_to_pose"};
+  std::string inspect_action{"inspect_station"};
+
+  void add_record(StationRecord r)
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    records_.push_back(std::move(r));
+  }
+  std::vector<StationRecord> records() const
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return records_;
+  }
+  // Last failure reason per station (navigation or inspection), used by RecordStationFailure.
+  // 한글: 지점별 마지막 실패 사유(주행·점검).
+  void set_error(const std::string & station, const std::string & reason)
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    errors_[station] = reason;
+  }
+  std::string error(const std::string & station) const
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = errors_.find(station);
+    return it == errors_.end() ? std::string("unknown_failure") : it->second;
+  }
+  // Progress line hook (the runner prints MISSION_STAGE). / 진행 단계 출력 훅.
+  std::function<void(const std::string &)> on_stage = [](const std::string &) {};
+
+private:
+  mutable std::mutex mutex_;
+  std::vector<StationRecord> records_;
+  std::map<std::string, std::string> errors_;
+};
+
+using MissionContextPtr = std::shared_ptr<MissionContext>;
+
+// Minimal JSON string escaping for the result line. / 결과 줄용 JSON 문자열 이스케이프.
+inline std::string json_escape(const std::string & s)
+{
+  std::string out;
+  for (char c : s) {
+    switch (c) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (static_cast<unsigned char>(c) < 0x20) {
+          char buf[8];
+          snprintf(buf, sizeof(buf), "\\u%04x", c);
+          out += buf;
+        } else {
+          out += c;
+        }
+    }
+  }
+  return out;
+}
+
+}  // namespace jetrover_mission

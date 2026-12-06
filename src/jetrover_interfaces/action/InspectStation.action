@@ -1,0 +1,16 @@
+# 한글: 점검 지점 하나를 판정하는 Action (prd/mission-bt.md). goal은 등록 파일의 지점 id. 판정 로직은 기존 판정기 그대로이며
+#       state가 unknown이면 "확인 불가"(정상으로 기록하지 않음). 결과의 inspection_json은 대시보드 결과 형식(지점별 inspection) 그대로.
+# Inspect one registered station (prd/mission-bt.md). The judges are unchanged; "unknown" means not confirmed, never normal.
+
+# --- goal ---
+string station_id        # id in inspection_stations.yaml (e.g. gauge_a, valve_a, aisle_a, stack_light_a)
+float32 timeout_s        # 0 = server default
+---
+# --- result ---
+string state             # normal | abnormal | unknown | canceled | unavailable
+string reason            # "" or why (e.g. insufficient_readings, no_camera, unknown_station)
+string inspection_json   # the dashboard's per-station inspection object (JSON), "" if none
+---
+# --- feedback ---
+string stage             # waiting_frames | judging
+int32 frames

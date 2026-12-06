@@ -56,7 +56,7 @@ jobs:
             ros-jazzy-ament-cmake-gtest ros-jazzy-ament-lint-auto ros-jazzy-ament-lint-common \
             ros-jazzy-robot-localization python3-pytest \
             ros-jazzy-rosbag2-py ros-jazzy-rosbag2-storage-default-plugins \
-            ros-jazzy-nav2-mppi-controller
+            ros-jazzy-nav2-mppi-controller ros-jazzy-behaviortree-cpp ros-jazzy-nav2-msgs
       - name: Build
         shell: bash
         run: |
@@ -65,12 +65,13 @@ jobs:
           # navigation without it (CI red since 2026-10-09 4823968).
           # jetrover_interfaces: jetrover_base depends on its Grasp action / Release service (same trap as nav_plugins).
           colcon build --packages-select jetrover_interfaces jetrover_description jetrover_base jetrover_microros \
-            jetrover_bringup jetrover_nav_plugins jetrover_navigation jetrover_perception
+            jetrover_bringup jetrover_nav_plugins jetrover_navigation jetrover_perception jetrover_mission
       - name: Test
         shell: bash
         run: |
           source /opt/ros/jazzy/setup.bash
-          colcon test --packages-select jetrover_interfaces jetrover_base jetrover_microros jetrover_nav_plugins
+          colcon test --packages-select jetrover_interfaces jetrover_base jetrover_microros jetrover_nav_plugins \
+            jetrover_mission
           colcon test-result --verbose
       - name: Benchmark analyzer on a synthetic rosbag
         shell: bash
