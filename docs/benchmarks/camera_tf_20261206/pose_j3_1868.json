@@ -1,0 +1,18 @@
+{
+ "frame": "depth_cam_color_optical_frame",
+ "frames": 15,
+ "inlier_fraction": 0.844,
+ "camera_height_measured_m": 0.3292,
+ "camera_height_tf_m": 0.3036,
+ "height_error_m": 0.0257,
+ "tilt_error_deg": 6.87,
+ "pitch_error_deg": 6.7,
+ "roll_error_deg": -4.38,
+ "arm_joints": {
+  "joint1": 0.0042,
+  "joint2": -0.6576,
+  "joint3": 1.8724,
+  "joint4": 1.4535,
+  "joint5": 0.0168
+ }
+}
