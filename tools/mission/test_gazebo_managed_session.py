@@ -53,6 +53,29 @@ class ManagedSessionTests(unittest.TestCase):
             written = yaml.safe_load(session.navigation_nav_params(__import__('pathlib').Path(folder)).read_text())
         self.assertIn('controller_server', written)
 
+    def test_tour_presets(self):
+        """Tour presets use registered stations (blocked_t outside the room) and visit the aisle last (B6).
+
+        한글: 순회 프리셋은 등록 지점만 쓰고(blocked_t는 방 밖), 통로는 마지막(상자가 경로에 걸리지 않게).
+        """
+        import sys as _sys
+        _sys.path.insert(0, str(session.ROOT / 'tools/nav'))
+        from goal_clearance import read_pgm
+        grid = read_pgm(session.ROOT / 'maps/lap2_20261005.pgm')
+        for scenario, (order, state) in session.TOUR_PRESETS.items():
+            stations, registry = session.tour_stations(scenario)
+            self.assertEqual([s[0] for s in stations], list(order))
+            self.assertIn(state, ('normal', 'abnormal'))
+            if 'aisle_a' in order:
+                self.assertEqual(order[-1], 'aisle_a')
+            for sid, x, y, _ in stations:
+                col, row = int((x + 1.254) / 0.05), grid.shape[0] - 1 - int((y + 1.184) / 0.05)
+                if sid in session.TOUR_EXTRA_POSES:
+                    self.assertNotEqual(grid[row, col], 254, sid)      # not free space / 빈 공간 아님
+                else:
+                    self.assertIn(sid, registry)
+                    self.assertEqual(grid[row, col], 254, sid)
+
 
 if __name__ == '__main__':
     unittest.main()

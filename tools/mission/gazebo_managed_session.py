@@ -177,12 +177,54 @@ SCENARIOS = {    # fixture state per scenario / 시나리오별 모형 상태
 }
 
 
-def spawn_station_fixture(kind, scenario, env, log):
+# Inspection tour presets (prd/mission-bt.md B6): visit order and fixture state. The order keeps the 5 cm aisle box
+# (abnormal) off the routes: the aisle comes last, approached from gauge_t. blocked_t lies outside the walls, so
+# Nav2 cannot reach it -> recorded as failed and the tour goes on (user decision 2026-12-06).
+# 한글: 점검 순회 프리셋(방문 순서·모형 상태). 통로 상자(이상)가 경로에 걸리지 않게 통로를 마지막에 둔다.
+#       blocked_t는 벽 밖이라 도달 불가 → 실패로 기록하고 다음 지점.
+TOUR_PRESETS = {
+    'normal': (('stack_light_a', 'valve_t', 'gauge_t', 'aisle_a'), 'normal'),
+    'abnormal': (('stack_light_a', 'valve_t', 'gauge_t', 'aisle_a'), 'abnormal'),
+    'unreachable': (('stack_light_a', 'blocked_t', 'gauge_t'), 'normal'),
+}
+TOUR_EXTRA_POSES = {'blocked_t': (-0.90, 1.90, 0.0)}   # outside the room / 방 밖
+
+
+def spawn_stack_light(env, log, log_path):
+    """Spawn the stack light in front of its station pose (stack_light_a). / 경광등 모형을 띄운다."""
+    fixture = ROOT / 'tools/mission/stack_light_robot_view.sdf'
+    run_checked(['ros2', 'run', 'ros_gz_sim', 'create', '-world', 'jetrover_room', '-file', str(fixture),
+                 '-name', 'robot_view_stack_light'], env, log, 30)
+    pose = ('name: "robot_view_stack_light", position: {x: 1.001, y: 1.770, z: 0.158}, '
+            'orientation: {x: -0.301, y: 0.301, z: 0.640, w: 0.640}')
+    run_checked(['gz', 'service', '-s', '/world/jetrover_room/set_pose', '--reqtype', 'gz.msgs.Pose',
+                 '--reptype', 'gz.msgs.Boolean', '--timeout', '5000', '--req', pose], env, log, 10)
+    log.flush()
+    if 'data: true' not in log_path.read_text(errors='replace'):
+        raise RuntimeError('gazebo_fixture_unavailable')
+
+
+def tour_stations(scenario):
+    """[(id, x, y, yaw)] for the preset, poses from the registry. / 프리셋 지점과 등록 자세."""
+    sys.path.insert(0, str(ROOT / 'src/jetrover_perception/scripts'))
+    import inspection_stations
+    registry = inspection_stations.load(ROOT / 'src/jetrover_perception/config/inspection_stations.yaml')
+    out = []
+    for sid in TOUR_PRESETS[scenario][0]:
+        if sid in TOUR_EXTRA_POSES:
+            out.append((sid, *TOUR_EXTRA_POSES[sid]))
+        else:
+            pose = registry[sid]['robot_pose']
+            out.append((sid, pose['x'], pose['y'], pose['yaw']))
+    return out, registry
+
+
+def spawn_station_fixture(kind, scenario, env, log, station_id=None):
     """Spawn the gauge / valve / aisle fixture for the scenario (I7). / 시나리오의 점검 모형을 띄운다."""
     sys.path.insert(0, str(ROOT / 'tools/mission'))
     import make_inspection_fixture as fixture
     from check_inspection_station import fixture_pose
-    station = fixture.station(kind)
+    station = fixture.station(kind, station_id)
     setting = SCENARIOS[kind][scenario]
     if kind in ('gauge', 'valve'):
         name, pose = station['fixture']['name'], fixture_pose(station['fixture'])
@@ -209,10 +251,13 @@ def main():
     # Station kinds take an optional scenario that sets the fixture: normal / abnormal (I7).
     # 한글: 점검 지점 임무는 모형 상태를 정하는 시나리오(normal/abnormal)를 선택적으로 받는다.
     station_kinds = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
+    # inspect_tour takes a preset: normal / abnormal / unreachable (prd/mission-bt.md B6). / 순회 프리셋.
     if (len(sys.argv) not in (2, 3) or sys.argv[1] not in ('navigate_demo', 'inspect_stack_light', 'return_to_start',
-                                                           *station_kinds)
-            or (len(sys.argv) == 3 and (sys.argv[1] not in station_kinds or sys.argv[2] not in ('normal', 'abnormal')))):
+                                                           'inspect_tour', *station_kinds)
+            or (len(sys.argv) == 3 and not (sys.argv[1] in station_kinds and sys.argv[2] in ('normal', 'abnormal')
+                                            or sys.argv[1] == 'inspect_tour' and sys.argv[2] in TOUR_PRESETS))):
         raise ValueError('unsupported simulated mission')
+    tour = sys.argv[1] == 'inspect_tour'
     scenario = sys.argv[2] if len(sys.argv) == 3 else 'normal'
     env = os.environ.copy()
     if not env.get('GZ_PARTITION', '').startswith('jetinspect_dashboard_'):
@@ -223,7 +268,7 @@ def main():
         raise Canceled()
     signal.signal(signal.SIGTERM, terminate)
     signal.signal(signal.SIGINT, terminate)
-    gazebo = nav = trial = None
+    gazebo = nav = trial = server = None
     result = None
     with tempfile.TemporaryDirectory(prefix='jetinspect-session-', dir='/tmp') as folder:
         directory = Path(folder)
@@ -243,21 +288,21 @@ def main():
                                           cwd=ROOT, env=env, stdout=gzlog, stderr=subprocess.STDOUT, start_new_session=True)
                 wait_log(directory / 'gazebo.log', 'Configured and activated mecanum_drive_controller', gazebo, 100)
                 if sys.argv[1] == 'inspect_stack_light':
-                    fixture = ROOT / 'tools/mission/stack_light_robot_view.sdf'
-                    run_checked(['ros2', 'run', 'ros_gz_sim', 'create', '-world', 'jetrover_room', '-file', str(fixture),
-                                 '-name', 'robot_view_stack_light'], env, setup, 30)
-                    pose = ('name: "robot_view_stack_light", position: {x: 1.001, y: 1.770, z: 0.158}, '
-                            'orientation: {x: -0.301, y: 0.301, z: 0.640, w: 0.640}')
-                    run_checked(['gz', 'service', '-s', '/world/jetrover_room/set_pose', '--reqtype', 'gz.msgs.Pose',
-                                 '--reptype', 'gz.msgs.Boolean', '--timeout', '5000', '--req', pose], env, setup, 10)
-                    setup.flush()
-                    if 'data: true' not in (directory / 'setup.log').read_text(errors='replace'):
-                        raise RuntimeError('gazebo_fixture_unavailable')
+                    spawn_stack_light(env, setup, directory / 'setup.log')
                 if sys.argv[1] in station_kinds:
                     spawn_station_fixture(sys.argv[1][len('inspect_'):], scenario, env, setup)
+                if tour:
+                    stations, registry = tour_stations(scenario)
+                    fixture_state = TOUR_PRESETS[scenario][1]
+                    for sid, *_ in stations:
+                        kind = registry[sid]['type'] if sid in registry else None
+                        if kind == 'stack_light':
+                            spawn_stack_light(env, setup, directory / 'setup.log')
+                        elif kind in ('gauge', 'valve', 'aisle'):
+                            spawn_station_fixture(kind, fixture_state, env, setup, sid)
                 # Stack light too: its judge finds the lamps by colour, and the MPPI inspection file failed on 2026-12-03.
                 # 한글: 경광등도 같은 설정(램프를 색으로 찾으므로 위치 오차에 강함, MPPI 점검 설정은 12-03 실패).
-                nav_params = (station_nav_params(directory) if sys.argv[1] in ('inspect_stack_light', *station_kinds)
+                nav_params = (station_nav_params(directory) if sys.argv[1] in ('inspect_stack_light', 'inspect_tour', *station_kinds)
                               else navigation_nav_params(directory))
                 nav_command = ['ros2', 'launch', 'jetrover_navigation', 'nav2.launch.py', 'use_sim_time:=true',
                                f'params_file:={nav_params}', 'precise_approach:=false']
@@ -280,6 +325,21 @@ def main():
                     nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
                                            start_new_session=True)
                     wait_log(directory / 'nav.log', 'localization_ready', nav, 100)
+                if tour:
+                    # Localize with the trial's checks (sim clock, spawn pose, AMCL) but send no goal, then start the
+                    # inspection action server; the BT runner drives the tour.
+                    # 한글: 시험 실행기의 확인(시뮬 시계·시작 자세·AMCL)으로 위치만 맞추고 목표는 보내지 않는다.
+                    #       그다음 점검 액션 서버를 띄우고 BT 실행기가 순회한다.
+                    run_checked(['/usr/bin/python3', str(ROOT / 'tools/mission/gazebo_nav_trial.py'), '--prepare-only',
+                                 '--clear-start'], env, setup, 90)
+                    setup.flush()
+                    if 'simulation preparation complete' not in (directory / 'setup.log').read_text(errors='replace'):
+                        raise RuntimeError('gazebo_start_failed')
+                    inspect_log = (directory / 'inspect.log').open('w')
+                    server = subprocess.Popen(['/usr/bin/python3', str(ROOT / 'tools/mission/inspection_action_server.py'),
+                                               '--ros-args', '-p', 'use_sim_time:=true'],
+                                              cwd=ROOT, env=env, stdout=inspect_log, stderr=subprocess.STDOUT,
+                                              start_new_session=True)
                 print('MISSION_STAGE gazebo_navigation', flush=True)
                 args = ['/usr/bin/python3', str(ROOT / 'tools/mission/gazebo_nav_trial.py'), '--managed']
                 if sys.argv[1] == 'inspect_stack_light':
@@ -290,6 +350,11 @@ def main():
                     args.append('--return')
                 else:
                     args.append('--clear-start')
+                if tour:
+                    args = [str(ROOT / 'install/jetrover_mission/lib/jetrover_mission/mission_bt_runner')]
+                    for sid, x, y, yaw in stations:
+                        args += ['--station', f'{sid}={x},{y},{yaw}']
+                    args += ['--ros-args', '-p', 'use_sim_time:=true']
                 trial = subprocess.Popen(args, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, start_new_session=True)
                 cancel_sent = False
@@ -331,7 +396,7 @@ def main():
             result = {'state': 'interrupted', 'reason': reason}
         finally:
             try:
-                for process in (trial, nav, gazebo):
+                for process in (trial, server, nav, gazebo):
                     stop_group(process)
             except RuntimeError:
                 result = {'state': 'interrupted', 'reason': 'gazebo_cleanup_unconfirmed'}

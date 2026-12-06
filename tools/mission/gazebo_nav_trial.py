@@ -97,7 +97,10 @@ def main():
                         *station_flags)
             for arg in sys.argv[1:]) or
             len(set(sys.argv[1:])) != len(sys.argv[1:]) or
-            ('--prepare-only' in sys.argv and len(sys.argv) != 2) or len(exclusive) > 1):
+            # --prepare-only may come with --clear-start (inspection tour, prd/mission-bt.md B6).
+            # 한글: 준비 전용은 --clear-start와 함께 쓸 수 있다(점검 순회).
+            ('--prepare-only' in sys.argv and set(sys.argv[1:]) - {'--prepare-only', '--clear-start'}) or
+            len(exclusive) > 1):
         raise ValueError('unsupported or duplicate option')
     resume = '--resume' in sys.argv[1:]
     managed = '--managed' in sys.argv[1:]

@@ -127,7 +127,7 @@ def main():
     import rclpy
     from rclpy.executors import MultiThreadedExecutor
 
-    rclpy.init()
+    rclpy.init(args=sys.argv)          # --ros-args -p use_sim_time:=true / ROS 인자 전달
     node = rclpy.create_node('inspection_action_server')
     InspectionActionServer(node)
     executor = MultiThreadedExecutor(num_threads=2)
