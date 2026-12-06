@@ -4,7 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 sudo apt-get install -y earlyoom
-sudo cp /etc/default/earlyoom /etc/default/earlyoom.orig 2>/dev/null || true
+# Back up the packaged default only once, so a re-run keeps it. / 패키지 원본은 한 번만 백업(재실행 시 유지).
+[ -e /etc/default/earlyoom.orig ] || sudo cp /etc/default/earlyoom /etc/default/earlyoom.orig
 sudo install -m 644 earlyoom.default /etc/default/earlyoom
 sudo systemctl enable --now earlyoom
 sudo systemctl restart earlyoom
