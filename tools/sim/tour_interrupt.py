@@ -30,8 +30,10 @@ def main():
     ap.add_argument('--log', default=None)
     args = ap.parse_args()
     env = os.environ.copy()
+    # PYTHONPATH stays: the ROS setup was sourced before this script (the worker unsets it *before* sourcing).
+    # 한글: PYTHONPATH는 유지 — ROS 설정을 이미 source한 뒤라 지우면 ros2 CLI가 동작하지 않는다.
     for key in ('ROS_STATIC_PEERS', 'ROS_DISCOVERY_SERVER', 'FASTDDS_DEFAULT_PROFILES_FILE', 'CYCLONEDDS_URI',
-                'PYTHONPATH', 'FASTDDS_BUILTIN_TRANSPORTS', 'ROS_LOCALHOST_ONLY'):
+                'FASTDDS_BUILTIN_TRANSPORTS', 'ROS_LOCALHOST_ONLY'):
         env.pop(key, None)
     env.update({'ROS_DOMAIN_ID': '31', 'ROS_AUTOMATIC_DISCOVERY_RANGE': 'SUBNET', 'RMW_IMPLEMENTATION': 'rmw_fastrtps_cpp',
                 'GZ_IP': '127.0.0.1', 'FASTRTPS_DEFAULT_PROFILES_FILE': str(ROOT / 'tools/mission/fastdds-loopback.xml'),
