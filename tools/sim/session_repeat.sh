@@ -3,7 +3,7 @@
 # and record result, reason, duration and the session logs, to measure intermittent startup failures
 # (troubleshooting/067 #5). Host only (Gazebo). 한글: 대시보드와 같은 환경으로 관리 세션을 N번 반복해 기동 간헐 실패를 잰다.
 #   tools/sim/session_repeat.sh N KIND [SCENARIO]      e.g. tools/sim/session_repeat.sh 10 navigate_demo
-set -u
+# (no set -u: the ROS setup scripts use unset variables)
 N=${1:?N}; KIND=${2:?KIND}; SCEN=${3:-}
 cd "$(dirname "$0")/../.."
 OUT=${OUT:-Log/session_repeat_$(date +%Y%m%d_%H%M%S)}
