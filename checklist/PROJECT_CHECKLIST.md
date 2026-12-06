@@ -476,6 +476,14 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [ ] (다음 PRD) 실기 팔 Servo: 짧은 이동 시간 스트리밍 명령 경로, 관절 읽기 주기, 지연 측정, L3
 
 ## 17. Mission Behavior Tree (BehaviorTree.CPP)
+- [ ] **점검 순회 BT** — PRD `prd/mission-bt.md`(2026-12-06, 사용자 결정: 점검 순회 / BT.CPP + Python 액션 / 대시보드 임무 종류 / 지점 실패는 기록 후 다음), TEST PLAN `prd/mission-bt-test-plan.md`
+  - [ ] B1 `jetrover_mission` 패키지(BT.CPP 4.10) + `jetrover_interfaces/action/InspectStation.action` + CI 목록·apt 의존성
+  - [ ] B2 BT 노드(C++): NavigateToStation(Nav2 액션), InspectStation(점검 액션), Record 결과/실패, CheckRobotReady, AbortRequested + gtest(가짜 액션 서버)
+  - [ ] B3 트리 `trees/inspection_tour.xml` + `mission_bt_runner`(stdin cancel/pause/resume, `/mission/abort`, MISSION_STAGE/RESULT 출력) + 시나리오 시험
+  - [ ] B4 Python 점검 액션 서버(`station_observer.observe`·경광등 판정 감쌈) + 단위시험 + Gazebo 단일 지점 1회
+  - [ ] B5 순회 전용 점검 지점 3~4곳 등록·모형 배치(goal_clearance + 낮은 물체 겹침 확인), 정지 로봇 판정 정답
+  - [ ] B6 관리 세션 `inspect_tour`(시나리오 프리셋) — 호스트 3회 연속 성공, 주행 불가 지점·취소·비상 중단
+  - [ ] B7 대시보드 임무 종류·지점별 결과·기억 저장 + 기존 단일 지점 임무 회귀
 - [~] Gazebo 경광등 점검: `prd/gazebo-stack-light.md`, 시험 `prd/gazebo-stack-light-test-plan.md` (2026-11-16 사용자 승인).
   - [~] 대시보드 Gazebo 자동 준비 (`prd/dashboard-gazebo-auto-start.md`, 2026-11-17): 격리 환경·가상 경광등 자동 생성 및 임무 완료/취소 시 정리. 사전 수동 실행 없는 API→주행→점검 1회 성공, 준비 중 취소 1회 및 잔여 프로세스 없음. 반복·강제 종료 검증은 남음.
   - [x] RGB 영상의 색별 점등·소등·깜빡임 판정과 불충분 관측 처리, 합성 영상 L0 시험 4건 통과(2026-11-16). 임계값은 시뮬레이션 시험용이며 Gazebo 영상 검증·연동은 이후 작업.
