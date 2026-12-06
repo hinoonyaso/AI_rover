@@ -51,6 +51,9 @@ def validate_transition(current, target):
 
 
 STATION_KINDS = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
+# Inspection tour presets (prd/mission-bt.md B6/B7); must match gazebo_managed_session.TOUR_PRESETS.
+# 한글: 점검 순회 프리셋. gazebo_managed_session.TOUR_PRESETS와 같아야 한다.
+TOUR_SCENARIOS = ('normal', 'abnormal', 'unreachable')
 
 
 def validate_create_request(payload):
@@ -69,13 +72,16 @@ def validate_create_request(payload):
     if payload['mode'] not in ('simulation', 'gazebo'):
         raise ContractError('mode_unavailable')
     supported = {'simulation': ('inspection_demo',),
-                 'gazebo': ('navigate_demo', 'inspect_stack_light', 'return_to_start', *STATION_KINDS)}[payload['mode']]
+                 'gazebo': ('navigate_demo', 'inspect_stack_light', 'return_to_start', 'inspect_tour',
+                            *STATION_KINDS)}[payload['mode']]
     if payload['kind'] not in supported:
         raise ContractError('unsupported_kind')
     parameters = payload['parameters']
     # Station inspections may choose the simulated fixture state (prd/equipment-inspection.md I7).
     # 한글: 점검 지점 임무는 가상 모형 상태(normal/abnormal)를 고를 수 있다.
     allowed = ({}, {'scenario': 'normal'}, {'scenario': 'abnormal'}) if payload['kind'] in STATION_KINDS else ({},)
+    if payload['kind'] == 'inspect_tour':
+        allowed = ({}, *({'scenario': name} for name in TOUR_SCENARIOS))
     if not isinstance(parameters, dict) or parameters not in allowed:
         raise ContractError('invalid_parameters')
     return {'request_id': key, 'mode': payload['mode'], 'kind': payload['kind'], 'parameters': dict(parameters)}
@@ -152,6 +158,42 @@ def valid_station_inspection(kind, value):
                     and all(_finite(o[k]) for k in o) for o in objects)
             and (value['aisle'] == 'blocked') == bool(objects)
             and (value['state'] == 'normal') == (value['aisle'] == 'clear'))
+
+
+def valid_tour_result(value):
+    """Validate an inspection-tour result (prd/mission-bt.md B7): per station a decided verdict, the stack light's
+    colours, or a failure with its reason. Counts must match. / 점검 순회 결과 검증.
+
+    한글: 지점마다 판정(정상/이상), 경광등 색 관측, 또는 사유가 있는 실패. 개수가 맞아야 한다.
+    """
+    if not isinstance(value, dict) or set(value) != {'stations', 'judged', 'failed'}:
+        return False
+    stations = value['stations']
+    if not isinstance(stations, list) or not 1 <= len(stations) <= 10:
+        return False
+    failed = 0
+    for item in stations:
+        if not isinstance(item, dict) or set(item) != {'station', 'state', 'reason', 'inspection'}:
+            return False
+        sid, state, reason, inspection = item['station'], item['state'], item['reason'], item['inspection']
+        if not isinstance(sid, str) or not 0 < len(sid) <= 64 or not isinstance(reason, str) or len(reason) > 64:
+            return False
+        if state == 'failed':
+            failed += 1
+            if inspection is not None or not reason:
+                return False
+        elif state == 'observed':
+            if (not isinstance(inspection, dict) or set(inspection) != {'type', 'colors'}
+                    or inspection['type'] != 'stack_light' or not valid_inspection_result(inspection['colors'])):
+                return False
+        elif state in ('normal', 'abnormal'):
+            if (not isinstance(inspection, dict) or inspection.get('type') not in ('gauge', 'valve', 'aisle')
+                    or not valid_station_inspection('inspect_' + inspection['type'], inspection)
+                    or inspection['state'] != state or inspection['station'] != sid):
+                return False
+        else:
+            return False
+    return value['judged'] == len(stations) - failed and value['failed'] == failed
 
 
 def valid_station_diagnostics(value):

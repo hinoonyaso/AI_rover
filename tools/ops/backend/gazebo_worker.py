@@ -25,12 +25,14 @@ DEBUG_DIR = os.environ.get('JETINSPECT_INSPECTION_DEBUG_DIR', '')   # host path 
 
 
 STATION_KINDS = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
-KINDS = ('navigate_demo', 'inspect_stack_light', 'return_to_start', *STATION_KINDS)
+KINDS = ('navigate_demo', 'inspect_stack_light', 'return_to_start', 'inspect_tour', *STATION_KINDS)
+TOUR_SCENARIOS = ('normal', 'abnormal', 'unreachable')   # prd/mission-bt.md B6 / 순회 프리셋
 
 
 def remote_command(kind, scenario=None):
     """SSH argv that runs the managed session on the Gazebo host. / 호스트에서 관리 세션을 실행하는 SSH 명령."""
-    if kind not in KINDS or (scenario is not None and (kind not in STATION_KINDS or scenario not in ('normal', 'abnormal'))):
+    valid = (('normal', 'abnormal') if kind in STATION_KINDS else TOUR_SCENARIOS if kind == 'inspect_tour' else ())
+    if kind not in KINDS or (scenario is not None and scenario not in valid):
         raise ValueError('unsupported kind')
     suffix = f' {scenario}' if scenario else ''
     root = GAZEBO_ROOT if GAZEBO_ROOT.startswith('~/') else shlex.quote(GAZEBO_ROOT)
@@ -112,7 +114,8 @@ class GazeboWorker:
             result = self.pending_result
             try:
                 self.manager.finish_gazebo(self.mission_id, result['state'], result['reason'],
-                                           result.get('colors'), result.get('diagnostics'), result.get('inspection'))
+                                           result.get('colors'), result.get('diagnostics'), result.get('inspection'),
+                                           result.get('tour'))
             except ContractError as error:
                 if error.code != 'stale_result':
                     raise
@@ -136,7 +139,12 @@ class GazeboWorker:
                 parameters = json.loads(active.get('parameters') or '{}')
             except (TypeError, ValueError):
                 parameters = {}
-            self.scenario = parameters.get('scenario') if self.kind in STATION_KINDS else None
+            self.scenario = parameters.get('scenario') if self.kind in (*STATION_KINDS, 'inspect_tour') else None
+            if self.kind == 'inspect_tour' and not self.auto_start:
+                # The tour needs the managed session (BT runner + inspection server). / 순회는 관리 세션 필요.
+                self.manager.finish_gazebo(self.mission_id, 'interrupted', 'tour_requires_managed_session')
+                self.mission_id = None
+                return
             self.read_offset = 0
             try:
                 self._launch()
@@ -164,6 +172,13 @@ class GazeboWorker:
                 for stage in (b'gazebo_returning', b'gazebo_paused', b'gazebo_navigation'):
                     if line == b'MISSION_STAGE ' + stage:
                         self.manager.mark_gazebo_motion(self.mission_id, stage.decode())
+                # Inspection tour (BT runner) stages carry the station id. / 순회 단계(지점 id 포함).
+                if line.startswith(b'MISSION_STAGE tour_navigation ') or line == b'MISSION_STAGE tour_resumed':
+                    self.manager.mark_gazebo_motion(self.mission_id, 'gazebo_navigation')
+                elif line.startswith(b'MISSION_STAGE tour_inspection '):
+                    self.manager.mark_gazebo_inspection(self.mission_id)
+                elif line == b'MISSION_STAGE tour_paused':
+                    self.manager.mark_gazebo_motion(self.mission_id, 'gazebo_paused')
             self.read_offset += complete + 1
             if len(chunk) < 65536:
                 break
@@ -193,7 +208,9 @@ class GazeboWorker:
             result = {'state': 'interrupted', 'reason': 'gazebo_result_unconfirmed'}
         self.pending_result = {'state': result['state'], 'reason': str(result.get('reason', 'unknown'))[:128],
                                'colors': result.get('colors'), 'diagnostics': result.get('diagnostics'),
-                               'inspection': result.get('inspection')}
+                               'inspection': result.get('inspection'),
+                               'tour': ({k: result.get(k) for k in ('stations', 'judged', 'failed')}
+                                        if 'stations' in result else None)}
         # Retain the result until it is persisted; a transient DB failure must not lose it.
         # 한글: 일시적 DB 오류로 결과가 유실되지 않도록 저장될 때까지 보관한다.
         self.tick()

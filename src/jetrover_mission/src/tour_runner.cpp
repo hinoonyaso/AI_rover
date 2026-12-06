@@ -71,7 +71,7 @@ std::string run_tour(
   while (true) {
     const auto left = remaining(options.tour, ctx->records());
     if (left.empty()) {
-      return result_json("succeeded", "", ctx->records());
+      return result_json("succeeded", "tour_completed", ctx->records());
     }
     auto blackboard = BT::Blackboard::create();
     blackboard->set("stations", join(left));
@@ -124,7 +124,7 @@ std::string run_tour(
       continue;                      // rebuild the tree with the stations left / 남은 지점으로 다시
     }
     if (status == BT::NodeStatus::SUCCESS) {
-      return result_json("succeeded", "", ctx->records());
+      return result_json("succeeded", "tour_completed", ctx->records());
     }
     return result_json("failed", ctx->error(""), ctx->records());
   }

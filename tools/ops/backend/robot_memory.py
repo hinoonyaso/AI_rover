@@ -17,7 +17,7 @@ STATION_KINDS = {'inspect_gauge': 'gauge_a', 'inspect_valve': 'valve_a', 'inspec
                  'inspect_stack_light': 'stack_light_a'}
 MISSION_NAMES = {'inspect_gauge': '게이지 점검', 'inspect_valve': '밸브 점검', 'inspect_aisle': '안전통로 점검',
                  'inspect_stack_light': '경광등 점검', 'navigate_demo': '시범 주행', 'return_to_start': '출발점 복귀',
-                 'inspection_demo': '모의 점검'}
+                 'inspection_demo': '모의 점검', 'inspect_tour': '점검 순회'}
 STATE_NAMES = {'succeeded': '성공', 'failed': '실패', 'canceled': '취소', 'interrupted': '중단'}
 COLOR_NAMES = {'red': '빨강', 'yellow': '노랑', 'green': '초록'}
 LAMP_STATES = {'on': '켜짐', 'off': '꺼짐', 'blinking': '깜빡임'}
@@ -42,27 +42,50 @@ def entries_for(mission_kind, mode, outcome, reason, result):
                            {'reason': reason, 'diagnostics': diag}))
     inspection = result.get('inspection')
     if outcome == 'succeeded' and isinstance(inspection, dict):
-        verdict = '정상' if inspection['state'] == 'normal' else '이상'
-        if inspection['type'] == 'gauge':
-            low, high = inspection['normal_range']
-            text = f'압력 게이지 {inspection["value"]} {inspection["unit"]} {verdict} (정상 {low}~{high} {inspection["unit"]})'
-        elif inspection['type'] == 'valve':
-            text = (f'밸브 {"열림" if inspection["valve"] == "open" else "닫힘"} {verdict} '
-                    f'(정상 {"열림" if inspection["normal_state"] == "open" else "닫힘"})')
-        else:
-            count = len(inspection['objects'])
-            text = f'안전통로 {"비어 있음" if inspection["aisle"] == "clear" else f"막힘(물체 {count}개)"} {verdict}'
-        rows.append(_entry('inspection', inspection['station'], inspection['state'], text, inspection))
-        for i, o in enumerate(inspection.get('objects') or []):
-            rows.append(_entry('object', inspection['station'], 'present',
-                               f'안전통로 물체 {i + 1}: 높이 {round(o["height"] * 100)} cm, '
-                               f'크기 {round(o["size_x"] * 100)}×{round(o["size_y"] * 100)} cm, 위치 ({o["x"]}, {o["y"]}) m',
-                               o, o['x'], o['y']))
+        rows += _inspection_rows(inspection)
     colors = result.get('colors')
     if outcome == 'succeeded' and mission_kind == 'inspect_stack_light' and isinstance(colors, dict):
-        text = ', '.join(f'{COLOR_NAMES[c]} {LAMP_STATES.get(v.get("state"), v.get("state"))}'
-                         for c, v in colors.items() if c in COLOR_NAMES and isinstance(v, dict))
-        rows.append(_entry('inspection', 'stack_light_a', 'observed', f'경광등 {text}', colors))
+        rows.append(_stack_light_row('stack_light_a', colors))
+    # Inspection tour (prd/mission-bt.md B7): one row per station, also for a tour stopped part way.
+    # 한글: 점검 순회는 지점마다 기록(중간에 멈춘 순회도 그때까지).
+    tour = result.get('tour')
+    if isinstance(tour, dict):
+        for item in tour.get('stations') or []:
+            if item['state'] == 'failed':
+                rows.append(_entry('failure', item['station'], 'failed',
+                                   f'점검 순회 {item["station"]} 실패: {item["reason"]}', {'reason': item['reason']}))
+            elif item['state'] == 'observed':
+                rows.append(_stack_light_row(item['station'], item['inspection']['colors']))
+            else:
+                rows += _inspection_rows(item['inspection'])
+    return rows
+
+
+def _stack_light_row(station, colors):
+    text = ', '.join(f'{COLOR_NAMES[c]} {LAMP_STATES.get(v.get("state"), v.get("state"))}'
+                     for c, v in colors.items() if c in COLOR_NAMES and isinstance(v, dict))
+    return _entry('inspection', station, 'observed', f'경광등 {text}', colors)
+
+
+def _inspection_rows(inspection):
+    """Rows of one gauge / valve / aisle verdict (+ aisle objects). / 판정 한 건의 기억 행."""
+    rows = []
+    verdict = '정상' if inspection['state'] == 'normal' else '이상'
+    if inspection['type'] == 'gauge':
+        low, high = inspection['normal_range']
+        text = f'압력 게이지 {inspection["value"]} {inspection["unit"]} {verdict} (정상 {low}~{high} {inspection["unit"]})'
+    elif inspection['type'] == 'valve':
+        text = (f'밸브 {"열림" if inspection["valve"] == "open" else "닫힘"} {verdict} '
+                f'(정상 {"열림" if inspection["normal_state"] == "open" else "닫힘"})')
+    else:
+        count = len(inspection['objects'])
+        text = f'안전통로 {"비어 있음" if inspection["aisle"] == "clear" else f"막힘(물체 {count}개)"} {verdict}'
+    rows.append(_entry('inspection', inspection['station'], inspection['state'], text, inspection))
+    for i, o in enumerate(inspection.get('objects') or []):
+        rows.append(_entry('object', inspection['station'], 'present',
+                           f'안전통로 물체 {i + 1}: 높이 {round(o["height"] * 100)} cm, '
+                           f'크기 {round(o["size_x"] * 100)}×{round(o["size_y"] * 100)} cm, 위치 ({o["x"]}, {o["y"]}) m',
+                           o, o['x'], o['y']))
     return rows
 
 

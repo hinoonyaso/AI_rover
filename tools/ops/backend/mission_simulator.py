@@ -11,7 +11,7 @@ import sqlite3
 import threading
 from uuid import uuid4
 
-from mission_contract import STATION_KINDS, valid_station_diagnostics, valid_station_inspection
+from mission_contract import STATION_KINDS, valid_station_diagnostics, valid_station_inspection, valid_tour_result
 import robot_memory
 from mission_contract import ContractError, validate_create_request, validate_transition, valid_inspection_result, valid_inspection_diagnostics
 
@@ -268,8 +268,10 @@ class SimulationManager:
             raise ContractError('invalid_stage')
         with self._transaction() as conn:
             row = self._row(conn, mission_id)
+            # A tour drives again after each station's inspection (prd/mission-bt.md B7). / 순회는 점검 후 다시 주행.
+            current = self.MOTION_STAGES + (('gazebo_inspection',) if row['kind'] == 'inspect_tour' else ())
             if (row['mode'] != 'gazebo' or row['state'] != 'running' or row['stage'] == stage
-                    or row['stage'] not in self.MOTION_STAGES):
+                    or row['stage'] not in current):
                 return
             version = row['version'] + 1
             conn.execute('UPDATE missions SET stage=?, version=? WHERE id=?', (stage, version, mission_id))
@@ -281,7 +283,7 @@ class SimulationManager:
         """Record the confirmed inspection stage once. / 확인된 점검 단계 진입을 한 번 기록한다."""
         with self._transaction() as conn:
             row = self._row(conn, mission_id)
-            if (row['mode'] != 'gazebo' or row['kind'] not in ('inspect_stack_light', *STATION_KINDS)
+            if (row['mode'] != 'gazebo' or row['kind'] not in ('inspect_stack_light', 'inspect_tour', *STATION_KINDS)
                     or row['state'] != 'running'):
                 return
             if row['stage'] != 'gazebo_navigation':
@@ -292,7 +294,7 @@ class SimulationManager:
                             VALUES (?, ?, 'running', 'running', 'gazebo_inspection', ?, 'gazebo')''',
                          (mission_id, version, utc_now()))
 
-    def finish_gazebo(self, mission_id, outcome, reason, colors=None, diagnostics=None, inspection=None):
+    def finish_gazebo(self, mission_id, outcome, reason, colors=None, diagnostics=None, inspection=None, tour=None):
         """Record a confirmed Gazebo result or interruption. / Gazebo 결과 또는 확인 불가 중단을 기록한다."""
         if outcome not in ('succeeded', 'failed', 'canceled', 'interrupted'):
             raise ContractError('invalid_outcome')
@@ -322,6 +324,15 @@ class SimulationManager:
                 elif (outcome == 'failed' and reason == 'inspection_unconfirmed'
                       and valid_station_diagnostics(diagnostics)):
                     result = {'source': 'gazebo', 'simulated': True, 'diagnostics': diagnostics}
+            # Inspection tour (B7): a completed tour stores every station's verdict or failure; failed stations do
+            # not fail the tour (user decision 2026-12-06). 한글: 완료된 순회는 지점별 판정·실패를 저장한다.
+            if row['kind'] == 'inspect_tour':
+                if outcome == 'succeeded' and (reason != 'tour_completed' or not valid_tour_result(tour)):
+                    outcome, reason, result = 'interrupted', 'tour_result_unconfirmed', None
+                elif outcome == 'succeeded':
+                    result['tour'] = tour
+                elif outcome in ('canceled', 'failed', 'interrupted') and valid_tour_result(tour):
+                    result = {'source': 'gazebo', 'simulated': True, 'tour': tour}   # partial / 중단 전까지
             return dict(self._transition(conn, row, outcome, stage=row['stage'], reason=reason, result=result, source='gazebo'))
 
     def get(self, mission_id):
