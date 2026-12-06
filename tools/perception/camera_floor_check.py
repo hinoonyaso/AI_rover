@@ -119,7 +119,12 @@ def main():
     while time.time() < end and (len(depths) < args.frames or not info):
         rclpy.spin_once(node, timeout_sec=0.05)
     frame = depths[-1].header.frame_id
-    tf = buf.lookup_transform('base_footprint', frame, rclpy.time.Time(), timeout=rclpy.duration.Duration(seconds=5))
+    # Spin until TF is available: lookup_transform(timeout) does not spin this node, so a late /tf_static
+    # made it fail intermittently (2026-12-06). 한글: TF가 올 때까지 spin한 뒤 조회.
+    end = time.time() + 10
+    while not buf.can_transform('base_footprint', frame, rclpy.time.Time()) and time.time() < end:
+        rclpy.spin_once(node, timeout_sec=0.05)
+    tf = buf.lookup_transform('base_footprint', frame, rclpy.time.Time())
     result = evaluate(depths[-args.frames:], info[-1], tf, joints)
     print(json.dumps(result, indent=1))
     if args.json:

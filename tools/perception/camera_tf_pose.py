@@ -85,8 +85,11 @@ def main():
         end = time.time() + 10
         while len(depths) < args.frames and time.time() < end:
             rclpy.spin_once(node, timeout_sec=0.05)
-        tf = buf.lookup_transform('base_footprint', depths[-1].header.frame_id, rclpy.time.Time(),
-                                  timeout=rclpy.duration.Duration(seconds=2))
+        frame = depths[-1].header.frame_id
+        end = time.time() + 10                       # spin until TF is there / TF 올 때까지 spin
+        while not buf.can_transform('base_footprint', frame, rclpy.time.Time()) and time.time() < end:
+            rclpy.spin_once(node, timeout_sec=0.05)
+        tf = buf.lookup_transform('base_footprint', frame, rclpy.time.Time())
         r = cfc.evaluate(depths[-args.frames:], info[-1], tf, js)
         r['pose'] = args.pose
         (out / f'pose_{args.pose}_r{i}.json').write_text(json.dumps(r, indent=1))

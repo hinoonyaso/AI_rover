@@ -90,12 +90,26 @@
       </geometry>
     </collision>
   </link>
+  <!-- Camera mount calibration (2026-12-06, troubleshooting/068): the depth floor plane at 8 arm poses (+ tape
+       heights) showed the real camera pitched +7.73 deg / rolled -0.81 deg about depth_cam_link y / x and offset
+       -24.5 mm (viewing axis) / +8.2 mm (z) from the Hiwonder value. Corrected origin = old origin x that offset;
+       residual 1.7 deg normal / 2.8 mm height (was 7.9 deg / 24.5 mm). Real robot only: Gazebo (sim_mode) keeps the
+       original value so the simulated camera and its registered inspection ROIs do not move.
+       Previous (Hiwonder) value: xyz="0 0.0 -0.024475" rpy="0 ${M_PI/2} -${M_PI/2}".
+       한글: 실기 카메라 장착 보정(8자세 깊이 바닥 + 줄자). Gazebo는 원래 값 유지(시뮬 카메라·점검 영역 그대로). -->
   <joint
     name="depth_cam_joint"
     type="fixed">
-    <origin
-      xyz="0 0.0 -0.024475"
-      rpy="0 ${M_PI/2} -${M_PI/2}"/>
+    <xacro:if value="${sim_mode}">
+      <origin
+        xyz="0 0.0 -0.024475"
+        rpy="0 ${M_PI/2} -${M_PI/2}"/>
+    </xacro:if>
+    <xacro:unless value="${sim_mode}">
+      <origin
+        xyz="0 -0.00823 0.00003"
+        rpy="3.12745 1.43582 1.57080"/>
+    </xacro:unless>
     <parent
       link="camera_connect_link" />
     <child

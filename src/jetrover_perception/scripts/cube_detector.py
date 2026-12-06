@@ -162,6 +162,8 @@ def main():
             # (오차 rms 1°, docs/benchmarks/arm_floor_calib_20261018.md). 시뮬레이션은 0.
             # Extra downward pitch of the real camera vs the URDF (floor-plane fit, 7 poses).
             # 0 in sim.
+            # 2026-12-06: the URDF camera mount itself is now calibrated (troubleshooting/068) -> keep 0 on
+            # the robot too; passing the old 4.9 would correct twice. 한글: URDF 보정 후 실기도 0(4.9 넘기면 이중 보정).
             self.pitch_off = math.radians(
                 float(self.declare_parameter('pitch_offset_deg', 0.0).value))
             self.latest_tf_uses = 0

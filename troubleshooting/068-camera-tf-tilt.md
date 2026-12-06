@@ -1,6 +1,6 @@
 # 068 — 팔 끝 카메라 TF가 실제와 약 5~7° 기울어 있음 (2026-11-28 발견, 12-06 측정, 조사 중)
 
-- 상태: **원인 확정(2026-12-06 8자세 측정): URDF 카메라 장착 자세 오차** — 보정 적용은 사용자 승인 대기. 관련: troubleshooting/061(낮은 장애물 높이), 집기 보정(`memory jetrover-real-pick-offsets`)
+- 상태: **해결(2026-12-06)** — 원인은 URDF 카메라 장착 자세 오차, 실기 URDF 보정 적용(사용자 승인). 집기 재보정 남음. 관련: troubleshooting/061(낮은 장애물 높이), 집기 보정(`memory jetrover-real-pick-offsets`)
 - 도구: `tools/perception/camera_floor_check.py`(읽기 전용: 깊이로 본 바닥 평면 vs TF 예측 바닥), 원자료 `docs/benchmarks/camera_tf_20261206/`
 
 ## 측정
@@ -49,3 +49,13 @@
 4. **URDF `depth_cam_joint` 보정 적용(승인 필요)** — 적용하면 실기 집기 보정값(−0.035/+0.026, tip-z 0.034)은 다시 맞춰야 한다(틀린 TF 위에서 맞춘 값).
 3. IMU 가속도 6자세 보정(대시보드) 후 차체 기울기 재측정.
 보정값(URDF/관절 오프셋) 적용은 설정 덮어쓰기라 승인 후.
+
+## 보정 적용 (2026-12-06 22:1x, 사용자 승인)
+- `src/jetrover_description/urdf/depth_camera.urdf.xacro`의 `depth_cam_joint`: 실기(`sim_mode` false)만 보정값, Gazebo는 원래 값(시뮬 카메라와 등록된 점검 영역이 움직이지 않게). 이전 값은 파일 주석에 남김.
+- 적용 후 홈 자세 5회: **기울기 오차 1.22~1.38°, 높이 오차 0.3~0.9 mm**(이전 7~9°, 23 mm).
+- 영향:
+  - 실기 집기 보정 `--offset -0.035 +0.026`, `--tip-z 0.034`, 검출기 `pitch_offset_deg:=4.9`는 **이전 TF 위에서 맞춘 값 → 다시 맞춰야 한다.** 특히 `pitch_offset_deg`는 10-18 바닥 측정(+4.9°)으로 같은 기울기를 검출기에서만 보정하던 값이라, 그대로 넘기면 이중 보정이 된다(기본값 0 유지).
+  - 깊이 장애물 점(`sparse_point_cloud.py`)의 TF 기준 높이(floor_aware=false 경로)가 실제와 맞게 된다 → 061의 "5 cm 물체가 8~9 cm" 재측정 필요.
+  - MoveIt 충돌 모델에서 카메라 링크 위치가 약 8° 바뀐다(손끝-카메라 근접은 시뮬레이션 Servo에서만 문제였고 시뮬은 원래 값).
+- `camera_floor_check.py`의 TF 조회가 간헐적으로 실패(TF 수신 전 조회) → TF가 올 때까지 spin 후 조회.
+

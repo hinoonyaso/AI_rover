@@ -39,3 +39,7 @@ base_footprint → base_link → {back_shell_black_link, back_shell_green_link, 
 (`checklist/PROJECT_CHECKLIST.md` 4번/11번 섹션의 "팔 링크/카메라 아직" 항목 해결).
 실제 bus servo ID(관절 1~5, 그리퍼 10)와 이 URDF 조인트가 맞물리는 컨트롤러는 아직 없다
 (MoveIt2/arm_controller는 개발 순서(PRD 13절)의 5단계, 아직 미착수).
+
+## 카메라 장착 보정 (2026-12-06)
+- 실기 `depth_cam_joint` origin은 Hiwonder 값이 아니라 **8자세 깊이 바닥 측정 + 줄자로 맞춘 값**이다(pitch +7.73°, roll −0.81°, 시선 방향 −24.5 mm, z +8.2 mm 보정; 잔차 법선 1.7°·높이 2.8 mm). `sim_mode:=true`(Gazebo)는 원래 값. 근거·도구는 `troubleshooting/068-camera-tf-tilt.md`, 재측정은 `tools/perception/camera_tf_pose.py` + `tools/perception/camera_mount_fit.py`.
+
