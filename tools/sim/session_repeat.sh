@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Run the dashboard's managed Gazebo session N times on this host (same environment as gazebo_worker.remote_command)
+# and record result, reason, duration and the session logs, to measure intermittent startup failures
+# (troubleshooting/067 #5). Host only (Gazebo). 한글: 대시보드와 같은 환경으로 관리 세션을 N번 반복해 기동 간헐 실패를 잰다.
+#   tools/sim/session_repeat.sh N KIND [SCENARIO]      e.g. tools/sim/session_repeat.sh 10 navigate_demo
+set -u
+N=${1:?N}; KIND=${2:?KIND}; SCEN=${3:-}
+cd "$(dirname "$0")/../.."
+OUT=${OUT:-Log/session_repeat_$(date +%Y%m%d_%H%M%S)}
+mkdir -p "$OUT"
+unset ROS_STATIC_PEERS ROS_DISCOVERY_SERVER FASTDDS_DEFAULT_PROFILES_FILE CYCLONEDDS_URI PYTHONPATH \
+  FASTDDS_BUILTIN_TRANSPORTS ROS_LOCALHOST_ONLY
+export ROS_DOMAIN_ID=31 ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET RMW_IMPLEMENTATION=rmw_fastrtps_cpp GZ_IP=127.0.0.1 \
+  FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/tools/mission/fastdds-loopback.xml"
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+echo "run,start,seconds,state,reason" > "$OUT/results.csv"
+for i in $(seq 1 "$N"); do
+  export GZ_PARTITION=jetinspect_dashboard_repeat$(date +%s%N) JETINSPECT_SESSION_LOG_DIR="$OUT/run$i"
+  t0=$(date +%s)
+  line=$(timeout 600 /usr/bin/python3 tools/mission/gazebo_managed_session.py "$KIND" $SCEN < <(sleep 900) 2>&1 \
+         | tee "$OUT/run$i.out" | grep '^MISSION_RESULT ' | tail -1)
+  t1=$(date +%s)
+  state=$(echo "$line" | sed -n 's/.*"state": "\([^"]*\)".*/\1/p')
+  reason=$(echo "$line" | sed -n 's/.*"reason": "\([^"]*\)".*/\1/p')
+  echo "$i,$(date -d @"$t0" +%T),$((t1 - t0)),${state:-none},${reason:-}" | tee -a "$OUT/results.csv"
+  sleep 5
+done
+echo "done -> $OUT"
