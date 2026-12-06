@@ -16,6 +16,10 @@
 - `svd(..., full_matrices=False)`: 6만 점에서 최대 RSS 40 MB(합성 시험). 같은 패턴인 `tools/manipulation/arm_floor_calib.py`도 수정.
 - 재발 방지: Jetson에서 일회성 분석·측정 스크립트는 `tools/diagnostics/memcap.sh [--max 3G] -- <명령>`(사용자 cgroup `MemoryMax`, 스왑 0, sudo 불필요)으로 실행 — 상한을 넘으면 그 프로세스만 죽는다(300 MB 상한으로 강제 종료 확인).
 
+## 시스템 전체 방지 (earlyoom)
+- 커널 OOM은 프로세스를 죽이긴 했지만(21:15:42, 21:16:10) 그 뒤 Jetson이 멈춰 재부팅됐다 — 커널 OOM이 동작할 때는 이미 늦다.
+- 커널에 PSI가 없어(`CONFIG_PSI` 미설정) Ubuntu 기본 systemd-oomd는 비활성 상태로 못 쓴다 → **earlyoom**(램 여유 6 % 미만이면 가장 큰 프로세스 SIGTERM, 3 % 미만 SIGKILL, 로봇 드라이버·SSH·DB·데스크톱 제외). 설치 `tools/diagnostics/earlyoom/install.sh`(sudo, 사용자 실행), 기록 `setup/ENVIRONMENT_SETUP.md`.
+
 ## 확인·재발 방지
 - 점 구름 평면 맞춤에서 `np.linalg.svd(점 N×3)`는 항상 `full_matrices=False`(또는 3×3 공분산의 고유분해).
 - Jetson 메모리 7.3 GB 중 데스크톱·ROS 서비스가 약 4 GB를 쓴다 — 여유는 약 3 GB.

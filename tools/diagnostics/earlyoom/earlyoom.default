@@ -1,0 +1,7 @@
+# /etc/default/earlyoom for the JetRover Jetson (troubleshooting/069). 한글: Jetson 조기 OOM 설정.
+# Kernel PSI is off (CONFIG_PSI not set), so systemd-oomd cannot run; earlyoom only watches free memory.
+# -m 6,3 : SIGTERM the biggest process when available RAM < 6 % (~440 MB), SIGKILL below 3 %.
+# -s 100 : ignore swap level (the 2026-12-06 crashes died with swap still mostly free) — act on RAM alone.
+# --avoid: robot/ROS drivers, DB, SSH and the desktop are killed only as a last resort.
+# 한글: 램 여유 6 % 미만이면 가장 큰 프로세스를 먼저 끝낸다. 로봇 드라이버·SSH·DB·데스크톱은 마지막 순서.
+EARLYOOM_ARGS="-m 6,3 -s 100 -r 3600 -p --avoid ^(sshd|systemd|Xorg|gnome-shell|mysqld|base_node|rplidar_composi|component_conta|robot_state_pub|ekf_node)$"

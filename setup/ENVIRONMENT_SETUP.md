@@ -179,3 +179,11 @@ STM32 펌웨어(`firmware/rrc_m4`)의 micro-ROS 정적 라이브러리를 Jetson
 - 상태: **Jetson에 먼저 설치됨(2026-11-28 사용자, `ros-jazzy-moveit-servo` 2.12.4, `servo_node` 확인)** — 실기 Servo PRD 때 쓰고, 지금은 설정 형식 확인·launch 단독 기동 시험용. **호스트는 요청(미실행)** — Gazebo가 호스트 loopback DDS로 격리돼 있어 Servo도 호스트에서 돌아야 한다.
 - 2026-11-28 호스트 설치 완료(`ros-jazzy-moveit-servo` 2.12.4, 사용자가 Jetson 터미널에서 `ssh -t sang@172.30.1.50 'sudo apt install -y ros-jazzy-moveit-servo'`).
 - 추가 요청(호스트): `sudo apt install -y ros-jazzy-pick-ik` — 팔 kinematics 설정(`kinematics.yaml`)이 pick_ik인데 호스트에 없어 Servo가 "No IK solver for planning group arm"으로 움직이지 않았다(Jazzy Servo는 IK 솔버로 관절 명령을 만든다). Jetson에는 이미 있음. 확인: `ros2 pkg prefix pick_ik`.
+
+## 2026-12-06 — Jetson: earlyoom (조기 OOM 방지, 사용자 실행 대기)
+- 이유: 분석 스크립트 메모리 폭주로 커널 OOM 후 Jetson이 두 번 재부팅(troubleshooting/069). 커널 OOM은 너무 늦게 동작하고, 커널에 PSI가 없어(`CONFIG_PSI` 미설정) systemd-oomd는 쓸 수 없다.
+- 명령: `~/jetrover_ws/tools/diagnostics/earlyoom/install.sh` (sudo apt-get install -y earlyoom, `/etc/default/earlyoom` 교체(원본은 `.orig`로 백업), enable --now).
+- 설정: 램 여유 6 % 미만 SIGTERM, 3 % 미만 SIGKILL, 스왑 무시, 로봇 드라이버·SSH·DB·데스크톱은 `--avoid`.
+- 확인: `systemctl is-active earlyoom`, `journalctl -u earlyoom -n 5`(시작 시 설정값 출력).
+- 되돌리기: `sudo systemctl disable --now earlyoom` (또는 `sudo apt remove earlyoom`).
+
