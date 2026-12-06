@@ -1,6 +1,6 @@
 # 067 — Gazebo 설비 점검 임무(대시보드 끝단) 실패 원인들 (2026-12-03~04)
 
-- 상태: **해결(2026-12-06)**, 기동 간헐 문제(#5)만 남음
+- 상태: **해결(2026-12-06)**, 기동 간헐 문제(#5)는 원인 확인·수정, 반복 재검증 중
 - 관련: `prd/equipment-inspection.md` I7, `tools/mission/gazebo_managed_session.py`, `tools/mission/station_observer.py`, `tools/mission/test_dashboard_auto_gazebo.py`, `src/jetrover_perception/config/inspection_stations.yaml`
 
 ## 증상과 원인 (발견 순서)
@@ -29,3 +29,16 @@
 - 판정 결과는 한 번도 틀리지 않았다(정상 모형 → 정상, 이상 모형 → 이상). 실패는 모두 "확인 불가"나 주행 실패로 끝났다 — 판정 불가를 정상으로 기록하지 않는 설계가 동작.
 - 점검 지점을 정할 때 `tools/nav/goal_clearance.py`뿐 아니라 월드의 낮은 물체(LiDAR에 안 보임)와 로봇 외곽 겹침도 확인한다.
 - 진단: `JETINSPECT_INSPECTION_DEBUG_DIR=/tmp/x`(작업자 환경 → 호스트 세션)로 확인 불가 때 마지막 영상·TF 자세·팔 관절을 남긴다.
+
+## #5 기동 간헐 문제 — 원인: Fast DDS 서비스 응답 유실 (2026-12-06)
+- 측정: `tools/sim/session_repeat.sh 10 navigate_demo`(호스트, 관리 세션 그대로) 기준선 **9/10**. 실패 1회 `gazebo_start_timeout`.
+- 처음 가설(AMCL 초기 자세가 늦어 Nav2 활성화가 경합)은 **폐기** — 로그상 Gazebo·컨트롤러는 정상, **map_server가 "Configuring"을 끝냈는데**
+  `failed to send response to /map_server/change_state (timeout): client will not receive response`가 찍혔고, localization lifecycle
+  관리자는 응답을 영원히 기다렸다(amcl 구성 단계로 넘어가지 않음 → 100 s 뒤 세션 시간 초과).
+- 수정판 반복 중 다른 자리에서 같은 현상: `/controller_manager/list_hardware_components` 응답 유실 → 시험 실행기 "cannot verify simulated hardware"(30 s).
+- 원인(추정, 근거: 두 경우 모두 같은 rmw 경고, 서비스 탐색 직후 첫 호출): Fast DDS에서 클라이언트의 응답 수신 쪽이 아직 연결(match)되지 않은
+  상태로 요청이 처리되면 서버가 응답을 보내지 못하고 버린다. `wait_for_service`는 요청 쪽 연결만 확인한다.
+- 수정:
+  1. `gazebo_managed_session.py`: localization이 실행 40 s 안에 활성화되지 않으면 Nav2를 한 번 다시 띄운다(정상은 약 1 s).
+  2. `gazebo_nav_trial.py`: 서비스 호출(하드웨어 목록·`use_sim_time` 조회)을 4 s × 최대 3회 재시도.
+- 남은 위험: BT의 액션 목표 요청 응답이 유실되면 그 지점은 주행 시간 초과 → 1회 재시도로 흡수된다(점검 액션은 실패로 기록).

@@ -141,13 +141,24 @@ def main():
                 rclpy.spin_once(node, timeout_sec=0.1)
             return future.done()
 
+        def call(client, request, attempts=3, seconds=4):
+            """Service call with retries: Fast DDS sometimes drops the first response right after discovery
+            ("failed to send response ... client will not receive response", troubleshooting/067).
+            한글: 탐색 직후 첫 응답을 Fast DDS가 가끔 잃으므로 같은 요청을 다시 보낸다."""
+            for _ in range(attempts):
+                future = client.call_async(request)
+                if wait(future, seconds) and future.result() is not None:
+                    return future.result()
+                client.remove_pending_request(future)
+            return None
+
         hardware = node.create_client(ListHardwareComponents, '/controller_manager/list_hardware_components')
         if not hardware.wait_for_service(timeout_sec=10):
             raise RuntimeError('simulated controller manager unavailable')
-        future = hardware.call_async(ListHardwareComponents.Request())
-        if not wait(future, 10) or future.result() is None:
+        listed = call(hardware, ListHardwareComponents.Request())
+        if listed is None:
             raise RuntimeError('cannot verify simulated hardware')
-        components = future.result().component
+        components = listed.component
         if len(components) != 1 or components[0].name != 'GazeboSimSystem' or components[0].state.label != 'active':
             raise RuntimeError('unexpected or inactive hardware component')
         if any(name == 'base_node' for name in node.get_node_names()):
@@ -157,8 +168,8 @@ def main():
             raise RuntimeError('navigator parameter service unavailable')
         request = GetParameters.Request()
         request.names = ['use_sim_time']
-        future = params.call_async(request)
-        if not wait(future, 10) or future.result() is None or not future.result().values[0].bool_value:
+        answer = call(params, request)
+        if answer is None or not answer.values[0].bool_value:
             raise RuntimeError('Nav2 is not using simulation time')
         start_clock = node.get_clock().now().nanoseconds
         deadline = time.monotonic() + 10
