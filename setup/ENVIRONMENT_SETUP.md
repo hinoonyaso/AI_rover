@@ -183,7 +183,8 @@ STM32 펌웨어(`firmware/rrc_m4`)의 micro-ROS 정적 라이브러리를 Jetson
 ## 2026-12-06 — Jetson: earlyoom (조기 OOM 방지, 사용자 실행 대기)
 - 이유: 분석 스크립트 메모리 폭주로 커널 OOM 후 Jetson이 두 번 재부팅(troubleshooting/069). 커널 OOM은 너무 늦게 동작하고, 커널에 PSI가 없어(`CONFIG_PSI` 미설정) systemd-oomd는 쓸 수 없다.
 - 명령: `~/jetrover_ws/tools/diagnostics/earlyoom/install.sh` (sudo apt-get install -y earlyoom, `/etc/default/earlyoom` 교체(원본은 `.orig`로 백업), enable --now).
-- 설정: 램 여유 6 % 미만 SIGTERM, 3 % 미만 SIGKILL, 스왑 무시, 로봇 드라이버·SSH·DB·데스크톱은 `--avoid`.
+- 설정: 램 여유 6 % 미만 SIGTERM, 3 % 미만 SIGKILL, 스왑 무시(`-s 100,100` — `-s 100`만 주면 SIGKILL에 스왑 50 % 조건이 붙는다), 로봇 드라이버·SSH·DB·데스크톱은 `--avoid`.
 - 확인: `systemctl is-active earlyoom`, `journalctl -u earlyoom -n 5`(시작 시 설정값 출력).
 - 되돌리기: `sudo systemctl disable --now earlyoom` (또는 `sudo apt remove earlyoom`).
 
+- 2026-12-06 설치 완료(사용자). 1차 설정의 `-p`는 패키지 유닛에 CAP_SYS_NICE가 없어 실패 → 제거.
