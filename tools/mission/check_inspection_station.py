@@ -114,8 +114,9 @@ def main():
     ap.add_argument('--box', action='append', default=[])
     ap.add_argument('--save', default=None, help='save the last colour image (PNG)')
     ap.add_argument('--keep', action='store_true', help='leave the fixture in the world')
+    ap.add_argument('--station', default=None, help='registry id (default: first of the kind), e.g. gauge_t')
     args = ap.parse_args()
-    st = station(args.kind)
+    st = station(args.kind, args.station)
     boxes = [tuple(float(v) for v in b.split(',')) for b in args.box]
     if args.kind == 'gauge':
         sdf, name, expected = gauge_sdf(args.value, st), st['fixture']['name'], {'value': args.value}

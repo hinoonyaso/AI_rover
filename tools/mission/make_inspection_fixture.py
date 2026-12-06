@@ -133,9 +133,14 @@ def aisle_sdf(boxes, name='inspection_aisle_objects'):
                   '<geometry><box><size>0.01 0.01 0.01</size></box></geometry></visual>\n')
 
 
-def station(kind):
+def station(kind, station_id=None):
+    """First registered station of this type, or the one with station_id (tour stations, prd/mission-bt.md B5).
+
+    한글: 해당 종류의 첫 지점, station_id를 주면 그 지점(순회 지점).
+    """
     path = ROOT / 'src/jetrover_perception/config/inspection_stations.yaml'
-    return next(s for s in yaml.safe_load(path.read_text())['stations'] if s['type'] == kind)
+    return next(s for s in yaml.safe_load(path.read_text())['stations']
+                if s['type'] == kind and (station_id is None or s['id'] == station_id))
 
 
 def main():
