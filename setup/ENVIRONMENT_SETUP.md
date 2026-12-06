@@ -187,4 +187,4 @@ STM32 펌웨어(`firmware/rrc_m4`)의 micro-ROS 정적 라이브러리를 Jetson
 - 확인: `systemctl is-active earlyoom`, `journalctl -u earlyoom -n 5`(시작 시 설정값 출력).
 - 되돌리기: `sudo systemctl disable --now earlyoom` (또는 `sudo apt remove earlyoom`).
 
-- 2026-12-06 설치 완료(사용자). 1차 설정의 `-p`는 패키지 유닛에 CAP_SYS_NICE가 없어 실패 → 제거.
+- 2026-12-06 설치 완료(사용자), 수정 설정 재적용 확인(SIGTERM ≤6 %, SIGKILL ≤3 %, 스왑 무시). 1차 설정의 `-p`는 패키지 유닛에 CAP_SYS_NICE가 없어 실패 → 제거.
