@@ -46,7 +46,10 @@ def ransac_plane(points, iterations=300, tol=0.008, rng=None):
     n, d = best
     inl = points[np.abs(points @ n + d) < tol]
     centre = inl.mean(axis=0)
-    _, _, vt = np.linalg.svd(inl - centre)
+    # full_matrices=False is required: the default builds an N x N U (~30k inliers -> ~7 GB), which OOM-killed
+    # and then rebooted the Jetson twice on 2026-12-06 (troubleshooting/069).
+    # 한글: 기본값은 N×N 행렬을 만들어 메모리 부족으로 Jetson이 두 번 재부팅됐다 — 반드시 False.
+    _, _, vt = np.linalg.svd(inl - centre, full_matrices=False)
     n = vt[2]
     d = -n @ centre
     if d < 0:                       # normal points towards the camera (floor below) / 카메라 쪽 법선
@@ -78,7 +81,6 @@ def main():
         rclpy.spin_once(node, timeout_sec=0.05)
     frame = depths[-1].header.frame_id
     tf = buf.lookup_transform('base_footprint', frame, rclpy.time.Time(), timeout=rclpy.duration.Duration(seconds=5))
-    msg = depths[-1]
     stack = np.stack([np.frombuffer(m.data, np.uint16).reshape(m.height, m.width) for m in depths[-args.frames:]])
     depth = np.median(np.where(stack > 0, stack, np.nan), axis=0)       # mm, NaN where never valid
     k = info[-1].k

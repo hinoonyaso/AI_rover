@@ -68,7 +68,7 @@ def fit_floor(dep, k):
             best = inl
     q = pts[best]
     c = q.mean(0)
-    n = np.linalg.svd(q - c)[2][2]
+    n = np.linalg.svd(q - c, full_matrices=False)[2][2]  # full_matrices=False: N x N U would OOM (troubleshooting/069)
     return abs(n @ c), np.degrees(np.arcsin(abs(n[2]))), best.sum() / len(pts)
 
 

@@ -199,6 +199,7 @@ MoveIt2/Voice/Navigation 단계에 착수하기 전에 **먼저 여기 비슷한
 - **이 Jetson은 헤드리스가 아니다.** GNOME 데스크톱이 동시에 떠 있고 스왑 4 GB(`/swapfile`)가 있다(원래 0이었다가 troubleshooting/014로 추가함).
   **무거운 네이티브 빌드(YOLO/TensorRT 포함)는 `MAKEFLAGS=-j2`, `colcon build --parallel-workers 1`로 낮춰서 하고,
   빌드 중 `free -h`를 자주 확인한다.** 병렬도를 안 낮추면 메모리 부족으로 시스템 전체가 멈출 수 있다(SSH도 끊김, STM32/로봇과 무관).
+  **일회성 분석·측정 스크립트는 `tools/diagnostics/memcap.sh -- <명령>`(메모리 상한 3 GB)으로 돌린다** — 2026-12-06 SVD 메모리 폭주로 Jetson이 두 번 재부팅됐다(troubleshooting/069).
 
 ## Git 규칙 (2026-10-08 사용자 지시)
 - **커밋/PR에 Claude(또는 다른 AI)를 작성자·공동 작성자로 남기지 않는다.** `Co-Authored-By: Claude ...` 줄,
