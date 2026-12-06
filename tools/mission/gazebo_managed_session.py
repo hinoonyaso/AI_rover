@@ -259,10 +259,27 @@ def main():
                 # 한글: 경광등도 같은 설정(램프를 색으로 찾으므로 위치 오차에 강함, MPPI 점검 설정은 12-03 실패).
                 nav_params = (station_nav_params(directory) if sys.argv[1] in ('inspect_stack_light', *station_kinds)
                               else navigation_nav_params(directory))
-                nav = subprocess.Popen(['ros2', 'launch', 'jetrover_navigation', 'nav2.launch.py', 'use_sim_time:=true',
-                                        f'params_file:={nav_params}', 'precise_approach:=false'],
-                                       cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT, start_new_session=True)
-                wait_log(directory / 'nav.log', 'localization_ready', nav, 100)
+                nav_command = ['ros2', 'launch', 'jetrover_navigation', 'nav2.launch.py', 'use_sim_time:=true',
+                               f'params_file:={nav_params}', 'precise_approach:=false']
+                nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+                # Fast DDS sometimes drops the map_server change_state response ("failed to send response ...
+                # client will not receive response"); the lifecycle manager then waits forever. Localization is
+                # normally active ~1 s after launch, so relaunch Nav2 once after 40 s (troubleshooting/067).
+                # 한글: Fast DDS가 map_server 상태 전환 응답을 가끔 잃어 lifecycle 관리자가 영원히 기다린다.
+                # 보통 실행 1초 만에 활성화되므로 40초 안에 안 되면 Nav2를 한 번 다시 띄운다.
+                try:
+                    wait_log(directory / 'nav.log', 'localization_ready', nav, 40)
+                except RuntimeError as error:
+                    if str(error) != 'gazebo_start_timeout':
+                        raise
+                    stop_group(nav)
+                    navlog.write('\n==== SESSION: localization not active after 40 s, relaunching Nav2 ====\n')
+                    navlog.flush()
+                    print('MISSION_STAGE gazebo_nav_relaunch', flush=True)
+                    nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
+                                           start_new_session=True)
+                    wait_log(directory / 'nav.log', 'localization_ready', nav, 100)
                 print('MISSION_STAGE gazebo_navigation', flush=True)
                 args = ['/usr/bin/python3', str(ROOT / 'tools/mission/gazebo_nav_trial.py'), '--managed']
                 if sys.argv[1] == 'inspect_stack_light':
