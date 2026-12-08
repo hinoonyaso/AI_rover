@@ -92,6 +92,7 @@ def main():
     args = ap.parse_args()
 
     import rclpy
+    import rclpy.executors
     from control_msgs.msg import JointJog
     from geometry_msgs.msg import TwistStamped
     from rclpy.parameter import Parameter
@@ -131,8 +132,11 @@ def main():
     node.create_subscription(JointTrajectory, '/arm_controller/joint_trajectory', on_traj, 50)
     node.create_subscription(JointState, '/joint_states', on_js, 50)
     end = time.time() + args.seconds
-    while time.time() < end:
-        rclpy.spin_once(node, timeout_sec=0.01)
+    try:
+        while time.time() < end and rclpy.ok():
+            rclpy.spin_once(node, timeout_sec=0.01)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass   # stopped by the trial wrapper: still summarise / 정리 단계에서 멈춰도 요약은 남긴다
     summary = summarise(jog, servo, states, wall)
     print('SERVO_TIMELINE ' + json.dumps(summary), flush=True)
     if args.out:
