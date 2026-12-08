@@ -188,3 +188,11 @@ STM32 펌웨어(`firmware/rrc_m4`)의 micro-ROS 정적 라이브러리를 Jetson
 - 되돌리기: `sudo systemctl disable --now earlyoom` (또는 `sudo apt remove earlyoom`).
 
 - 2026-12-06 설치 완료(사용자), 수정 설정 재적용 확인(SIGTERM ≤6 %, SIGKILL ≤3 %, 스왑 무시). 1차 설정의 `-p`는 패키지 유닛에 CAP_SYS_NICE가 없어 실패 → 제거.
+
+## 2026-12-08 — host PC: Cyclone DDS (Gazebo 세션 비교 시험, Jetson 아님)
+- 이유: 호스트 Gazebo 관리 세션에서 Fast DDS가 기동 직후 서비스 응답을 간헐적으로 잃는다(약 6/40 세션, troubleshooting/067 #5). 세션 안 노드만 `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp`로 바꿔 비교한다. 세션은 루프백 전용이라 Jetson·실기 설정은 그대로.
+- 명령(host `sang@172.30.1.50`, sudo — 사용자 실행): `sudo apt install -y ros-jazzy-rmw-cyclonedds-cpp`
+  (Jetson 터미널에서: `ssh -t sang@172.30.1.50 'sudo apt install -y ros-jazzy-rmw-cyclonedds-cpp'`)
+- 확인: `ls /opt/ros/jazzy/lib/librmw_cyclonedds_cpp.so`, `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ros2 doctor --report | grep middleware`.
+- 되돌리기: 세션 환경 변수만 Fast DDS로 되돌리면 된다(패키지는 남겨도 무해).
+- 상태: **요청(미실행)**.

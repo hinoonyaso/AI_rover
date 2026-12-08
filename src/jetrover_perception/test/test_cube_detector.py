@@ -8,8 +8,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scripts'))
 from cube_detector import (  # noqa: E402, I100
-    blob_depth_m, blob_points, colour_masks, correct_pitch, largest_blob, pixel_to_point,
-    square_yaw, top_face)
+    blob_depth_m, blob_points, colour_masks, correct_pitch, erode_blob, largest_blob, pixel_to_point,
+    square_yaw, top_face, yaw_quaternion)
 
 K = [362.5, 0.0, 318.5, 0.0, 362.5, 177.4, 0.0, 0.0, 1.0]   # the robot camera's colour intrinsics
 
@@ -113,3 +113,49 @@ def test_blob_points_geometry():
     pts = blob_points(depth, blob, K, 1.2)
     assert pts.shape == (100, 3) and np.allclose(pts[:, 2], 0.4)
     assert abs(pts[:, 0].mean() - (204.5 - 318.5) * 0.4 / 362.5) < 1e-9
+
+
+# 깊이 잡음 필터(2026-12-08) / depth noise filter
+def green_blob():
+    return largest_blob(colour_masks(scene())['green'], 50)[3]
+
+
+def test_blob_depth_ignores_floor_depth_on_the_edges():
+    # a far, small cube: 10x10 blob whose 2-pixel rim reads the floor behind it (64 of 100 pixels)
+    # 한글: 멀리 있는 작은 큐브 — 테두리 2픽셀(100개 중 64개)이 뒤 바닥 깊이
+    blob = np.zeros((40, 40), bool)
+    blob[10:20, 10:20] = True
+    depth = np.zeros((40, 40), np.uint16)
+    depth[10:20, 10:20] = 470
+    depth[12:18, 12:18] = 300
+    assert abs(blob_depth_m(depth, blob, 1.2) - 0.30) < 1e-6
+    assert blob_depth_m(depth, blob, 1.2, erode_px=0) > 0.40   # without erosion the rim wins
+
+
+def test_blob_depth_refuses_a_mostly_empty_blob():
+    depth = np.zeros((360, 640), np.uint16)
+    depth[210:213, 310:320] = 300                          # 30 of ~676 inner pixels valid
+    assert blob_depth_m(depth, green_blob(), 1.2) is None
+    assert blob_depth_m(depth, green_blob(), 1.2, min_valid_ratio=0.0) is not None
+
+
+def test_blob_depth_drops_spikes():
+    rng = np.random.default_rng(0)
+    depth = np.zeros((360, 640), np.uint16)
+    depth[200:230, 300:330] = (300 + rng.normal(0, 1.5, (30, 30))).round().astype(np.uint16)
+    depth[205:215, 305:325] = 340                          # glare patch 4 cm behind / 반사로 튄 값
+    z = blob_depth_m(depth, green_blob(), 1.2)
+    assert abs(z - 0.300) < 0.002, z
+
+
+def test_erode_keeps_tiny_blobs():
+    tiny = np.zeros((20, 20), bool)
+    tiny[5:8, 5:8] = True                                  # 3x3: erosion by 2 would empty it
+    assert erode_blob(tiny, 2).sum() == 9
+
+
+def test_yaw_quaternion():
+    x, y, z, w = yaw_quaternion(math.radians(30))
+    assert (x, y) == (0.0, 0.0)
+    assert abs(math.degrees(2 * math.atan2(z, w)) - 30) < 1e-9
+    assert abs(x * x + y * y + z * z + w * w - 1) < 1e-12

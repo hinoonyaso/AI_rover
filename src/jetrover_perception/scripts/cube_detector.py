@@ -57,13 +57,39 @@ def largest_blob(mask, min_area):
     return float(cents[k][0]), float(cents[k][1]), area, (labels == k)
 
 
-def blob_depth_m(depth_mm, blob, max_depth_m):
-    """Median depth (m) of the blob's valid pixels, or None. 한글: 영역 안 유효 depth의 중앙값."""
-    d = depth_mm[blob]
-    d = d[(d > 0) & (d < max_depth_m * 1000.0)]
-    if d.size < 5:
+def erode_blob(blob, px):
+    """Blob shrunk by px pixels (edge pixels mix cube and floor depth); the blob itself if that empties it.
+    한글: 가장자리 px 픽셀을 깎은 영역(가장자리는 큐브와 바닥 깊이가 섞인다). 다 지워지면 원래 영역."""
+    if px <= 0:
+        return blob
+    import cv2
+    inner = cv2.erode(blob.astype(np.uint8), np.ones((2 * px + 1, 2 * px + 1), np.uint8)).astype(bool)
+    return inner if inner.sum() >= 5 else blob
+
+
+def blob_depth_m(depth_mm, blob, max_depth_m, erode_px=2, min_valid_ratio=0.3, mad_k=3.0):
+    """Robust depth (m) of the blob, or None.
+
+    Edge pixels are eroded away, the blob is refused when fewer than min_valid_ratio of the remaining pixels
+    have a depth in (0, max_depth_m) (holes / glare), and pixels farther than mad_k robust sigmas (1.4826 MAD,
+    at least 2 mm) from the median are dropped before the final median.
+    한글: 가장자리를 깎고, 유효 depth 비율이 min_valid_ratio 미만이면(구멍·반사) 거부, 중앙값에서 mad_k 시그마
+    (MAD 기반, 최소 2 mm)보다 먼 값을 버린 뒤 중앙값.
+    """
+    inner = erode_blob(blob, erode_px)
+    d = depth_mm[inner]
+    d = d[(d > 0) & (d < max_depth_m * 1000.0)].astype(float)
+    if d.size < 5 or d.size < min_valid_ratio * inner.sum():
         return None
+    med = np.median(d)
+    sigma = max(1.4826 * np.median(np.abs(d - med)), 2.0)
+    d = d[np.abs(d - med) <= mad_k * sigma]
     return float(np.median(d)) / 1000.0
+
+
+def yaw_quaternion(yaw):
+    """(x, y, z, w) of a rotation by yaw about z. 한글: z축 회전 yaw의 쿼터니언."""
+    return 0.0, 0.0, math.sin(yaw / 2.0), math.cos(yaw / 2.0)
 
 
 def pixel_to_point(u, v, z, k):
@@ -124,7 +150,7 @@ def main():
     import rclpy
     import tf2_geometry_msgs  # noqa: F401  (registers PointStamped with tf2)
     from cv_bridge import CvBridge
-    from geometry_msgs.msg import PointStamped
+    from geometry_msgs.msg import PointStamped, PoseStamped
     from std_msgs.msg import Float64
     from scipy.spatial.transform import Rotation
     from rclpy.duration import Duration
@@ -142,6 +168,9 @@ def main():
             self.max_depth = float(self.declare_parameter('max_depth_m', 1.2).value)
             self.max_dt = float(self.declare_parameter('max_color_depth_dt_s', 0.15).value)
             self.colours = list(self.declare_parameter('colours', ['red', 'green', 'blue']).value)
+            # 깊이 잡음 필터(2026-12-08): 가장자리 깎기, 유효 픽셀 최소 비율 / depth filter: edge erosion, valid ratio
+            self.erode_px = int(self.declare_parameter('depth_erode_px', 2).value)
+            self.min_valid = float(self.declare_parameter('depth_min_valid_ratio', 0.3).value)
             self.bridge = CvBridge()
             self.k = None
             self.depth = None
@@ -173,6 +202,10 @@ def main():
             # Cube yaw (rad, vs the target frame's x axis, -45..45 deg) to align the wrist.
             self.yaw_pubs = {c: self.create_publisher(Float64, f'cubes/{c}_yaw', 10)
                              for c in self.colours}
+            # 위치+방향(PoseStamped): 방향을 잰 프레임에서만 낸다(방향 없는 자세를 내지 않는다).
+            # Position + yaw, published only when the yaw was measured (no pose with a made-up orientation).
+            self.pose_pubs = {c: self.create_publisher(PoseStamped, f'cubes/{c}_pose', 10)
+                              for c in self.colours}
             self.debug = self.create_publisher(Image, 'cubes/debug', 2)
             self.create_subscription(CameraInfo, 'depth_cam/color/camera_info',
                                      lambda m: setattr(self, 'k', list(m.k)),
@@ -252,7 +285,7 @@ def main():
                 if blob is None:
                     continue
                 u, v, area, bm = blob
-                z = blob_depth_m(depth, bm, self.max_depth)
+                z = blob_depth_m(depth, bm, self.max_depth, self.erode_px, self.min_valid)
                 if z is None:
                     continue
                 x, y, z = pixel_to_point(u, v, z, self.k)
@@ -268,6 +301,12 @@ def main():
                 yaw = self.cube_yaw(blob_points(depth, bm, self.k, self.max_depth), tr)
                 if yaw is not None:
                     self.yaw_pubs[c].publish(Float64(data=float(yaw)))
+                    pose = PoseStamped()
+                    pose.header = q.header
+                    pose.pose.position = q.point
+                    o = pose.pose.orientation
+                    o.x, o.y, o.z, o.w = yaw_quaternion(float(yaw))
+                    self.pose_pubs[c].publish(pose)
                 cv2.circle(dbg, (int(u), int(v)), 6, (255, 255, 255), 2)
                 yaw_txt = '' if yaw is None else f' {math.degrees(yaw):+.0f}d'
                 label = f'{c} {q.point.x:.3f},{q.point.y:.3f}{yaw_txt}'
