@@ -34,6 +34,10 @@ def _setup(context, *args, **kwargs):
     kinematics = {'robot_description_kinematics': _load_yaml(os.path.join(cfg, 'kinematics.yaml'))}
     joint_limits = {'robot_description_planning': _load_yaml(os.path.join(cfg, 'joint_limits.yaml'))}
     servo = {'moveit_servo': _load_yaml(os.path.join(cfg, 'servo.yaml'))}
+    # Optional override for A/B trials (empty = servo.yaml value). 한글: 시험용 덮어쓰기(비우면 servo.yaml 값).
+    latency = LaunchConfiguration('max_expected_latency').perform(context)
+    if latency:
+        servo['moveit_servo']['max_expected_latency'] = float(latency)
 
     return [
         Node(package='moveit_servo', executable='servo_node', name='servo_node', output='screen',
@@ -48,5 +52,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true',
                               description='true with Gazebo (default; the real arm is not supported yet)'),
+        DeclareLaunchArgument('max_expected_latency', default_value='',
+                              description='override servo.yaml max_expected_latency (s) for trials; empty = keep'),
         OpaqueFunction(function=_setup),
     ])
