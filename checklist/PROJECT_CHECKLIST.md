@@ -373,7 +373,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [ ] 발·장애물 시나리오와 정상 주행 회귀 시뮬레이션, 결과 기록.
   - [ ] 별도 승인 후 실기 검증과 공식 반영 여부 결정.
 - [ ] 9.6 실기 검증: 직선 3·상자 3, 줄자 ≤ 3 cm, 접촉 0
-- [ ] 9.7 Nav2 목표 허용 오차(0.10/0.08) 재검토 → 끝나면 8.16 6.7도 닫기
+- [~] 9.7 Nav2 목표 허용 오차(0.10/0.08) 재검토 → 끝나면 8.16 6.7도 닫기 — 2026-12-09 sim(S1·N45 각 3회, 정답 위치): official 12.5~13.0 cm / goal05(0.05/0.04) 7.8~8.2 cm(+1 s) / 정밀 BT 1.7~1.9 cm(+2~4 s), 18/18 성공·간격 차이 없음. 오차 ≈ 허용 오차 + 약 3 cm(추정: 경로 끝이 목표 앞) → 허용 오차만 줄여서는 5 cm 이내 불가. 미션 세션은 정밀 BT 미사용(`precise_approach:=false`). 남음: 공식값 유지·미션 목표별 정밀 BT 적용 사용자 결정(`docs/benchmarks/navigation/goal_tolerance_sim_20261209.md`)
 
 ## 10. 정밀 위치 정렬 (AprilTag + PnP + TF2) — PRD 초안 `prd/apriltag-alignment.md`(2026-10-29, 사용자 결정 4개 대기), TEST PLAN `prd/apriltag-alignment-test-plan.md`
 - [ ] AprilTag detector
