@@ -15,14 +15,20 @@ from pathlib import Path
 
 def require_simulation():
     """Validate ROS isolation before initializing ROS. / ROS 초기화 전 격리 조건을 검증한다."""
-    if (os.environ.get('ROS_DOMAIN_ID') != '31' or
-            os.environ.get('RMW_IMPLEMENTATION') != 'rmw_fastrtps_cpp'):
-        raise RuntimeError('requires isolated domain 31 and Fast DDS')
+    rmw = os.environ.get('RMW_IMPLEMENTATION')
+    if os.environ.get('ROS_DOMAIN_ID') != '31' or rmw not in ('rmw_fastrtps_cpp', 'rmw_cyclonedds_cpp'):
+        raise RuntimeError('requires isolated domain 31 and Fast DDS or Cyclone DDS')
     for name in ('ROS_STATIC_PEERS', 'ROS_DISCOVERY_SERVER', 'FASTDDS_DEFAULT_PROFILES_FILE',
                  'CYCLONEDDS_URI', 'FASTDDS_BUILTIN_TRANSPORTS', 'ROS_LOCALHOST_ONLY'):
         if os.environ.get(name):
             raise RuntimeError(f'{name} must be unset')
     discovery = os.environ.get('ROS_AUTOMATIC_DISCOVERY_RANGE')
+    if rmw == 'rmw_cyclonedds_cpp':
+        # Cyclone (2026-12-08 comparison, troubleshooting/067 #5): loopback-only discovery, no custom config.
+        # 한글: Cyclone은 LOCALHOST 검색만(별도 설정 파일 없이) 허용한다.
+        if discovery != 'LOCALHOST' or os.environ.get('FASTRTPS_DEFAULT_PROFILES_FILE'):
+            raise RuntimeError('Cyclone DDS requires localhost discovery and no Fast DDS profile')
+        return
     profile = os.environ.get('FASTRTPS_DEFAULT_PROFILES_FILE')
     if discovery == 'LOCALHOST' and not profile:
         return

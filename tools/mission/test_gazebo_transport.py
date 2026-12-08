@@ -32,6 +32,18 @@ class GazeboTransportTests(unittest.TestCase):
                                      'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST'}, clear=True):
             require_simulation()
 
+    def test_cyclone_only_with_localhost_discovery(self):
+        base = {'ROS_DOMAIN_ID': '31', 'RMW_IMPLEMENTATION': 'rmw_cyclonedds_cpp',
+                'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST', 'GZ_IP': '127.0.0.1'}
+        with patch.dict(os.environ, base, clear=True):
+            require_simulation()
+            for key, value in (('ROS_AUTOMATIC_DISCOVERY_RANGE', 'SUBNET'), ('CYCLONEDDS_URI', 'file:///tmp/x.xml'),
+                               ('FASTRTPS_DEFAULT_PROFILES_FILE', '/tmp/x.xml'), ('ROS_DOMAIN_ID', '0'),
+                               ('RMW_IMPLEMENTATION', 'rmw_zenoh_cpp')):
+                with self.subTest(key=key), patch.dict(os.environ, {key: value}):
+                    with self.assertRaises(RuntimeError):
+                        require_simulation()
+
 
 if __name__ == '__main__':
     unittest.main()
