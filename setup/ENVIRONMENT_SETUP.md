@@ -195,4 +195,4 @@ STM32 펌웨어(`firmware/rrc_m4`)의 micro-ROS 정적 라이브러리를 Jetson
   (Jetson 터미널에서: `ssh -t sang@172.30.1.50 'sudo apt install -y ros-jazzy-rmw-cyclonedds-cpp'`)
 - 확인: `ls /opt/ros/jazzy/lib/librmw_cyclonedds_cpp.so`, `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ros2 doctor --report | grep middleware`.
 - 되돌리기: 세션 환경 변수만 Fast DDS로 되돌리면 된다(패키지는 남겨도 무해).
-- 상태: **요청(미실행)**.
+- 상태: 2026-12-08 사용자 설치 완료(`ros-jazzy-rmw-cyclonedds-cpp` 2.2.4-1noble, `librmw_cyclonedds_cpp.so` 확인, 루프백 talker/listener·서비스 목록 정상). 비교 결과는 troubleshooting/067 끝.

@@ -48,3 +48,18 @@
 - 근본 대책 후보(사용자 결정 필요): 호스트 Gazebo 세션만 Cyclone DDS로(`sudo apt install ros-jazzy-rmw-cyclonedds-cpp`, 세션은 ssh 표준 출력으로만
   대시보드와 연결되므로 내부 RMW를 바꿔도 된다. 단 여러 도구의 Fast DDS 전제 확인 코드를 바꿔야 함).
 - 남은 위험: BT의 액션 목표 요청 응답이 유실되면 그 지점은 주행 시간 초과 → 1회 재시도로 흡수된다(점검 액션은 실패로 기록).
+
+### Cyclone DDS 비교 (2026-12-08~09, 호스트)
+- 사용자가 호스트에 `ros-jazzy-rmw-cyclonedds-cpp` 2.2.4를 설치했다. `gazebo_nav_trial.require_simulation`은 Cyclone을 **LOCALHOST 검색 + 설정 파일 없음** 조건에서만 허용하도록 바꿨다(단위시험). `session_repeat.sh`에는 `DDS=cyclone` 옵션과 회차별 재기동·응답 유실 집계를 추가했다.
+- 실제 사용 확인: 세션 진행 중 `/proc/<pid>/maps`를 봤다. Nav2 전 노드(container 아님, 개별 프로세스), ros_gz 브리지, EKF, Gazebo(ruby), 파이썬 도구가 모두 `librmw_cyclonedds_cpp`를 쓰고 Fast DDS는 0개였다.
+- 결과(navigate_demo):
+
+  | DDS | 회차 | 성공 | Nav2 재기동 | 응답 유실 | 평균 소요 |
+  |---|---|---|---|---|---|
+  | Fast DDS | 10 | 10 | 0 | 0 | 59 s |
+  | Cyclone | 24 | 23 | 0 | 0 | 49 s |
+
+  - Cyclone 실패 1회는 planner의 "no valid path"(목표 (1.00, 1.45))였다. 통신이 아니라 065 끝의 경로 계획 간헐 실패와 같은 종류다.
+  - 같은 날 Fast DDS 쪽에서는 return_to_start 2회 중 1회에 응답 유실 1건(list_hardware_components, 재시도로 흡수)이 있었다.
+- 판단: 이번 Fast DDS 10회에서는 유실이 재현되지 않아(기존 약 6/40) 이 표본만으로 "Cyclone이 유실을 없앤다"고 확정할 수는 없다. Cyclone은 24회 동안 유실·재기동이 0이었고 기동이 약 10 s 빨랐다. 대시보드 작업자(`gazebo_worker.remote_command`)의 기본값은 아직 Fast DDS다. 바꿀지는 사용자가 결정한다.
+- 교훈(도구): `ssh host 'cd X && cmd > f 2>&1 < /dev/null & echo started'`는 `cd && cmd` 전체가 백그라운드 서브셸이 된다. 그 서브셸이 ssh 표준 출력을 쥐고 있어 ssh가 명령이 끝날 때까지 돌아오지 않는다. `cd X; cmd … &`처럼 `;`로 나눈다.

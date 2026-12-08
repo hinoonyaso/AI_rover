@@ -315,6 +315,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] 빈 곳 채움(2026-10-16, 합성): 메쉬 구멍 메우기 + 텍스처 바닥 판(`room_lap2_fill`, LiDAR에는 안 보임 — LiDAR 지표 그대로). 벽 채움은 사용자 검토로 뺌
   - [ ] 새 2D 지도(같은 bag으로 slam_toolbox) + 낮은 벽 섞기(가구 아래) — LiDAR-지도 거리 중앙값 ≤ 5 cm 목표
   - [ ] Blender 수작업 정리(단순 충돌 형상) — 사용자
+  - [ ] return_to_start 왕복 지점 (1.00, 1.25) "no valid path" 간헐 실패(2026-12-08 재발, 대시보드 1회·호스트 1/2) — 실패 시점 전역 코스트맵 확인, 왕복 지점을 낮은 상자에서 떨어뜨리기([065](../troubleshooting/065-gazebo-jetson-slow-realtime.md) 끝)
 
 ### 8.15 Gazebo 회피 주행 정밀도 (PRD `prd/sim-avoidance-precision.md`, 시험 계획 `prd/sim-avoidance-precision-test-plan.md`, 2026-10-18 착수, 결과 `docs/benchmarks/sim/avoidance_precision_20261020.md`)
 목표: 메카넘 옆이동으로 상자를 망설임 없이 짧게 돌아가고, 정밀 접근으로 목표 5 cm 이내 도착. 상자 = `room_lap2_objects.sdf`의 33×22×11 cm(`object_0`).
@@ -409,13 +410,14 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [ ] Person tracking, Object ID 유지, lost/reacquire
 
 ## 13. 3D Perception (Detection/Mask → 픽셀(u,v)+Depth → 카메라 내부 파라미터 → XYZ_camera → TF2 → XYZ_arm_base)
-- [ ] Pixel + Depth
-- [ ] Back-projection, XYZ
-- [ ] TF2 transformation
-- [ ] object PoseStamped
-- [ ] depth noise filtering
-- [ ] 반복 측정 표준편차
-- [ ] 실제 물체 위치 오차 측정
+(2026-12-08 정리: 기존 `src/jetrover_perception/scripts/cube_detector.py`가 이미 1~3을 하고 있어 확장. 결과 `docs/benchmarks/perception/cube_3d_sim_20261208.md`)
+- [x] Pixel + Depth — HSV 영역 무게중심 픽셀 + 정렬 depth(16UC1 mm), 색·깊이 프레임/시각 일치 확인
+- [x] Back-projection, XYZ — `pixel_to_point`(camera_info K), 단위시험
+- [x] TF2 transformation — 광학 프레임 → base_footprint, 영상 시각 TF 없으면 최근 TF(지연 ≤ 3 s)
+- [x] object PoseStamped — `cubes/<색>_pose`(위치 + 윗면 yaw, 방향을 잰 프레임에서만 발행). 기존 `cubes/<색>`(PointStamped)·`cubes/<색>_yaw` 유지
+- [x] depth noise filtering — 가장자리 2 px 깎기(배경 깊이 섞임), 유효 픽셀 비율 ≥ 0.3, 중앙값 ± 3σ(MAD) 밖 제거 후 중앙값. 파라미터 `depth_erode_px`·`depth_min_valid_ratio`, 단위시험 5개 추가(17개 통과)
+- [~] 반복 측정 표준편차 — Gazebo 9자리 × 20회 표준편차 0(sim 깊이 카메라 잡음 없음 → 의미 없음). 실기 측정 필요(팔 관찰 자세, 승인 후)
+- [~] 실제 물체 위치 오차 측정 — Gazebo 정답 대비 9자리: 평면 오차 평균 4.5·최대 7.6 mm, 방향 ≤ 0.5°, 높이 ≤ 2.1 mm. 오차가 거리에 비례해 로봇 쪽으로 치우침(옆면이 무게중심을 끄는 것으로 추정). 실기 오차는 미측정(10-18 교시값은 12-06 카메라 보정으로 무효)
 
 ## 14. Robot Arm / MoveIt2 (MoveIt2 + OMPL + RRTConnect)
 - [~] **버스 서보 ID 확인(2026-09-27, raw 프로토콜 레벨, ROS2 드라이버는 아직 없음)**: FUNC5로 ID 1~5 응답(관절, pulse 0~1000↔0~240°), **ID10 = 그리퍼**(ID 6~9,11~15는 무응답). PWM 서보(FUNC4) 채널 1~4는 응답은 하지만(전부 1500 기본값) 실제로 움직여도 육안으로 아무 변화 없음 — 미사용이거나 연결 안 된 채널로 추정. 각 서보 소폭 이동(±40~60 pulse)→원위치 왕복으로 실제 로봇에서 확인함
@@ -476,14 +478,14 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [ ] (다음 PRD) 실기 팔 Servo: 짧은 이동 시간 스트리밍 명령 경로, 관절 읽기 주기, 지연 측정, L3
 
 ## 17. Mission Behavior Tree (BehaviorTree.CPP)
-- [ ] **점검 순회 BT** — PRD `prd/mission-bt.md`(2026-12-06, 사용자 결정: 점검 순회 / BT.CPP + Python 액션 / 대시보드 임무 종류 / 지점 실패는 기록 후 다음), TEST PLAN `prd/mission-bt-test-plan.md`
+- [x] **점검 순회 BT** — PRD `prd/mission-bt.md`(2026-12-06, 사용자 결정: 점검 순회 / BT.CPP + Python 액션 / 대시보드 임무 종류 / 지점 실패는 기록 후 다음), TEST PLAN `prd/mission-bt-test-plan.md`
   - [x] B1 `jetrover_mission` 패키지(BT.CPP 4.10) + `jetrover_interfaces/action/InspectStation.action` + CI 목록·apt 의존성 — 2026-12-06 Jetson 빌드(-j1) 통과, behaviortree_ros2는 없어 자체 `RosActionNode` 템플릿
   - [x] B2 BT 노드(C++): NavigateToStation(Nav2 액션), InspectStation(점검 액션), Record 결과/실패, CheckRobotReady, AbortRequested + gtest(가짜 액션 서버) — 실패 사유 nav2_aborted/nav2_timeout/inspection_unavailable 등, unknown은 판정으로 기록
   - [x] B3 트리 `trees/inspection_tour.xml` + `mission_bt_runner`(stdin cancel/pause/resume, `/mission/abort`, MISSION_STAGE/RESULT 출력) + 시나리오 시험 — gtest 9개(전부 판정·주행 실패 1회 재시도 후 기록·재시도 성공·주행 시간 초과 목표 취소·점검 불가·취소·비상 중단·일시정지 후 중단 지점 재실행·준비 안 됨) 5회 반복 전부 통과(2026-12-06)
   - [x] B4 Python 점검 액션 서버(`station_observer.observe`·경광등 판정 감쌈) + 단위시험 + Gazebo 단일 지점 1회 — `tools/mission/inspection_action_server.py`(경광등은 `observed`, 판정 불가는 unavailable), 단위시험 9, 2026-12-07 Gazebo 정지 로봇 액션 호출 4/4 정답(`tools/sim/tour_station_check.sh`)
   - [x] B5 순회 전용 점검 지점 3~4곳 등록·모형 배치(goal_clearance + 낮은 물체 겹침 확인), 정지 로봇 판정 정답 — gauge_t(0.35, 1.05, 서쪽 벽, 여유 0.49 m)·valve_t(1.80, 0.20, 남쪽 벽, 0.46 m) + 기존 stack_light_a·aisle_a. 정지 판정 게이지 3.2/7.5·밸브 0°/90° 4/4 정답, 눈금판 중심 기존과 같음(320, 180)
   - [x] B6 관리 세션 `inspect_tour`(시나리오 프리셋) — 호스트 3회 연속 성공, 주행 불가 지점·취소·비상 중단 — 2026-12-07 호스트: 정상 3회 연속 성공(판정 4/4씩, 회당 약 3.5분), 이상 1회(밸브 닫힘·게이지 7.59·통로 막힘 전부 이상 정답), 도달 불가 1회(blocked_t `nav2_aborted` 기록 후 gauge_t 계속), 주행 중 취소 2.2 s·비상 중단(발행 후 약 2 s) 즉시 종료, 남은 프로세스 0(`tools/sim/tour_interrupt.py`). 오판 0. 발견·수정: 실행기 종료 데드락(070), Fast DDS 상태 전환 응답 유실 → 두 lifecycle 관리자 대기 + 최대 2회 재실행(067)
-  - [ ] B7 대시보드 임무 종류·지점별 결과·기억 저장 + 기존 단일 지점 임무 회귀
+  - [x] B7 대시보드 임무 종류·지점별 결과·기억 저장 + 기존 단일 지점 임무 회귀 — 2026-12-08 대시보드 재시작(사용자 승인) 후, 같은 백엔드의 격리 시험 서버(`browser_test_server.py`, 실제 Gazebo 작업자 → SSH → 호스트)로: `inspect_tour unreachable` 성공 (준비→주행→점검→주행→점검 단계 표시, stack_light_a 관측·blocked_t nav2_aborted 실패·gauge_t 3.254 bar 정상), 기억 4줄(임무·경광등·실패·게이지) 1회씩, Firefox 상세 화면에 순회 결과표·단계 이력 확인. 단일 임무 회귀: 게이지 3.198·밸브 열림·통로 정상·경광등 관측·navigate_demo 성공. **return_to_start는 1회 nav2_aborted**(호스트 재현 1/2) — 왕복 지점 "no valid path", 이번 변경과 무관한 기존 경로 문제로 065에 미해결 기록. 운영 대시보드(로그인)로 직접 돌린 것은 아님
 - [~] Gazebo 경광등 점검: `prd/gazebo-stack-light.md`, 시험 `prd/gazebo-stack-light-test-plan.md` (2026-11-16 사용자 승인).
   - [~] 대시보드 Gazebo 자동 준비 (`prd/dashboard-gazebo-auto-start.md`, 2026-11-17): 격리 환경·가상 경광등 자동 생성 및 임무 완료/취소 시 정리. 사전 수동 실행 없는 API→주행→점검 1회 성공, 준비 중 취소 1회 및 잔여 프로세스 없음. 반복·강제 종료 검증은 남음.
   - [x] RGB 영상의 색별 점등·소등·깜빡임 판정과 불충분 관측 처리, 합성 영상 L0 시험 4건 통과(2026-11-16). 임계값은 시뮬레이션 시험용이며 Gazebo 영상 검증·연동은 이후 작업.
