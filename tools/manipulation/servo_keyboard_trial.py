@@ -9,8 +9,9 @@
 
 Starts `servo_keyboard.py` on a pseudo terminal, goes to a per-key start pose (the S2 per-direction poses), holds a key
 like a person would (press, 0.5 s auto-repeat delay, repeats every 33 ms) for --hold seconds, releases, and measures
-(wall clock): release -> last non-zero command, release -> tip stopped (< 1 mm per 0.1 s), the largest commanded
-speeds (caps 0.05 m/s / 0.3 rad/s) and the tip motion along the key's axis.
+(wall clock): release -> last non-zero command; release -> arm stopped (every joint < 0.001 rad per 0.1 sim s),
+in wall and sim time, with the real-time factor while the key was held; the largest commanded speeds
+(caps 0.05 m/s / 0.3 rad/s) and the tip motion along the key's axis.
 """
 import argparse
 import json
@@ -110,16 +111,27 @@ def main():
     def key(c):
         os.write(master, c.encode())
 
-    def wait_stopped(t_from):
-        last, t_stop = ee_pose()[0], None
-        while time.time() - t_from < 5.0:
-            spin_wall(0.1)
-            now = ee_pose()[0]
-            if np.linalg.norm(now - last) < 0.001:
-                t_stop = time.time() - t_from
-                break
+    def sim_now():
+        return node.get_clock().now().nanoseconds * 1e-9
+
+    def spin_sim(sim_s):
+        end = sim_now() + sim_s
+        while sim_now() < end:
+            rclpy.spin_once(node, timeout_sec=0.005)
+
+    def wait_stopped(t_from, sim_from):
+        # Stopped = every arm joint moved < 0.001 rad in 0.1 SIM s (tip position alone missed pitch and, with Gazebo
+        # slower than real time, a slow tip looked stopped). Returned in wall and sim seconds.
+        # 한글: 정지 = 시뮬 0.1 s 동안 모든 관절 변화 < 0.001 rad(끝점 위치만 보면 숙임을 못 보고, 느린 시뮬에서 움직이는
+        #       중에도 멈춘 것으로 보였다). 벽시계·시뮬 시간 둘 다 돌려준다.
+        last = [joints[n] for n in NAMES]
+        while time.time() - t_from < 8.0:
+            spin_sim(0.1)
+            now = [joints[n] for n in NAMES]
+            if max(abs(a - b) for a, b in zip(now, last)) < 0.001:
+                return time.time() - t_from, sim_now() - sim_from
             last = now
-        return t_stop
+        return None, None
 
     try:
         for k in args.keys:
@@ -134,15 +146,15 @@ def main():
                 spin_wall(0.5)
                 p0, pitch0 = ee_pose()
                 cmds.clear()
-                t0 = time.time()
+                t0, s0 = time.time(), sim_now()
                 key(k)
                 if mode == 'hold':
                     spin_wall(0.5)                 # auto-repeat delay / 자동 반복 시작 전
                     while time.time() - t0 < args.hold:
                         key(k)
                         spin_wall(0.033)
-                t_rel = time.time()               # last key event = release / 마지막 키 = 놓음
-                t_stop = wait_stopped(t_rel)
+                t_rel, s_rel = time.time(), sim_now()   # last key event = release / 마지막 키 = 놓음
+                t_stop, s_stop = wait_stopped(t_rel, s_rel)
                 spin_wall(0.5)
                 p1, pitch1 = ee_pose()
                 moving = [c for c in cmds if c[1] > 1e-9 or c[2] > 1e-9]
@@ -153,6 +165,8 @@ def main():
                 row = {'key': k, 'mode': mode, 'run': run, 'held_s': round(t_rel - t0, 2),
                        'release_to_zero_cmd_s': None if last_cmd is None else round(last_cmd, 3),
                        'release_to_stop_s': None if t_stop is None else round(t_stop, 2),
+                       'release_to_stop_sim_s': None if s_stop is None else round(s_stop, 2),
+                       'rtf_hold': round((s_rel - s0) / max(t_rel - t0, 1e-3), 2) if mode == 'hold' else None,
                        'max_lin_cmd': round(max((c[1] for c in cmds), default=0.0), 4),
                        'max_ang_cmd': round(max((c[2] for c in cmds), default=0.0), 4),
                        'along': round(along, 4), 'direction_ok': bool(along * sign > 0),
