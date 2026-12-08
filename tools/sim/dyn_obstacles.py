@@ -172,6 +172,10 @@ def scenarios():
         # narrow passage: two LiDAR-visible walls at y 0.80 leaving a 0.50 / 0.60 m gap on the A-B line
         'N50': {'legs': leg, 'motions': _gate_motions(0.50)},
         'N60': {'legs': leg, 'motions': _gate_motions(0.60)},
+        # N45/N40 (2026-12-09, 체크리스트 8.15 7): 폭 0.45 m(외곽 0.28 + 여유 0.05×2 = 0.38 m → 양옆 3.5 cm)와 경계 확인용 0.40 m.
+        # 0.45 m gap (footprint 0.28 + padding 2 x 0.05 = 0.38 m -> 3.5 cm each side) and 0.40 m to find the limit
+        'N45': {'legs': leg, 'motions': _gate_motions(0.45)},
+        'N40': {'legs': leg, 'motions': _gate_motions(0.40)},
     }
 
 

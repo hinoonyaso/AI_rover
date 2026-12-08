@@ -48,9 +48,10 @@ def test_progress_and_triggers():
 
 def test_scenarios_cross_the_robot_line():
     sc = D.scenarios()
-    assert set(sc) == {'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10', 'D11', 'D12', 'D13', 'N50', 'N60'}
-    gl, gr = (m.path[0] for m in sc['N50']['motions'])
-    assert abs((gr[0] - gl[0]) - D.GATE_SIZE[0] - 0.50) < 1e-9      # gap between the inner wall ends = 0.50
+    assert set(sc) == {'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10', 'D11', 'D12', 'D13', 'N40', 'N45', 'N50', 'N60'}
+    for name, gap in (('N40', 0.40), ('N45', 0.45), ('N50', 0.50), ('N60', 0.60)):
+        gl, gr = (m.path[0] for m in sc[name]['motions'])
+        assert abs((gr[0] - gl[0]) - D.GATE_SIZE[0] - gap) < 1e-9      # gap between the inner wall ends
     for name in ('D1', 'D3'):
         m = sc[name]['motions'][0]
         xs = [p[0] for p in m.path]

@@ -93,13 +93,21 @@ def main():
         # One trajectory point straight to the Gazebo arm controller (4 s). Driving there through Servo joint
         # jog with a P loop overshot (joint3 ended at -1.56 instead of 1.3, 2026-11-30): Servo integrates its own
         # state. 한글: Gazebo 팔 컨트롤러에 궤적 한 점(4 s). Servo 관절 조그 P 제어는 크게 지나쳤다.
-        traj = JointTrajectory(joint_names=names)
-        traj.points = [JointTrajectoryPoint(positions=[float(v) for v in args.start_joints],
-                                            time_from_start=Duration(sec=4))]
-        arm.publish(traj)
-        spin_for(6.0)
-        spin_for(1.0)
-        print('start joints', {n: round(joints[n], 3) for n in names}, file=sys.stderr)
+        # Check arrival and resend: one run (2026-12-09) silently stayed at home (controller not ready yet) and
+        # its z commands hit the joint4 limit. 한글: 도착 확인 후 재전송 — 한 회차가 홈 자세에 남아 joint4 한계에 걸렸다.
+        for attempt in range(3):
+            traj = JointTrajectory(joint_names=names)
+            traj.points = [JointTrajectoryPoint(positions=[float(v) for v in args.start_joints],
+                                                time_from_start=Duration(sec=4))]
+            arm.publish(traj)
+            spin_for(6.0)
+            spin_for(1.0)
+            err = max(abs(joints[n] - v) for n, v in zip(names, args.start_joints))
+            print('start joints', {n: round(joints[n], 3) for n in names}, f'max error {err:.3f}', file=sys.stderr)
+            if err < 0.03:
+                break
+        else:
+            sys.exit('start pose not reached (arm_controller?)')
 
     idx = AXES[args.axis]
     task = np.zeros(4)
