@@ -37,6 +37,11 @@ def main():
     # 한글: 관절 한계에서 먼 자세에서 시작(홈 자세 joint3 1.663은 한계에 붙어 있다).
     ap.add_argument('--start-joints', type=float, nargs=5, default=None, metavar='Q',
                     help='joint1..5 to reach first (one 4 s trajectory to arm_controller), e.g. 0 -0.4 1.3 1.2 0')
+    # Per-direction start poses (2026-12-09, user decision): no single pose of this 5-joint arm keeps all 8 directions
+    # inside the joint position/velocity limits for 3 s, so each direction gets its own start pose and every run goes
+    # back to it. 한글: 방향별 시작 자세(사용자 결정) — 매 회차 같은 방향, 시작 자세로 되돌아간 뒤 시작.
+    ap.add_argument('--same-direction', action='store_true',
+                    help='every run in the same direction, returning to --start-joints before each run')
     args = ap.parse_args()
 
     import rclpy
@@ -88,7 +93,8 @@ def main():
         rclpy.spin_once(node, timeout_sec=0.1)
 
     names = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5']
-    if args.start_joints:
+
+    def go_start():
         # Joint-space P control through Servo (limits/collisions still checked). / Servo 관절 조그로 시작 자세까지.
         # One trajectory point straight to the Gazebo arm controller (4 s). Driving there through Servo joint
         # jog with a P loop overshot (joint3 ended at -1.56 instead of 1.3, 2026-11-30): Servo integrates its own
@@ -109,10 +115,15 @@ def main():
         else:
             sys.exit('start pose not reached (arm_controller?)')
 
+    if args.start_joints:
+        go_start()
+
     idx = AXES[args.axis]
     task = np.zeros(4)
     task[idx] = args.speed
     for run in range(args.repeat):
+        if args.same_direction and args.start_joints and run > 0:
+            go_start()
         spin_for(0.5)
         p0, pitch0 = ee_pose()
         j1 = joints['joint1']
@@ -154,7 +165,8 @@ def main():
         if args.json:
             with open(args.json, 'a') as f:
                 f.write(json.dumps(row) + '\n')
-        task = -task if args.repeat > 1 else task   # come back on the next run / 다음 회차는 반대로
+        if not args.same_direction:
+            task = -task if args.repeat > 1 else task   # come back on the next run / 다음 회차는 반대로
     node.destroy_node()
     rclpy.try_shutdown()
     return 0
