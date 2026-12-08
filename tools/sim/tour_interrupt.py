@@ -35,8 +35,10 @@ def main():
     for key in ('ROS_STATIC_PEERS', 'ROS_DISCOVERY_SERVER', 'FASTDDS_DEFAULT_PROFILES_FILE', 'CYCLONEDDS_URI',
                 'FASTDDS_BUILTIN_TRANSPORTS', 'ROS_LOCALHOST_ONLY'):
         env.pop(key, None)
-    env.update({'ROS_DOMAIN_ID': '31', 'ROS_AUTOMATIC_DISCOVERY_RANGE': 'SUBNET', 'RMW_IMPLEMENTATION': 'rmw_fastrtps_cpp',
-                'GZ_IP': '127.0.0.1', 'FASTRTPS_DEFAULT_PROFILES_FILE': str(ROOT / 'tools/mission/fastdds-loopback.xml'),
+    # Host sessions use Cyclone DDS (2026-12-09, troubleshooting/067). 한글: 호스트 세션은 Cyclone DDS.
+    env.pop('FASTRTPS_DEFAULT_PROFILES_FILE', None)
+    env.update({'ROS_DOMAIN_ID': '31', 'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST', 'RMW_IMPLEMENTATION': 'rmw_cyclonedds_cpp',
+                'GZ_IP': '127.0.0.1',
                 'GZ_PARTITION': 'jetinspect_dashboard_interrupt' + uuid.uuid4().hex[:8]})
     if args.log:
         env['JETINSPECT_SESSION_LOG_DIR'] = args.log

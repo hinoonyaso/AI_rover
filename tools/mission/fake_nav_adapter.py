@@ -20,8 +20,8 @@ def require_isolated_environment(action_name):
         raise ValueError('a private test-only action name is required')
     if (os.environ.get('ROS_DOMAIN_ID') != '31' or
             os.environ.get('ROS_AUTOMATIC_DISCOVERY_RANGE') != 'LOCALHOST' or
-            os.environ.get('RMW_IMPLEMENTATION') != 'rmw_fastrtps_cpp'):
-        raise RuntimeError('requires domain 31, localhost discovery and Fast DDS')
+            os.environ.get('RMW_IMPLEMENTATION') not in ('rmw_fastrtps_cpp', 'rmw_cyclonedds_cpp')):
+        raise RuntimeError('requires domain 31, localhost discovery and Fast DDS or Cyclone DDS')
     for name in ('ROS_STATIC_PEERS', 'ROS_DISCOVERY_SERVER', 'FASTRTPS_DEFAULT_PROFILES_FILE',
                  'FASTDDS_DEFAULT_PROFILES_FILE', 'CYCLONEDDS_URI'):
         if os.environ.get(name):

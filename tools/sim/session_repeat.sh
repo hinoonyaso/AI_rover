@@ -3,7 +3,7 @@
 # and record result, reason, duration and the session logs, to measure intermittent startup failures
 # (troubleshooting/067 #5). Host only (Gazebo). 한글: 대시보드와 같은 환경으로 관리 세션을 N번 반복해 기동 간헐 실패를 잰다.
 #   tools/sim/session_repeat.sh N KIND [SCENARIO]      e.g. tools/sim/session_repeat.sh 10 navigate_demo
-#   DDS=cyclone tools/sim/session_repeat.sh ...        Cyclone DDS instead of Fast DDS (comparison)
+#   DDS=fastdds tools/sim/session_repeat.sh ...        old Fast DDS + loopback profile (default: Cyclone, as the dashboard)
 # (no set -u: the ROS setup scripts use unset variables)
 N=${1:?N}; KIND=${2:?KIND}; SCEN=${3:-}
 cd "$(dirname "$0")/../.."
@@ -11,7 +11,7 @@ OUT=${OUT:-Log/session_repeat_$(date +%Y%m%d_%H%M%S)}
 mkdir -p "$OUT"
 unset ROS_STATIC_PEERS ROS_DISCOVERY_SERVER FASTDDS_DEFAULT_PROFILES_FILE CYCLONEDDS_URI PYTHONPATH \
   FASTDDS_BUILTIN_TRANSPORTS ROS_LOCALHOST_ONLY
-if [ "${DDS:-fastdds}" = cyclone ]; then
+if [ "${DDS:-cyclone}" = cyclone ]; then  # default Cyclone like the dashboard (2026-12-09)
   # Cyclone DDS comparison (troubleshooting/067 #5): loopback-only discovery, no config file.
   # 한글: Cyclone 비교 — LOCALHOST 검색, 설정 파일 없음.
   unset FASTRTPS_DEFAULT_PROFILES_FILE

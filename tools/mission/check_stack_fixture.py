@@ -24,7 +24,7 @@ def main():
     """Observe actual bridge images and report the fixture result. / 실제 브리지 영상으로 판정한다."""
     if (os.environ.get('ROS_DOMAIN_ID') != '31' or
             os.environ.get('ROS_AUTOMATIC_DISCOVERY_RANGE') != 'LOCALHOST' or
-            os.environ.get('RMW_IMPLEMENTATION') != 'rmw_fastrtps_cpp'):
+            os.environ.get('RMW_IMPLEMENTATION') not in ('rmw_fastrtps_cpp', 'rmw_cyclonedds_cpp')):
         raise RuntimeError('isolated ROS configuration required')
     if len(sys.argv) > 2 or (len(sys.argv) == 2 and sys.argv[1] not in ('off', 'blink', 'inverted')):
         raise ValueError('expected optional off, blink or inverted')

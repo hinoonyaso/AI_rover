@@ -43,8 +43,12 @@ def remote_command(kind, scenario=None):
         'set -e; unset ROS_STATIC_PEERS ROS_DISCOVERY_SERVER FASTDDS_DEFAULT_PROFILES_FILE CYCLONEDDS_URI '
         'PYTHONPATH FASTDDS_BUILTIN_TRANSPORTS ROS_LOCALHOST_ONLY; '
         f'cd {root}; echo "MISSION_INFO host_commit=$(git rev-parse --short HEAD 2>/dev/null)"; '
-        'export ROS_DOMAIN_ID=31 ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET RMW_IMPLEMENTATION=rmw_fastrtps_cpp '
-        'GZ_IP=127.0.0.1 FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/tools/mission/fastdds-loopback.xml" '
+        # Cyclone DDS on the host (2026-12-09, user decision): Fast DDS dropped lifecycle service responses
+        # (troubleshooting/067); Cyclone had 0 drops/relaunches in 24 sessions. Loopback-only discovery.
+        # 한글: 호스트 세션은 Cyclone DDS(사용자 결정) — Fast DDS 응답 유실 회피, 루프백 검색만.
+        'unset FASTRTPS_DEFAULT_PROFILES_FILE; '
+        'export ROS_DOMAIN_ID=31 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST RMW_IMPLEMENTATION=rmw_cyclonedds_cpp '
+        'GZ_IP=127.0.0.1 '
         f'GZ_PARTITION=jetinspect_dashboard_{uuid4().hex}{debug}; '
         'source /opt/ros/jazzy/setup.bash; source install/setup.bash; '
         f'exec /usr/bin/python3 tools/mission/gazebo_managed_session.py {kind}{suffix}')

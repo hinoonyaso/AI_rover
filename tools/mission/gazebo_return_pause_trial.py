@@ -34,9 +34,9 @@ def main():
                 'FASTDDS_DEFAULT_PROFILES_FILE', 'CYCLONEDDS_URI', 'PYTHONPATH',
                 'FASTDDS_BUILTIN_TRANSPORTS', 'ROS_LOCALHOST_ONLY'):
         env.pop(key, None)
-    env.update({'ROS_DOMAIN_ID': '31', 'ROS_AUTOMATIC_DISCOVERY_RANGE': 'SUBNET',
-                'RMW_IMPLEMENTATION': 'rmw_fastrtps_cpp', 'GZ_IP': '127.0.0.1',
-                'FASTRTPS_DEFAULT_PROFILES_FILE': str(ROOT / 'tools/mission/fastdds-loopback.xml'),
+    # Host sessions use Cyclone DDS (2026-12-09, troubleshooting/067). 한글: 호스트 세션은 Cyclone DDS.
+    env.update({'ROS_DOMAIN_ID': '31', 'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST',
+                'RMW_IMPLEMENTATION': 'rmw_cyclonedds_cpp', 'GZ_IP': '127.0.0.1',
                 'GZ_PARTITION': 'jetinspect_dashboard_' + uuid.uuid4().hex})
     command = ('set -e; source /opt/ros/jazzy/setup.bash; source "$1/install/setup.bash"; '
                'exec /usr/bin/python3 "$1/tools/mission/gazebo_managed_session.py" "$2"')

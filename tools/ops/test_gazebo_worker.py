@@ -75,8 +75,10 @@ class GazeboWorkerTests(unittest.TestCase):
             self.assertIn('sang@host', args)
             remote = args[-1]
             for part in ('ROS_DOMAIN_ID=31', 'GZ_IP=127.0.0.1', 'GZ_PARTITION=jetinspect_dashboard_',
-                         'gazebo_managed_session.py return_to_start', 'fastdds-loopback.xml'):
+                         'gazebo_managed_session.py return_to_start', 'RMW_IMPLEMENTATION=rmw_cyclonedds_cpp',
+                         'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST', 'unset FASTRTPS_DEFAULT_PROFILES_FILE'):
                 self.assertIn(part, remote)
+            self.assertNotIn('fastdds-loopback.xml', remote)          # host sessions use Cyclone / 호스트는 Cyclone
             self.worker.output.close()
             self.worker.output = None
             self.worker.process = None
