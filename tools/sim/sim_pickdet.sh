@@ -4,7 +4,8 @@
 # Host: put the red cube at (CX, CY, CYAW deg) in the Gazebo room, then pick it from the camera detection only.
 #   env: CX, CY (world m, default 0.33 1.02), CYAW (deg, default 0), PICKARGS (extra pick_detected.py args), GUI=true to show Gazebo,
 #        LOGDIR (default /tmp). Robot spawns at the arm-test spot (0.45, 0.75, yaw 90 deg).
-source /opt/ros/jazzy/setup.bash; source ~/jetrover_ws/install/setup.bash
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+source /opt/ros/jazzy/setup.bash; source "$ROOT/install/setup.bash"
 LOGDIR=${LOGDIR:-/tmp}
 export ROS_DOMAIN_ID=31 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST GZ_IP=127.0.0.1 GZ_PARTITION=pickdet$$
 set -m
@@ -24,7 +25,7 @@ ros2 launch jetrover_manipulation move_group.launch.py mode:=real use_sim_time:=
 M=$!; sleep 15
 ros2 run jetrover_perception cube_detector.py --ros-args -p use_sim_time:=true > $LOGDIR/pd_det.log 2>&1 &
 D=$!; sleep 4
-cd $LOGDIR && timeout 300 python3 ~/jetrover_ws/tools/manipulation/pick_detected.py red --gripper sim $PICKARGS 2>&1 | grep -vE "^\s*$|QoS"
+cd $LOGDIR && timeout 300 python3 "$ROOT/tools/manipulation/pick_detected.py" red --gripper sim $PICKARGS 2>&1 | grep -vE "^\s*$|QoS"
 echo "red cube after: $(gz model -m object_1 -p | grep -A1 XYZ | tail -1)"
 [ "${KEEP:-0}" = 1 ] && { echo "kept running (pgids $G $M, detector $D)"; exit 0; }
 kill -INT -- -$D 2>/dev/null; kill -INT -- -$M 2>/dev/null; kill -INT -- -$G 2>/dev/null; sleep 10

@@ -10,11 +10,14 @@
 #        APPROACH_ARGS extra --ros-args for that node, e.g. '-p max_start_dist_m:=0.0' to force a failure (9.5 retry check)
 #        GTLOC 1 (default) ground-truth localization / 0 AMCL   GTNOISE position error sigma m for GTLOC=1
 #        RUNCMD command to run instead of the trials   PARAMS extra Nav2 params file overriding CTRL   GUI=true to show Gazebo   LOGDIR (default /tmp)
-source /opt/ros/jazzy/setup.bash; source ~/jetrover_ws/install/setup.bash
+# Repo root from the script location (the host's ~/jetrover_ws is an old 10-18 checkout; Gazebo runs from ~/AI_rover).
+# 한글: 저장소 위치는 스크립트 기준(호스트의 ~/jetrover_ws는 10-18 옛 체크아웃, Gazebo는 ~/AI_rover).
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+source /opt/ros/jazzy/setup.bash; source "$ROOT/install/setup.bash"
 CTRL=${CTRL:-dwb}; TAG=${TAG:-$CTRL}; LOGDIR=${LOGDIR:-/tmp}
 case "$CTRL" in
   dwb) PF="" ;;
-  mppi|mppi_nolr|mppi_nodb) PF="params_file:=$HOME/jetrover_ws/tools/nav/ab_params/nav2_params_${CTRL}.yaml" ;;
+  mppi|mppi_nolr|mppi_nodb) PF="params_file:=$ROOT/tools/nav/ab_params/nav2_params_${CTRL}.yaml" ;;
   *) PF="params_file:=$CTRL" ;;
 esac
 [ -n "${PARAMS:-}" ] && PF="params_file:=$PARAMS"
@@ -75,7 +78,7 @@ if [ -z "$N" ]; then
   echo "Nav2 failed to start"; exit 1
 fi
 sleep 5
-cd ~/jetrover_ws
+cd "$ROOT"
 # 정답 위치 추정(기본 켬): AMCL이 스캔 월드에서 회전 뒤 12~24 cm 어긋나서(troubleshooting/046) 회피 평가를 가린다. GTLOC=0이면 AMCL.
 # Ground-truth localization (default on): AMCL drifts 12-24 cm after a rotation in the scan world. GTLOC=0 keeps AMCL; GTNOISE=m adds error.
 if [ "${GTLOC:-1}" = 1 ]; then

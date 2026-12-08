@@ -5,8 +5,8 @@
 # runs cube_repeatability.py, then stops the process groups.
 #   env: SPOTS ("x,y,yaw;..." robot frame), SAMPLES (default 20), DETARGS (extra cube_detector ROS args),
 #        OUT (JSON result), LOGDIR (default /tmp). Robot spawns at (0.45, 0.75, yaw 90 deg) as in sim_pickdet.sh.
-source /opt/ros/jazzy/setup.bash; source ~/AI_rover/install/setup.bash 2>/dev/null || source ~/jetrover_ws/install/setup.bash
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+source /opt/ros/jazzy/setup.bash; source "$ROOT/install/setup.bash"
 LOGDIR=${LOGDIR:-/tmp}
 export ROS_DOMAIN_ID=31 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST GZ_IP=127.0.0.1 GZ_PARTITION=cuberep$$
 set -m

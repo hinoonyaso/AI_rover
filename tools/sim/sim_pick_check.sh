@@ -7,7 +7,8 @@
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 source /opt/ros/jazzy/setup.bash
-source "$HOME/jetrover_ws/install/setup.bash"
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+source "$ROOT/install/setup.bash"
 set -u
 set -m
 export ROS_DOMAIN_ID=31 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST GZ_IP=127.0.0.1
