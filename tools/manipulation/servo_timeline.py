@@ -135,8 +135,8 @@ def main():
     try:
         while time.time() < end and rclpy.ok():
             rclpy.spin_once(node, timeout_sec=0.01)
-    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
-        pass   # stopped by the trial wrapper: still summarise / 정리 단계에서 멈춰도 요약은 남긴다
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException, RuntimeError):
+        pass   # stopped by the trial wrapper (RCLError after SIGINT): still summarise / 정리 단계에서 멈춰도 요약은 남긴다
     summary = summarise(jog, servo, states, wall)
     print('SERVO_TIMELINE ' + json.dumps(summary), flush=True)
     if args.out:
