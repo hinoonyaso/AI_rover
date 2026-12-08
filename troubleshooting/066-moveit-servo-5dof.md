@@ -31,3 +31,9 @@
 - 원인: 명령·Servo 출력·관절값 타임라인 — Servo가 50 Hz로 궤적을 보내는 2.3 s 동안 관절 변화 0, 명령이 끝나자 0.5 s 안에 최종값으로 이동. Gazebo 로그 "Velocity of last trajectory point of joint joint2 is not zero" — JointTrajectoryController 기본값이 끝점 속도 ≠ 0 궤적을 거부.
 - 해결: `jetrover_gazebo/config/sim_controllers.yaml` `arm_controller`에 `allow_nonzero_velocity_at_trajectory_end: true`. 이후 16회 모두 이동, 거부 0, 이탈 ≤ 7.2 mm(`docs/benchmarks/sim/moveit_servo_20261130.md`). 실기 팔 경로(trajectory_bridge → base_node)는 이 컨트롤러를 쓰지 않는다.
 - 남음: 이동이 명령의 50~74 %(원인 미확인).
+
+## 추가 (2026-12-09): z·숙임 미달 원인 = 관절 한계 정지
+- `tools/manipulation/servo_timeline.py`(명령·관절 조그·Servo 궤적·관절값 동시 기록): Gazebo는 Servo 출력을 거의 그대로 따라감. z·숙임의 손실은 Servo 상태 코드 6(관절 위치 한계 — 모든 관절 정지)에서 나옴. 한계 ±1.70, 여유 0.03 → 1.67.
+- 한 자세로 8방향 × 3 s를 한계 없이 내는 자세는 격자 탐색으로 없음(z+·숙임+는 관절 속도 0.4 rad/s에도 걸림) → 방향별 시작 자세(사용자 결정), z+ 0.025 m/s·숙임+ 0.1 rad/s.
+- 한 회차가 시작 자세에 못 가고 홈에 머문 채 시작해 joint4 한계에 걸림 → `servo_axis_trial.py`가 시작 자세 도달(최대 오차 < 0.03 rad, 3번 시도)을 확인하고 못 가면 중단.
+- 결과: 한계 정지 0/24, 이탈·정지 기준 24/24, 이동 비율 22/24(숙임 2회 0.69). 남은 고른 ~25 % 부족은 시작 지연으로 **추정**, 미확인(`docs/benchmarks/sim/moveit_servo_20261209.md`).
