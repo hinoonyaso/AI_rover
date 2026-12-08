@@ -63,3 +63,6 @@
   - 같은 날 Fast DDS 쪽에서는 return_to_start 2회 중 1회에 응답 유실 1건(list_hardware_components, 재시도로 흡수)이 있었다.
 - 판단: 이번 Fast DDS 10회에서는 유실이 재현되지 않아(기존 약 6/40) 이 표본만으로 "Cyclone이 유실을 없앤다"고 확정할 수는 없다. Cyclone은 24회 동안 유실·재기동이 0이었고 기동이 약 10 s 빨랐다. 대시보드 작업자(`gazebo_worker.remote_command`)의 기본값은 아직 Fast DDS다. 바꿀지는 사용자가 결정한다.
 - 교훈(도구): `ssh host 'cd X && cmd > f 2>&1 < /dev/null & echo started'`는 `cd && cmd` 전체가 백그라운드 서브셸이 된다. 그 서브셸이 ssh 표준 출력을 쥐고 있어 ssh가 명령이 끝날 때까지 돌아오지 않는다. `cd X; cmd … &`처럼 `;`로 나눈다.
+- **2026-12-09 전환(사용자 결정)**: 대시보드 작업자(`gazebo_worker.remote_command`), `session_repeat.sh` 기본값, `tour_interrupt.py`, `gazebo_return_pause_trial.py`를 Cyclone(LOCALHOST)으로 바꿨다. `check_stack_fixture`·`fake_nav_adapter`는 두 RMW를 모두 허용한다. Fast DDS 진단 도구(`diagnose_nav2_restarts`, `dds_trial_initialpose`)는 그대로 둔다. Nav2 재기동·서비스 재시도 안전망은 유지한다. Jetson 로컬 경로(`_launch`, 옛 방식)와 실기 로봇은 Fast DDS 그대로다.
+  - 전환 후 확인(재시작한 대시보드와 같은 백엔드의 시험 서버 → 실제 작업자 → 호스트): 점검 순회 normal 3/3(판정 4/4씩, 211~233 s), navigate_demo·경광등·게이지 3.268·밸브 열림·통로 정상·return_to_start 모두 성공.
+  - 되돌리기: `remote_command`의 RMW 줄을 Fast DDS + `fastdds-loopback.xml`로 되돌리고 대시보드를 재시작한다.
