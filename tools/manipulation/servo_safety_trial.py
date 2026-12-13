@@ -173,6 +173,7 @@ def main():
                 last_cmd = now()
                 tip_speed = None
                 slow_after = None
+                profile = []
                 cmd_speed = float(np.linalg.norm(task[:3])) or None
                 if case.get('abrupt') or k == len(case['phases']) - 1:
                     # No zero command: the bridge must stop the arm on its own (timeout case); otherwise this is
@@ -181,6 +182,7 @@ def main():
                     # same transform twice and reported a stop after 0.05 s. 한글: TF 시각이 다른 샘플로 0.1 s 이상
                     # 구간 속도(같은 변환을 두 번 읽어 0.05 s 정지로 잘못 잼).
                     hist = [points(stamped=True)]
+                    profile = []         # (s since the last command, tip speed) / 마지막 명령 뒤 속도 곡선
                     while now() - last_cmd < 3.0:
                         spin_for(0.02)
                         ts, p = points(stamped=True)
@@ -193,6 +195,7 @@ def main():
                             continue
                         t0, p0 = old[-1]
                         tip_speed = float(np.linalg.norm(p - p0) / (ts - t0))
+                        profile.append((round(ts - last_cmd, 3), round(tip_speed, 4)))
                         if slow_after is None and cmd_speed and tip_speed < 0.1 * cmd_speed:
                             slow_after = round(ts - last_cmd, 3)   # end of the window / 구간 끝 시각
                             if not case.get('abrupt'):
@@ -214,7 +217,7 @@ def main():
                     'speed_last_0_5s': None if end_speed is None else round(end_speed, 4),
                     'guard_limits': lim, 'cond_max': max(conds) if conds else None,
                     'servo_codes': sorted(set(codes[c0:])),
-                    'slow_after_s': slow_after})
+                    'slow_after_s': slow_after, 'stop_profile': profile[::3]})
             row = {'case': name, 'run': run + 1, 'start': case['start'], 'phases': phase_rows}
             print(json.dumps(row), flush=True)
             if args.json:
