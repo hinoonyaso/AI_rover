@@ -275,8 +275,9 @@ def main():
             return GoalResponse.ACCEPT
 
         def publish(self, msg):
-            # The context can close between a rclpy.ok() check and publish() (Ctrl-C in another thread): that raised
-            # "publisher's context is invalid" (2026-11-11 sim shutdown). Ignore it only when the context is gone.
+            # The context can close between a rclpy.ok() check and publish() (Ctrl-C in
+            # another thread): that raised "publisher's context is invalid" (2026-11-11 sim
+            # shutdown). Ignore it only when the context is gone.
             # 한글: ok() 확인과 publish 사이에 컨텍스트가 닫히면 예외 — 컨텍스트가 닫힌 경우에만 무시한다.
             try:
                 self.pub.publish(msg)
@@ -364,9 +365,10 @@ def main():
                 time.sleep(period)
             return result
 
-    # Handle SIGINT/SIGTERM ourselves: rclpy's handler shut the context down first, so the final stop() could not
-    # publish and no zero command left on Ctrl-C (2026-12-14, isolated test: 0 received). 한글: 신호를 직접 처리 —
-    # rclpy 처리기가 컨텍스트를 먼저 닫아 종료 때 정지 명령이 한 번도 나가지 않았다.
+    # Handle SIGINT/SIGTERM ourselves: rclpy's handler shut the context down first, so the
+    # final stop() could not publish and no zero command left on Ctrl-C (2026-12-14, isolated
+    # test: 0 received). 한글: 신호를 직접 처리 — rclpy 처리기가 컨텍스트를 먼저 닫아 종료 때
+    # 정지 명령이 한 번도 나가지 않았다.
     import signal
     from rclpy.signals import SignalHandlerOptions
 
@@ -381,19 +383,21 @@ def main():
     ex = MultiThreadedExecutor()
     ex.add_node(node)
     try:
-        # spin_once with a timeout: a plain spin() sits in rcl_wait and the Python handler never ran (hung on
-        # Ctrl-C). 한글: 시간 제한 spin_once — spin()은 C 대기에 막혀 신호 처리기가 돌지 않았다.
+        # spin_once with a timeout: a plain spin() sits in rcl_wait and the Python handler
+        # never ran (hung on Ctrl-C). 한글: 시간 제한 spin_once — spin()은 C 대기에 막혀
+        # 신호 처리기가 돌지 않았다.
         while rclpy.ok():
             ex.spin_once(timeout_sec=0.1)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.stop()            # context still valid here / 여기서는 컨텍스트가 아직 유효
-        # Wait until the subscribers acknowledged it: destroying the node right away dropped the zeros in transit
-        # (isolated test 2026-12-14: published, 0 received). 한글: 수신 확인까지 대기(바로 지우면 전송 중 사라졌다).
+        # Wait until the subscribers acknowledged it before destroying the node.
+        # 한글: 구독자가 받았다고 확인할 때까지 기다린 뒤 노드를 지운다.
         from rclpy.duration import Duration
         acked = node.pub.wait_for_all_acked(Duration(seconds=0.5))
-        print(f'precise_approach: shutdown, zero command sent (acknowledged {acked})', flush=True)
+        print(f'precise_approach: shutdown, zero command sent (acknowledged {acked})',
+              flush=True)
         ex.shutdown(timeout_sec=1.0)
         node.destroy_node()
         rclpy.try_shutdown()
