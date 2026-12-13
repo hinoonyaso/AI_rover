@@ -463,8 +463,8 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [~] **카메라로 찾아 집기, 실기(2026-10-18 오전, 모델 보정만으로는 미성공)**: 검출은 실기에서 동작(TF 지연 3~7 s → 0.06 s로 고침). 실기 팔·카메라가 모델보다 **+3.4 cm 높고 카메라 +4.9° 더 숙임**(바닥 평면 7자세 + 손끝 줄자) → `--floor-z −0.034`·`pitch_offset_deg 4.9` 적용, IK 목표를 손끝으로(`tool=0.036`). 집기 5회 시도 모두 실패(위치는 맞고 손가락이 닫히며 바닥에 닿음, 서보 82 ℃). 내일: 큐브를 0.24~0.26 m로 당겨 기울기 3° 자세에서, 벌림/닫힘 손끝 높이를 줄자로 실측. `docs/benchmarks/arm_floor_calib_20261018.md`, `troubleshooting/044`
 - [x] Object centroid, orientation estimate(2026-10-18): 색 큐브 중심 + 윗면 각도(`cubes/<색>_yaw`, 최소 면적 사각형, 시뮬레이션 오차 0.0°, 실기 ±45° 근처는 흩어짐), 손목을 큐브 면에 맞춰 집기(|joint5| ≤ 0.45, 카메라 장착부 충돌). Gazebo 8/8, 실기 4/6(실패 2는 위치 1 cm·밀린 큐브). `docs/benchmarks/arm_cube_yaw_20261018.md`
 - [~] pre-grasp / grasp / retreat pose: 위 0.15 m → `--grasp-z` → 위 0.15 m(시뮬레이션)
-- [ ] top grasp, side grasp
-- [ ] collision check
+- [x] top grasp, side grasp(2026-12-14): top grasp는 위 항목들로 동작. side grasp는 **해당 없음**(사용자 결정) — 5축 팔로 손끝 축을 수평·방사로 두고 바닥 큐브(z 0.015)에 닿는 해가 없음(오차 11~75 mm, joint2 한계 1.65), 수평 집기는 x 0.32~0.38·z ≥ 0.10에서만 가능. `tools/sim/side_grasp_reach.py`
+- [x] collision check(2026-12-14): `pick_detected.py`가 MoveIt planning scene에 바닥 상자를 넣음(4985166). 바닥 아래 목표(neg_floor)는 IK/계획 거부로 확인(Gazebo). 큐브 자체 충돌 객체와 실기는 미적용
 - [~] grasp success verification: 들어 올린 뒤 바닥을 다시 봐서 큐브가 남아 있으면 실패(시뮬레이션에서 실패 2/2·성공 6/6 판정 일치)
 - [ ] (고도화) AnyGrasp / GraspNet 계열 비교 — 우선순위 낮음
 
