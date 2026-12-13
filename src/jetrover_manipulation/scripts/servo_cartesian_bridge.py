@@ -43,10 +43,15 @@ GUARD_DEFAULTS = {
     'workspace_min': [-0.30, -0.40, -1.0],  # keep-in box for both points / 작업 영역 상자
     'workspace_max': [0.45, 0.40, 0.70],
     'slow_zone': 0.03,                      # approach speed -> 0 over the last 3 cm / 마지막 3 cm에서 감속
+    # Servo latency + smoothing carried the tip 0.4 mm past the floor limit (2026-12-13 Gazebo), so every
+    # surface stops 2 mm early. 한글: Servo 지연·평활로 0.4 mm 넘어감 → 모든 경계 2 mm 앞에서 정지.
+    'lag_buffer': 0.002,
     'linear_max': 0.05,                     # m/s, = servo.yaml scale.linear
     'cond_lower': 80.0,                     # normal poses 22..45 / 정상 자세 22~45
     'cond_hard': 160.0,                     # elbow stretched joint3 ~0.2 rad / 팔꿈치 거의 폄
-    'lookahead_s': 0.1,
+    # 0.1 -> 0.3 (2026-12-13): with 0.1 the condition number still rose to 204 after the scale hit 0 (Servo
+    # latency 0.1 s + smoothing). 한글: 0.1이면 감속이 늦어 조건수 204까지 → 0.3 s 앞을 본다.
+    'lookahead_s': 0.3,
 }
 
 
@@ -181,6 +186,7 @@ def guard_workspace(task, ee, joint1, cfg, foot_z):
         for r in offsets:
             p = ee[:3, 3] + r + shift
             for name, d, n in box_constraints(p, cfg):
+                d -= cfg['lag_buffer']
                 if d > cfg['slow_zone']:
                     continue
                 vp = v + np.cross(w, r)

@@ -29,18 +29,22 @@ TOOL_M = 0.036
 LOW = [0.0, 0.6, 1.2, 1.0, 0.0]        # fingertip x 0.28, z 0.14 (tool down) / 손끝 낮은 자세
 MID = [0.0, -0.4, 1.3, 1.2, 0.0]       # S2 start pose, fingertip x 0.22, z 0.34
 REACH = [0.0, 0.3, 0.9, 0.6, 0.0]      # fingertip x 0.35, z 0.36 (forward) / 앞으로 뻗은 자세
+# From LOW the joint limits stop an x- command at x 0.256, long before the body (2026-12-13 Gazebo). This pose
+# reaches the body front (x 0.17) in 1.2 s inside the joint limits (URDF sampling). 한글: LOW에서는 관절 한계가
+# 먼저 막아 차체까지 못 감 → 관절 한계 안에서 차체 앞면에 닿는 자세(표본 탐색).
+NEAR_BODY = [0.38, 0.91, 1.16, 1.22, 0.0]   # fingertip x 0.20, y -0.07, z 0.08
 JOINT_LIMIT = 1.70                      # config/joint_limits.yaml
 BODY_MIN, BODY_MAX = np.array([-0.20, -0.16, -1.0]), np.array([0.17, 0.16, 0.21])
 # phases: (task x, y, z m/s, pitch rad/s), seconds, guard on
 CASES = {
     'floor': dict(start=LOW, phases=[((0, 0, -0.025, 0), 7.0, True), ((0.02, 0, -0.02, 0), 3.0, True)]),
-    'body': dict(start=LOW, phases=[((0, 0, -0.025, 0), 4.0, True), ((-0.03, 0, 0, 0), 6.0, True)]),
+    'body': dict(start=NEAR_BODY, phases=[((-0.03, 0, 0, 0), 5.0, True)]),
     'workspace': dict(start=REACH, params={'workspace_max': [0.38, 0.40, 0.70]},
                       phases=[((0.03, 0, 0, 0), 4.0, True)]),
     'singularity': dict(start=REACH, phases=[((0.04, 0, 0, 0), 8.0, True), ((-0.04, 0, 0, 0), 1.0, True)]),
     'joint_limit': dict(start=MID, phases=[((0, 0, 0, -0.25), 7.0, True)]),
     'timeout': dict(start=MID, phases=[((0, 0.03, 0, 0), 2.0, True)], abrupt=True),
-    'self_collision': dict(start=LOW, phases=[((0, 0, -0.025, 0), 4.0, True), ((-0.03, 0, 0, 0), 6.0, False)]),
+    'self_collision': dict(start=NEAR_BODY, phases=[((-0.03, 0, 0, 0), 5.0, False)]),
 }
 
 
@@ -89,10 +93,13 @@ def main():
         while now() < end:
             rclpy.spin_once(node, timeout_sec=0.01)
 
-    def points():
-        t = buf.lookup_transform('base_footprint', 'end_effector_link', rclpy.time.Time()).transform
+    def points(stamped=False):
+        tf = buf.lookup_transform('base_footprint', 'end_effector_link', rclpy.time.Time())
+        t = tf.transform
         r = quat_to_matrix(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w)
         wrist = np.array([t.translation.x, t.translation.y, t.translation.z])
+        if stamped:
+            return tf.header.stamp.sec + tf.header.stamp.nanosec * 1e-9, wrist + TOOL_M * r[:, 2]
         return wrist, wrist + TOOL_M * r[:, 2]
 
     def send(task):
@@ -170,17 +177,26 @@ def main():
                 if case.get('abrupt') or k == len(case['phases']) - 1:
                     # No zero command: the bridge must stop the arm on its own (timeout case); otherwise this is
                     # just the end of the last phase. 한글: 0 명령 없이 끊음 — 브리지가 스스로 멈춰야 함.
-                    prev_t, prev_p = now(), points()[1]
+                    # Speed from TF samples with distinct stamps over >= 0.1 s: the first run (2026-12-13) read the
+                    # same transform twice and reported a stop after 0.05 s. 한글: TF 시각이 다른 샘플로 0.1 s 이상
+                    # 구간 속도(같은 변환을 두 번 읽어 0.05 s 정지로 잘못 잼).
+                    hist = [points(stamped=True)]
                     while now() - last_cmd < 3.0:
-                        spin_for(0.05)
-                        t, p = now(), points()[1]
-                        tip_speed = float(np.linalg.norm(p - prev_p) / max(t - prev_t, 1e-3))
-                        trace.append((t, k, *points(), [joints[n] for n in NAMES]))
+                        spin_for(0.02)
+                        ts, p = points(stamped=True)
+                        if ts <= hist[-1][0]:
+                            continue
+                        hist.append((ts, p))
+                        trace.append((now(), k, *points(), [joints[n] for n in NAMES]))
+                        old = [h for h in hist if h[0] <= ts - 0.1]
+                        if not old:
+                            continue
+                        t0, p0 = old[-1]
+                        tip_speed = float(np.linalg.norm(p - p0) / (ts - t0))
                         if slow_after is None and cmd_speed and tip_speed < 0.1 * cmd_speed:
-                            slow_after = round(t - last_cmd, 3)
+                            slow_after = round(ts - last_cmd, 3)   # end of the window / 구간 끝 시각
                             if not case.get('abrupt'):
                                 break
-                        prev_t, prev_p = t, p
                 ph = [r for r in trace if r[1] == k]
                 tail = [r for r in ph if r[0] >= last_cmd - 0.5 and r[0] <= last_cmd]
                 end_speed = None

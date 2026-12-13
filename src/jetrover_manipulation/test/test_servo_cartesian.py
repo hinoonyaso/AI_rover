@@ -146,6 +146,19 @@ def test_body_box_is_not_entered(chain):
                 assert not inside, (task, p)
 
 
+def test_body_front_is_not_entered_from_a_pose_inside_the_joint_limits(chain):
+    near = dict(zip(ARM_JOINTS, (0.38, 0.91, 1.16, 1.22, 0.0)))        # reaches the body in 1.2 s unguarded
+    lo, hi = np.array(GUARD_DEFAULTS['body_min']), np.array(GUARD_DEFAULTS['body_max'])
+
+    def entered(trace):
+        return any(np.all(p > lo + 0.003) and np.all(p < hi - 0.003) for w, t, _ in trace for p in (w, t))
+
+    assert entered(guarded_run(chain, (-0.03, 0, 0, 0), 3.0, near, guard=False)[1])
+    _, trace = guarded_run(chain, (-0.03, 0, 0, 0), 5.0, near)
+    assert not entered(trace)
+    assert abs(trace[-1][1][0] - trace[-2][1][0]) < 1e-4                # stopped at the face / 앞면에서 멈춤
+
+
 def test_singularity_is_approached_only_up_to_the_hard_limit(chain):
     start = dict(zip(ARM_JOINTS, (0.0, 0.3, 0.9, 0.6, 0.0)))
     _, free = guarded_run(chain, (0.04, 0, 0.0, 0), 6.0, start, guard=False)
