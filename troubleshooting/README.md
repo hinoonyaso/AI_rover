@@ -102,3 +102,4 @@
 - [068 카메라 TF 약 5~7° 기울어짐](068-camera-tf-tilt.md) — 깊이 바닥 평면 vs TF: 기울기 5~7°·높이 +2 cm, 단일 관절 영점으로 설명 안 됨, 장착 자세 의심(조사 중).
 - [069 Jetson 재부팅(SSH 끊김) — SVD 메모리 폭주](069-jetson-oom-reboot-svd.md) — `svd` 기본 full_matrices로 N×N 행렬 약 7 GB → OOM 후 재부팅 2회; full_matrices=False, 분석은 `tools/diagnostics/memcap.sh`로.
 - [070 mission_bt_runner 종료 멈춤](070-mission-bt-runner-exit-deadlock.md) — detach한 `std::getline(cin)` 스레드가 stdio 잠금을 쥐어 결과 출력 후 exit 데드락; poll 읽기 + join으로 해결.
+- [071 Gazebo 집기: 든 큐브가 옮기는 중 떨어짐](071-sim-grasp-slips-after-lift.md) — 큐브가 덜 들린 채 "다시 보기" 중 낙하, 손가락이 명령값까지 닫힘(mimic 침투 추정), 10-18 코드도 1/3; 미해결(사용자 결정 대기).

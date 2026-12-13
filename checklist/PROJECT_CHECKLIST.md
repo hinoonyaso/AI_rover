@@ -465,7 +465,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [~] pre-grasp / grasp / retreat pose: 위 0.15 m → `--grasp-z` → 위 0.15 m(시뮬레이션)
 - [x] top grasp, side grasp(2026-12-14): top grasp는 위 항목들로 동작. side grasp는 **해당 없음**(사용자 결정) — 5축 팔로 손끝 축을 수평·방사로 두고 바닥 큐브(z 0.015)에 닿는 해가 없음(오차 11~75 mm, joint2 한계 1.65), 수평 집기는 x 0.32~0.38·z ≥ 0.10에서만 가능. `tools/sim/side_grasp_reach.py`
 - [x] collision check(2026-12-14): `pick_detected.py`가 MoveIt planning scene에 바닥 상자를 넣음(4985166). 바닥 아래 목표(neg_floor)는 IK/계획 거부로 확인(Gazebo). 큐브 자체 충돌 객체와 실기는 미적용
-- [~] grasp success verification: 들어 올린 뒤 바닥을 다시 봐서 큐브가 남아 있으면 실패(시뮬레이션에서 실패 2/2·성공 6/6 판정 일치)
+- [~] grasp success verification: 들어 올린 뒤 바닥을 다시 봐서 큐브가 남아 있으면 실패(시뮬레이션에서 실패 2/2·성공 6/6 판정 일치). 2026-12-14: 몸 쪽으로 밀린 큐브(x 0.177) 거짓 PICKED → 기준 0.18→0.16 m. sim 집기 신뢰도 하락(약 4/23, 든 큐브 낙하, troubleshooting/071 미해결)
 - [ ] (고도화) AnyGrasp / GraspNet 계열 비교 — 우선순위 낮음
 
 ## 16. MoveIt Servo / Visual Servoing (PRD `prd/moveit-servo.md` 승인 2026-11-28, TEST PLAN `prd/moveit-servo-test-plan.md`. Gazebo 먼저, 키보드 → 시각 서보, 제어 축 x·y·z·pitch)
@@ -477,7 +477,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] S3 키보드 Cartesian 조작 노드(`servo_keyboard.py`): 키→TwistStamped, 놓으면 0, 속도 상한, 단위시험 — 2026-12-09 L0: w/s·a/d·r/f·t/g = x·y·z·숙임 ±, 스페이스 정지, ]/[ 속도 배율, `/servo_cartesian_bridge/cmd`(base_link) 50 Hz. 터미널은 키 놓음 사건이 없어 자동 반복이 끊기면 놓은 것으로 봄(첫 입력 뒤 0.55 s, 반복 중 0.15 s), 상한 0.05 m/s·0.3 rad/s, 끝날 때 0 명령. 단위시험 9 통과, 빌드·설치 확인. Gazebo(`servo_keyboard_trial.py`, pty 키 주입, 32회): 방향 32/32, 상한 초과 0, 이탈 ≤ 2.9 mm, 놓음→0 명령 0.11 s, **놓음→관절 정지(0.01 rad/s) 시뮬 0.9~1.0 s — 0.5 s 미달**(지연 0.1에서 0.8~0.9 s). **2026-12-13 사용자 결정: 정지 = 끝점(숙임) 속도 < 명령의 10 %, latency 0.1 반영 후 재측정 24회 — 방향 24/24, 상한 초과 0, 이탈 ≤ 2.1 mm, 놓음→10 % 미만 시뮬 0.05~0.3 s(통과)**, 관절 0.01 rad/s까지는 0.7~0.9 s(참고). `docs/benchmarks/sim/moveit_servo_20261209.md` 추가 3 — **2026-12-14 정정: 12-13 "0.05~0.3 s"는 같은 TF를 두 번 읽은 측정 착시**. 사용자 결정(정지 = Servo 출력 관절 속도 < 직전 10 %, 브리지 timeout 0.1)으로 재측정 24/24 **0.279~0.315 s 통과**, 방향 24/24·이탈 ≤ 2.1 mm. 끝점은 Gazebo 위치 추종 꼬리로 0.8 s 안팎(참고). `docs/benchmarks/sim/moveit_servo_s4_s6_20261214.md`
 - [x] S4 안전: 관절 한계 여유·특이점 감속/정지·충돌(자기·바닥)·명령 timeout·작업 영역 상자 — 2026-12-14 sim 21회 전부 통과: 브리지 가드(`servo_cartesian_bridge.py` `GUARD_DEFAULTS`, 런타임 파라미터, `~/guard` JSON, 단위시험 14) — 바닥(손끝 기준 +3 cm) 3.06~3.15 cm, 몸 상자 진입 0(x 0.1716), 작업 상자 x 0.378, 특이점 조건수 204~207에서 정지(조건수 기준, 사용자 결정), 관절 최대 1.668(Servo 코드 6), 가드 끈 자기 충돌은 Servo 근접 감속으로 차체 5 mm 앞 정지, timeout Servo 출력 0.283~0.291 s. 도구 `tools/manipulation/servo_safety_trial.py`
 - [~] S5 시각 서보 노드(`cube_servo.py`): `cubes/<색>` → 큐브 위 ~~0.12~~ **0.16 m**(2026-12-14 사용자 결정, 깊이 최소 0.2 m) 목표 비례 제어, 포화, 도착 판정, 검출 끊김 정지, 시간 제한, 단위시험 + Gazebo 3자리×3회 — 2026-12-14: 단위시험 9, **도착 9/9, 정답 대비 0.6~2.1 mm, 3.1~5.7 s**. 가림 정지: Servo 출력 10 % 미만 0.37~0.45 s(6/6 ≤ 0.5 s), 끝점 0.8~0.88 s → **Servo 출력 기준을 S5에도 쓸지 사용자 확인 대기**. 이전 0.58~0.72 s는 시험 도구의 /clock 정체(f36f93e로 고침). 윗면 중심 검출 사용
-- [ ] S6 시각 서보 도착 → `pick_detected.py` 집기 단계 연결 1회 이상 성공
+- [x] S6 시각 서보 도착 → `pick_detected.py` 집기 단계 연결 1회 이상 성공 — 2026-12-14 Gazebo 3자리: 도착 3/3(0.8~2.3 mm), 집기 1/3(PICKED z 0.226). 실패 2는 sim 그리퍼 낙하(troubleshooting/071, 서보 무관). `docs/benchmarks/sim/moveit_servo_s4_s6_20261214.md`
 - [ ] (다음 PRD) 실기 팔 Servo: 짧은 이동 시간 스트리밍 명령 경로, 관절 읽기 주기, 지연 측정, L3
 
 ## 17. Mission Behavior Tree (BehaviorTree.CPP)
