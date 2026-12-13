@@ -20,12 +20,12 @@ fingertip (TOOL_M further along the tool axis) may not approach the floor (+ flo
 or leave the workspace box: inside slow_zone of a surface the approach speed falls linearly to 0 at the
 surface; sliding along it and moving away stay free. Near a singularity (condition number of the 4x4
 Jacobian between cond_lower and cond_hard) a command that makes it worse is scaled down, to 0 at cond_hard.
-When the input stops, one zero command is sent so Servo stops at once instead of after its own timeout.
+When the input stops, zero commands are sent for zero_hold_s so Servo stops at once, not after its own timeout.
 State on ~/guard (std_msgs/String, JSON).
 """
 # 한글(S4 안전): 손목·손끝 두 점이 바닥(+여유)·차체 상자에 다가가거나 작업 영역 상자를 벗어나는 성분을 경계 slow_zone 전부터
 #       줄여 경계에서 0으로(미끄러짐·멀어짐은 그대로). 특이점(4×4 야코비안 조건수) cond_lower~cond_hard에서 나빠지는 명령을
-#       줄이고 cond_hard에서 0. 입력이 끊기면 0 명령을 한 번 보내 Servo가 바로 멈추게 함. 상태는 ~/guard(JSON).
+#       줄이고 cond_hard에서 0. 입력이 끊기면 0 명령을 zero_hold_s 동안 보내 Servo가 바로 멈추게 함. 상태는 ~/guard(JSON).
 import json
 import math
 import xml.etree.ElementTree as ET
@@ -49,9 +49,10 @@ GUARD_DEFAULTS = {
     'linear_max': 0.05,                     # m/s, = servo.yaml scale.linear
     'cond_lower': 80.0,                     # normal poses 22..45 / 정상 자세 22~45
     'cond_hard': 160.0,                     # elbow stretched joint3 ~0.2 rad / 팔꿈치 거의 폄
-    # 0.1 -> 0.3 (2026-12-13): with 0.1 the condition number still rose to 204 after the scale hit 0 (Servo
-    # latency 0.1 s + smoothing). 한글: 0.1이면 감속이 늦어 조건수 204까지 → 0.3 s 앞을 본다.
-    'lookahead_s': 0.3,
+    # 0.3 was tried (2026-12-13): no change, the stop overshoots to condition 203 either way (3 mm of tip
+    # travel: the number climbs steeply as the elbow straightens). 한글: 0.3도 시험 — 차이 없음(조건수 203, 손끝 3 mm).
+    'lookahead_s': 0.1,
+    'zero_hold_s': 0.2,                     # zero commands for this long after the input stops / 끊긴 뒤 0 명령 유지
 }
 
 
@@ -297,10 +298,14 @@ def main():
                 return
             age = (self.get_clock().now() - self.cmd_time).nanoseconds / 1e9
             if age > self.timeout:
-                if not self.stopped:      # input stopped: one zero command / 입력 끊김: 0 명령 한 번
+                # Input stopped: zero commands for zero_hold_s. One zero took 0.82 s to stop the tip (2026-12-13);
+                # the keyboard's run of zeros stopped it in 0.05-0.3 s. 한글: 입력 끊김 → 0 명령을 zero_hold_s 동안
+                # (한 번만 보내면 0.82 s, 키보드처럼 이어 보내면 0.05~0.3 s).
+                if not self.stopped:
                     self._publish(np.zeros(ACTIVE))
                     self._report({'state': 'timeout'})
-                    self.stopped = True
+                    if age > self.timeout + float(self.cfg['zero_hold_s']):
+                        self.stopped = True
                 return
             m = self.cmd.twist
             q = {j: self.joints[j] for j in ARM_JOINTS}
