@@ -66,7 +66,8 @@ def _wrap(a):
 
 
 def footprint_path_clear(data, width, height, resolution, origin, start, end, half_length,
-                         half_width, margin=0.02, blocked_at=100, step_m=0.01, step_rad=0.035):
+                         half_width, margin=0.02, blocked_at=100, step_m=0.01, step_rad=0.035,
+                         why=None):
     """
     Check the body rectangle swept from start (x, y, yaw) to end (x, y, yaw), failing closed.
 
@@ -75,7 +76,8 @@ def footprint_path_clear(data, width, height, resolution, origin, start, end, ha
     Only cells >= blocked_at (lethal; inflation is not checked) and unknown (-1) block.
     A cell blocks when its centre is inside the rectangle grown by margin + half the cell
     diagonal. Poses are interpolated every step_m / step_rad (at most 400). Outside-map
-    corners and invalid input block.
+    corners and invalid input block. If why is a list, the blocking reason is appended to it.
+    한글: why(리스트)를 주면 차단 이유(셀 좌표·값·보간 순번)를 덧붙인다.
     """
     try:
         if (not isinstance(width, int) or isinstance(width, bool) or width <= 0 or
@@ -111,6 +113,8 @@ def footprint_path_clear(data, width, height, resolution, origin, start, end, ha
                 px = x + c * sx * bl - s * sy * bw
                 py = y + s * sx * bl + c * sy * bw
                 if not (ox <= px <= xmax and oy <= py <= ymax):
+                    if why is not None:
+                        why.append(f'corner ({px:.2f}, {py:.2f}) outside map')
                     return False
         x0 = max(0, math.floor((min(xs) - reach - ox) / resolution))
         x1 = min(width - 1, math.floor((max(xs) + reach - ox) / resolution))
@@ -126,9 +130,12 @@ def footprint_path_clear(data, width, height, resolution, origin, start, end, ha
                 if value != -1 and value < blocked_at:
                     continue
                 cx = ox + (ix + 0.5) * resolution
-                for x, y, c, s in trig:
+                for i, (x, y, c, s) in enumerate(trig):
                     dx, dy = cx - x, cy - y
                     if abs(c * dx + s * dy) <= hl and abs(-s * dx + c * dy) <= hw:
+                        if why is not None:
+                            why.append(f'cell ({cx:.3f}, {cy:.3f}) value {value} at pose {i}/{n} '
+                                       f'body ({c * dx + s * dy:+.3f}, {-s * dx + c * dy:+.3f})')
                         return False
         return True
     except (TypeError, ValueError, OverflowError, IndexError):

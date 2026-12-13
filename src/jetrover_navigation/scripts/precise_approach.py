@@ -210,10 +210,18 @@ def main():
                     bq = base.transform.rotation
                     byaw = math.atan2(2 * (bq.w * bq.z + bq.x * bq.y),
                                       1 - 2 * (bq.y * bq.y + bq.z * bq.z))
+                    why = []
                     ok = self.footprint_path_clear(
                         m.data, m.info.width, m.info.height, m.info.resolution,
                         (origin.x, origin.y), (pos.x, pos.y, byaw), (gx, gy, yaw + goal[2]),
-                        self.guard_half_l, self.guard_half_w, self.guard_margin)
+                        self.guard_half_l, self.guard_half_w, self.guard_margin, why=why)
+                    if not ok:
+                        # 진단: 어떤 셀이 막았는지 / diagnostic: which cell blocked
+                        self.get_logger().warn(
+                            f'guard footprint blocked: {why[0] if why else "invalid input"}; '
+                            f'from ({pos.x:.3f}, {pos.y:.3f}, {math.degrees(byaw):.1f}) to '
+                            f'({gx:.3f}, {gy:.3f}, {math.degrees(yaw + goal[2]):.1f}) '
+                            f'res {m.info.resolution:.3f}')
                 else:
                     ok = self.path_clear(m.data, m.info.width, m.info.height, m.info.resolution,
                                          (origin.x, origin.y), (pos.x, pos.y), (gx, gy),
