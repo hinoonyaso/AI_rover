@@ -265,7 +265,12 @@ def main():
             # Return missions therefore use an outbound point 0.2 m further from the wall.
             # 한글: 시범 지점은 앞 벽에서 약 0.2 m라 되돌아설 때 DirStop 정지 → 진행 실패 → 대기 재시도가 반복되며
             # 멈췄다. 복귀 임무의 왕복 지점은 벽에서 0.2 m 더 떨어진 곳으로 한다.
-            legs = [(1.0, 1.25, math.pi / 2, 'gazebo_navigation', False)]
+            # (1.00, 1.25) was only 0.147 m from object_0 (centre (1.21, 1.00), 0.33x0.22), so the
+            # footprint overlapped the box and the planner sometimes gave "no valid path". Moved to
+            # (0.70, 1.40): 0.50 m from the wall, 0.48 m from the box (user decision 2026-12-14).
+            # 한글: (1.00, 1.25)는 상자(object_0)와 0.147 m라 로봇 외곽이 상자와 겹쳐 간헐적으로
+            # 경로 없음이 났다. 벽 0.50 m, 상자 0.48 m인 (0.70, 1.40)으로 옮긴다(2026-12-14 사용자 결정).
+            legs = [(0.70, 1.40, math.pi / 2, 'gazebo_navigation', False)]
             # Out to the demo point, then back to the spawn pose (start point).
             # 한글: 시범 지점까지 갔다가 시작 지점(출발점)으로 돌아온다.
             # Return to the actual spawn pose (a clear spot for return missions, see RETURN_START).

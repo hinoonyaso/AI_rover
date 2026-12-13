@@ -2,7 +2,8 @@
 # 한글: host Gazebo에서 빨간 큐브를 (CX, CY, CYAW°)에 놓고, 카메라 검출만으로 집는다(pick_detected.py).
 #       끝나면 프로세스 그룹을 종료한다. 실기 팔은 움직이지 않는다. 사용: CX=0.33 CY=1.02 CYAW=30 bash tools/sim/sim_pickdet.sh
 # Host: put the red cube at (CX, CY, CYAW deg) in the Gazebo room, then pick it from the camera detection only.
-#   env: CX, CY (world m, default 0.33 1.02), CYAW (deg, default 0), PICKARGS (extra pick_detected.py args), GUI=true to show Gazebo,
+#   env: CX, CY (world m, default 0.33 1.02), CYAW (deg, default 0), PICKARGS (extra pick_detected.py args),
+#        DETARGS (extra cube_detector ros-args, e.g. "-p point_method:=blob"), GUI=true to show Gazebo,
 #        LOGDIR (default /tmp). Robot spawns at the arm-test spot (0.45, 0.75, yaw 90 deg).
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source /opt/ros/jazzy/setup.bash; source "$ROOT/install/setup.bash"
@@ -23,7 +24,7 @@ done
 sleep 2; echo "red cube now (yaw ${CYAW:-0} deg): $(gz model -m object_1 -p | grep -A1 XYZ | tail -1)"
 ros2 launch jetrover_manipulation move_group.launch.py mode:=real use_sim_time:=true > $LOGDIR/pd_mg.log 2>&1 &
 M=$!; sleep 15
-ros2 run jetrover_perception cube_detector.py --ros-args -p use_sim_time:=true > $LOGDIR/pd_det.log 2>&1 &
+ros2 run jetrover_perception cube_detector.py --ros-args -p use_sim_time:=true $DETARGS > $LOGDIR/pd_det.log 2>&1 &
 D=$!; sleep 4
 cd $LOGDIR && timeout 300 python3 "$ROOT/tools/manipulation/pick_detected.py" red --gripper sim $PICKARGS 2>&1 | grep -vE "^\s*$|QoS"
 echo "red cube after: $(gz model -m object_1 -p | grep -A1 XYZ | tail -1)"
