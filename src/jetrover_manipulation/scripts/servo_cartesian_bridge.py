@@ -15,7 +15,18 @@ Output /servo_node/delta_joint_cmds (control_msgs/JointJog) for joint1..joint4; 
        is held. Commands older than cmd_timeout_s are not forwarded (Servo then stops on its own timeout).
 Math: 4x4 task Jacobian (rows x, y, z, pitch; columns joint1..4) from the URDF by finite differences,
 damped least squares, joint speed cap.
+Guards (S4, base_footprint frame, applied before the conversion): the wrist (end_effector_link) and the
+fingertip (TOOL_M further along the tool axis) may not approach the floor (+ floor_margin), the robot body box
+or leave the workspace box: inside slow_zone of a surface the approach speed falls linearly to 0 at the
+surface; sliding along it and moving away stay free. Near a singularity (condition number of the 4x4
+Jacobian between cond_lower and cond_hard) a command that makes it worse is scaled down, to 0 at cond_hard.
+When the input stops, one zero command is sent so Servo stops at once instead of after its own timeout.
+State on ~/guard (std_msgs/String, JSON).
 """
+# 한글(S4 안전): 손목·손끝 두 점이 바닥(+여유)·차체 상자에 다가가거나 작업 영역 상자를 벗어나는 성분을 경계 slow_zone 전부터
+#       줄여 경계에서 0으로(미끄러짐·멀어짐은 그대로). 특이점(4×4 야코비안 조건수) cond_lower~cond_hard에서 나빠지는 명령을
+#       줄이고 cond_hard에서 0. 입력이 끊기면 0 명령을 한 번 보내 Servo가 바로 멈추게 함. 상태는 ~/guard(JSON).
+import json
 import math
 import xml.etree.ElementTree as ET
 
@@ -23,6 +34,20 @@ import numpy as np
 
 ARM_JOINTS = ('joint1', 'joint2', 'joint3', 'joint4', 'joint5')
 ACTIVE = 4          # joint1..joint4 move; joint5 (wrist roll) is held / joint5는 고정
+TOOL_M = 0.036      # fingertip past end_effector_link along its z axis (tools/manipulation/pick_detected.py) / 손끝
+GUARD_DEFAULTS = {
+    'floor_z': 0.0,                         # floor height in base_footprint (sim 0; real arm -0.034, pick_detected)
+    'floor_margin': 0.03,                   # stop 3 cm above the floor / 바닥 + 3 cm에서 정지
+    'body_min': [-0.20, -0.16, -1.0],       # chassis + LiDAR (front 0.15, LiDAR top ~0.20) + 2 cm / 차체 상자
+    'body_max': [0.17, 0.16, 0.21],
+    'workspace_min': [-0.30, -0.40, -1.0],  # keep-in box for both points / 작업 영역 상자
+    'workspace_max': [0.45, 0.40, 0.70],
+    'slow_zone': 0.03,                      # approach speed -> 0 over the last 3 cm / 마지막 3 cm에서 감속
+    'linear_max': 0.05,                     # m/s, = servo.yaml scale.linear
+    'cond_lower': 80.0,                     # normal poses 22..45 / 정상 자세 22~45
+    'cond_hard': 160.0,                     # elbow stretched joint3 ~0.2 rad / 팔꿈치 거의 폄
+    'lookahead_s': 0.1,
+}
 
 
 def _rpy(r, p, y):
@@ -107,12 +132,88 @@ def twist_to_task(linear, angular, joint1):
     return np.array([linear[0], linear[1], linear[2], float(np.dot(angular, pitch_axis(joint1)))])
 
 
+def box_constraints(p, cfg):
+    """Return (name, distance, normal) of every limit surface for point p (base_footprint).
+
+    distance < 0 = violated. 한글: 점 p와 바닥·차체·작업 영역 경계 사이 (이름, 거리, 바깥 방향 법선).
+    """
+    out = [('floor', p[2] - (cfg['floor_z'] + cfg['floor_margin']), np.array([0.0, 0.0, 1.0]))]
+    lo, hi = np.asarray(cfg['body_min'], float), np.asarray(cfg['body_max'], float)
+    outside = np.maximum(lo - p, 0.0) + np.maximum(p - hi, 0.0)
+    gap = np.maximum(lo - p, p - hi)          # per axis; > 0 = outside on that axis
+    if np.any(outside > 0):
+        d = float(np.linalg.norm(outside))
+        n = np.where(p < lo, -1.0, np.where(p > hi, 1.0, 0.0)) * (outside > 0)
+        out.append(('body', d, n / np.linalg.norm(n)))
+    else:                                     # inside: leave through the nearest face / 안: 가장 가까운 면으로
+        k = int(np.argmax(gap))
+        n = np.zeros(3)
+        n[k] = 1.0 if (p[k] - lo[k]) > (hi[k] - p[k]) else -1.0
+        out.append(('body', float(gap[k]), n))
+    wlo, whi = np.asarray(cfg['workspace_min'], float), np.asarray(cfg['workspace_max'], float)
+    for k, axis in enumerate('xyz'):
+        e = np.zeros(3)
+        e[k] = 1.0
+        out.append((f'workspace_{axis}-', p[k] - wlo[k], e))
+        out.append((f'workspace_{axis}+', whi[k] - p[k], -e))
+    return out
+
+
+def limit_approach(v, d, n, slow_zone, vmax):
+    """Cap the speed towards a surface (along -n) at vmax * d / slow_zone (0 at or past it). / 접근 속도 제한."""
+    allowed = -vmax * min(max(d / slow_zone, 0.0), 1.0)
+    vn = float(v @ n)
+    return (v + (allowed - vn) * n, True) if vn < allowed - 1e-12 else (v, False)
+
+
+def guard_workspace(task, ee, joint1, cfg, foot_z):
+    """Apply the floor/body/workspace limits to a task command at end-effector pose ee (base_link 4x4).
+
+    Returns (task, names of the limits that changed it). 한글: 작업 영역 제한 적용.
+    """
+    task = np.array(task, dtype=float)
+    v = task[:3].copy()
+    w = task[3] * pitch_axis(joint1)
+    offsets = (np.zeros(3), TOOL_M * ee[:3, 2])                 # wrist, fingertip / 손목, 손끝
+    shift = np.array([0.0, 0.0, foot_z])
+    active = set()
+    for _ in range(2):                                          # two passes so both points hold / 두 점 모두
+        for r in offsets:
+            p = ee[:3, 3] + r + shift
+            for name, d, n in box_constraints(p, cfg):
+                if d > cfg['slow_zone']:
+                    continue
+                vp = v + np.cross(w, r)
+                vp2, hit = limit_approach(vp, d, n, cfg['slow_zone'], cfg['linear_max'])
+                if hit:
+                    v += vp2 - vp
+                    active.add(name)
+    task[:3] = v
+    return task, sorted(active)
+
+
+def condition(jac):
+    """Condition number of the task Jacobian (inf when singular). / 조건수."""
+    sv = np.linalg.svd(jac, compute_uv=False)
+    return float('inf') if sv[-1] < 1e-9 else float(sv[0] / sv[-1])
+
+
+def singularity_scale(cond_now, cond_next, lower, hard):
+    """1 when leaving or far from a singularity, falling to 0 at `hard` when approaching it. / 특이점 감속 비율."""
+    if cond_next <= cond_now or cond_now <= lower:
+        return 1.0
+    if cond_now >= hard:
+        return 0.0
+    return (hard - cond_now) / (hard - lower)
+
+
 def main():
     import rclpy
     import rclpy.executors
     from control_msgs.msg import JointJog
     from geometry_msgs.msg import TwistStamped
     from moveit_msgs.srv import ServoCommandType
+    from rcl_interfaces.msg import SetParametersResult
     from rclpy.node import Node
     from rclpy.qos import DurabilityPolicy, QoSProfile
     from sensor_msgs.msg import JointState
@@ -126,6 +227,14 @@ def main():
             self.declare_parameter('cmd_timeout_s', 0.2)
             self.declare_parameter('damping', 0.02)
             self.declare_parameter('max_joint_speed', 0.5)
+            self.declare_parameter('guard_enabled', True)
+            for key, value in GUARD_DEFAULTS.items():
+                self.declare_parameter(key, value)
+            self.guard_enabled = bool(self.get_parameter('guard_enabled').value)
+            self.cfg = {k: self.get_parameter(k).value for k in GUARD_DEFAULTS}
+            self.foot_z = None      # base_link height above base_footprint (URDF) / base_link 높이
+            self.add_on_set_parameters_callback(self._set_params)    # tests narrow the box / 시험 중 변경 허용
+            self.stopped = True
             servo = self.get_parameter('servo').value
             self.timeout = float(self.get_parameter('cmd_timeout_s').value)
             self.damping = float(self.get_parameter('damping').value)
@@ -140,11 +249,21 @@ def main():
             self.create_subscription(JointState, '/joint_states', self._joint_cb, 10)
             self.create_subscription(TwistStamped, '~/cmd', self._cmd_cb, 10)
             self.pub = self.create_publisher(JointJog, servo + '/delta_joint_cmds', 10)
+            self.guard_pub = self.create_publisher(String, '~/guard', 10)
             self.switch = self.create_client(ServoCommandType, servo + '/switch_command_type')
             self.create_timer(1.0 / float(self.get_parameter('rate_hz').value), self._tick)
 
+        def _set_params(self, params):
+            for p in params:
+                if p.name == 'guard_enabled':
+                    self.guard_enabled = bool(p.value)
+                elif p.name in GUARD_DEFAULTS:
+                    self.cfg[p.name] = list(p.value) if isinstance(GUARD_DEFAULTS[p.name], list) else float(p.value)
+            return SetParametersResult(successful=True)
+
         def _urdf_cb(self, msg):
             self.chain = load_chain(msg.data)
+            self.foot_z = float(fk(load_chain(msg.data, base='base_footprint', tip='base_link'), {})[2, 3])
             self.get_logger().info(f'arm chain loaded: {len(self.chain)} joints base_link -> end_effector_link')
 
         def _joint_cb(self, msg):
@@ -157,6 +276,7 @@ def main():
                 return
             self.cmd = msg
             self.cmd_time = self.get_clock().now()
+            self.stopped = False
 
         def _ensure_joint_jog(self):
             # Servo starts in joint-jog mode, but another client may have switched it. / 관절 조그 모드 보장.
@@ -171,17 +291,43 @@ def main():
                 return
             age = (self.get_clock().now() - self.cmd_time).nanoseconds / 1e9
             if age > self.timeout:
-                return          # Servo stops on its own command timeout / Servo가 스스로 정지
+                if not self.stopped:      # input stopped: one zero command / 입력 끊김: 0 명령 한 번
+                    self._publish(np.zeros(ACTIVE))
+                    self._report({'state': 'timeout'})
+                    self.stopped = True
+                return
             m = self.cmd.twist
+            q = {j: self.joints[j] for j in ARM_JOINTS}
             task = twist_to_task((m.linear.x, m.linear.y, m.linear.z),
-                                 (m.angular.x, m.angular.y, m.angular.z), self.joints['joint1'])
-            jac = task_jacobian(self.chain, {j: self.joints[j] for j in ARM_JOINTS})
+                                 (m.angular.x, m.angular.y, m.angular.z), q['joint1'])
+            active, scale, cond_now = [], 1.0, None
+            if self.guard_enabled and self.foot_z is not None:
+                task, active = guard_workspace(task, fk(self.chain, q), q['joint1'], self.cfg, self.foot_z)
+            jac = task_jacobian(self.chain, q)
             qdot = joint_velocities(jac, task, self.damping, self.max_speed)
+            if self.guard_enabled:
+                q_next = dict(q)
+                for i, name in enumerate(ARM_JOINTS[:ACTIVE]):
+                    q_next[name] += qdot[i] * float(self.cfg['lookahead_s'])
+                cond_now = condition(jac)
+                scale = singularity_scale(cond_now, condition(task_jacobian(self.chain, q_next)),
+                                          float(self.cfg['cond_lower']), float(self.cfg['cond_hard']))
+                qdot = qdot * scale
+                if scale < 1.0:
+                    active.append('singularity')
+            self._publish(qdot)
+            self._report({'state': 'active', 'limits': active, 'scale': round(scale, 3),
+                          'cond': None if cond_now is None or math.isinf(cond_now) else round(cond_now, 1)})
+
+        def _publish(self, qdot):
             out = JointJog()
             out.header.stamp = self.get_clock().now().to_msg()
             out.joint_names = list(ARM_JOINTS[:ACTIVE])
             out.velocities = [float(v) for v in qdot]
             self.pub.publish(out)
+
+        def _report(self, state):
+            self.guard_pub.publish(String(data=json.dumps(state)))
 
     rclpy.init()
     node = Bridge()
