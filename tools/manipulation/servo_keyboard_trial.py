@@ -9,9 +9,10 @@
 
 Starts `servo_keyboard.py` on a pseudo terminal, goes to a per-key start pose (the S2 per-direction poses), holds a key
 like a person would (press, 0.5 s auto-repeat delay, repeats every 33 ms) for --hold seconds, releases, and measures
-(wall clock): release -> last non-zero command; release -> arm stopped (every joint < 0.001 rad per 0.1 sim s),
-in wall and sim time, with the real-time factor while the key was held; the largest commanded speeds
-(caps 0.05 m/s / 0.3 rad/s) and the tip motion along the key's axis.
+(wall clock): release -> last non-zero command; release -> slow (tip speed, or pitch rate, < 10 % of the command:
+the S3 criterion) and -> still (every joint < 0.01 rad/s) in sim time (still also in wall time), the real-time
+factor while the key was held, the largest commanded speeds (caps 0.05 m/s / 0.3 rad/s) and the tip motion along
+the key's axis.
 """
 import argparse
 import json
@@ -119,19 +120,27 @@ def main():
         while sim_now() < end:
             rclpy.spin_once(node, timeout_sec=0.005)
 
-    def wait_stopped(t_from, sim_from):
-        # Stopped = every arm joint moved < 0.001 rad in 0.1 SIM s (tip position alone missed pitch and, with Gazebo
-        # slower than real time, a slow tip looked stopped). Returned in wall and sim seconds.
-        # 한글: 정지 = 시뮬 0.1 s 동안 모든 관절 변화 < 0.001 rad(끝점 위치만 보면 숙임을 못 보고, 느린 시뮬에서 움직이는
-        #       중에도 멈춘 것으로 보였다). 벽시계·시뮬 시간 둘 다 돌려준다.
-        last = [joints[n] for n in NAMES]
+    def wait_stopped(t_from, sim_from, axis, cmd_speed):
+        # Two stop times after release, sampled every 0.05 SIM s (user decision 2026-12-13: S3 is judged by "slow"):
+        #   slow  = tip speed (or pitch rate for t/g) < 10 % of the commanded speed -- looks stopped to the operator
+        #   still = every arm joint < 0.01 rad/s (strict; the smoothing filter tail takes ~0.8 s)
+        # 한글: 놓은 뒤 정지 시각 둘(시뮬 0.05 s 간격). slow = 끝점 속도(숙임 키는 숙임 속도)가 명령의 10 % 미만
+        #       (S3 판정 기준, 사용자 결정 2026-12-13), still = 모든 관절 0.01 rad/s 미만(엄격, 참고용).
+        dt = 0.05
+        last_q = [joints[n] for n in NAMES]
+        last_p, last_pitch = ee_pose()
+        s_slow = None
         while time.time() - t_from < 8.0:
-            spin_sim(0.1)
-            now = [joints[n] for n in NAMES]
-            if max(abs(a - b) for a, b in zip(now, last)) < 0.001:
-                return time.time() - t_from, sim_now() - sim_from
-            last = now
-        return None, None
+            spin_sim(dt)
+            q = [joints[n] for n in NAMES]
+            p, pitch = ee_pose()
+            speed = abs(pitch - last_pitch) / dt if axis == 3 else float(np.linalg.norm(p - last_p)) / dt
+            if s_slow is None and speed < 0.1 * cmd_speed:
+                s_slow = sim_now() - sim_from
+            if max(abs(a - b) for a, b in zip(q, last_q)) < 0.01 * dt:
+                return time.time() - t_from, sim_now() - sim_from, s_slow
+            last_q, last_p, last_pitch = q, p, pitch
+        return None, None, s_slow
 
     try:
         for k in args.keys:
@@ -154,7 +163,8 @@ def main():
                         key(k)
                         spin_wall(0.033)
                 t_rel, s_rel = time.time(), sim_now()   # last key event = release / 마지막 키 = 놓음
-                t_stop, s_stop = wait_stopped(t_rel, s_rel)
+                cmd_speed = max((c[2] if axis == 3 else c[1] for c in cmds), default=0.0)
+                t_stop, s_stop, s_slow = wait_stopped(t_rel, s_rel, axis, cmd_speed)
                 spin_wall(0.5)
                 p1, pitch1 = ee_pose()
                 moving = [c for c in cmds if c[1] > 1e-9 or c[2] > 1e-9]
@@ -166,6 +176,7 @@ def main():
                        'release_to_zero_cmd_s': None if last_cmd is None else round(last_cmd, 3),
                        'release_to_stop_s': None if t_stop is None else round(t_stop, 2),
                        'release_to_stop_sim_s': None if s_stop is None else round(s_stop, 2),
+                       'release_to_slow_sim_s': None if s_slow is None else round(s_slow, 2),
                        'rtf_hold': round((s_rel - s0) / max(t_rel - t0, 1e-3), 2) if mode == 'hold' else None,
                        'max_lin_cmd': round(max((c[1] for c in cmds), default=0.0), 4),
                        'max_ang_cmd': round(max((c[2] for c in cmds), default=0.0), 4),
