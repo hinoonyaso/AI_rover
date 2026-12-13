@@ -67,6 +67,54 @@ def add_floor(rig, floor_z, timeout=10.0):
     return rig.wait(fut, timeout) and fut.result() is not None and fut.result().success
 
 
+GZ_CUBE = {'red': 'object_1', 'green': 'object_2', 'blue': 'object_3'}
+
+
+def gz_pose(*args):
+    """Last 'Pose' block of `gz model <args>` as (xyz, 3x3 R) or None. / gz CLI 자세 읽기."""
+    try:
+        out = subprocess.run(['gz', 'model', *args], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    lines = out.splitlines()
+    idx = [i for i, ln in enumerate(lines) if ln.strip().startswith('- Pose ')]
+    if not idx or idx[-1] + 2 >= len(lines):
+        return None
+    try:
+        xyz = np.array([float(v) for v in lines[idx[-1] + 1].strip(' []').split()])
+        r, p, y = [float(v) for v in lines[idx[-1] + 2].strip(' []').split()]
+    except ValueError:
+        return None
+    cr, sr, cp, sp, cy, sy = np.cos(r), np.sin(r), np.cos(p), np.sin(p), np.cos(y), np.sin(y)
+    rot = np.array([[cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+                    [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+                    [-sp, cp * sr, cp * cr]])
+    return xyz, rot
+
+
+def cube_in_gripper(colour):
+    """Cube centre in link5 (gz truth, sim only) or None. / gz 정답으로 큐브를 link5 좌표로."""
+    model = gz_pose('-m', 'jetrover', '-p')
+    link = gz_pose('-m', 'jetrover', '-l', 'link5')
+    cube = gz_pose('-m', GZ_CUBE[colour], '-p')
+    if not (model and link and cube):
+        return None
+    l_xyz = model[0] + model[1] @ link[0]
+    l_rot = model[1] @ link[1]
+    return l_rot.T @ (cube[0] - l_xyz)
+
+
+def sim_attach_ok(c):
+    """Cube between the fingers: on the link5 z axis within 2.5 cm, 6-14 cm out. / 손가락 사이인가."""
+    return c is not None and float(np.hypot(c[0], c[1])) < 0.025 and 0.06 < float(c[2]) < 0.14
+
+
+def gz_attach(colour, what):
+    """Publish /grasp_attach/<model>/<attach|detach> (sim grasp_attach:=true). / 부착·해제 토픽."""
+    subprocess.run(['gz', 'topic', '-t', f'/grasp_attach/{GZ_CUBE[colour]}/{what}', '-m', 'gz.msgs.Empty',
+                    '-p', ' '], timeout=20, check=False)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument('colour', choices=('red', 'green', 'blue'))
@@ -109,6 +157,12 @@ def main():
     # Checklist 15 collision check: MoveIt's scene had no floor, so a plan through the floor was not caught.
     # 한글: MoveIt 장면에 바닥이 없어 바닥을 뚫는 계획을 못 걸렀다 → 바닥 판을 넣는다(체크리스트 15).
     ap.add_argument('--no-scene', action='store_true', help='do not add the floor to the MoveIt planning scene')
+    # sim 전용: 닫은 뒤 큐브가 손가락 사이(gz 정답)면 DetachableJoint로 붙인다(troubleshooting/071, sim.launch.py
+    # grasp_attach:=true 필요). 손가락이 큐브에 파고들어 옮기는 중 떨어지던 문제의 우회 — 쥐는 힘은 시험하지 않는다.
+    # Sim only: after closing, attach the cube (DetachableJoint) if gz truth puts it between the fingers.
+    ap.add_argument('--attach', action='store_true',
+                    help='sim: attach the cube to link5 after closing when it is between the fingers '
+                         '(needs sim.launch.py grasp_attach:=true)')
     ap.add_argument('--from-here', action='store_true',
                     help='skip look_floor before detecting (after cube_servo.py arrived above the cube)')
     ap.add_argument('--scale', type=float, default=0.3)
@@ -238,6 +292,14 @@ def main():
         # Informative only: ~0.30 with the cube held (0.303) and with nothing (0.309); the pick is
         # judged by looking at the floor again below.
         print(f'  gripper r_joint {rig.js.get("r_joint", float("nan")):.3f} (cmd {args.close})', flush=True)
+        if args.attach:
+            c = cube_in_gripper(args.colour)
+            where = 'unknown' if c is None else np.round(c, 3).tolist()
+            ok = sim_attach_ok(c)
+            print(f'  cube in link5 {where}: {"attach" if ok else "not between the fingers, no attach"}', flush=True)
+            if ok:
+                gz_attach(args.colour, 'attach')
+                rig.spin(0.5)
     else:
         from jetrover_interfaces.action import Grasp
         g = Grasp.Goal()
@@ -281,6 +343,8 @@ def main():
             rr = rig.release.call_async(Release.Request())
             rig.wait(rr, 5)
             rig.spin(2.5)
+        elif args.attach:
+            gz_attach(args.colour, 'detach')
         rig.go('open gripper', 'gripper', ns['gripper_open'])
         rig.go('retreat', 'arm', poses['above'])
         print(f'PLACED {args.colour}', flush=True)

@@ -4,14 +4,21 @@
 # Host: put the red cube at (CX, CY, CYAW deg) in the Gazebo room, then pick it from the camera detection only.
 #   env: CX, CY (world m, default 0.33 1.02), CYAW (deg, default 0), PICKARGS (extra pick_detected.py args),
 #        DETARGS (extra cube_detector ros-args, e.g. "-p point_method:=blob"), GUI=true to show Gazebo,
-#        LOGDIR (default /tmp). Robot spawns at the arm-test spot (0.45, 0.75, yaw 90 deg).
+#        LOGDIR (default /tmp), ATTACH=0 to test the bare fingers (default 1: grasp_attach + --attach,
+#        troubleshooting/071). Robot spawns at the arm-test spot (0.45, 0.75, yaw 90 deg).
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source /opt/ros/jazzy/setup.bash; source "$ROOT/install/setup.bash"
 LOGDIR=${LOGDIR:-/tmp}
 export ROS_DOMAIN_ID=31 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST GZ_IP=127.0.0.1 GZ_PARTITION=pickdet$$
 set -m
-ros2 launch jetrover_gazebo sim.launch.py world:=room_lap2_objects.sdf gui:=${GUI:-false} arm_mode:=moveit x:=0.45 y:=0.75 yaw:=1.5708 > $LOGDIR/pd_gz.log 2>&1 &
+ATTACH=${ATTACH:-1}; GA=false; [ "$ATTACH" = 1 ] && { GA=true; PICKARGS="--attach $PICKARGS"; }
+ros2 launch jetrover_gazebo sim.launch.py world:=room_lap2_objects.sdf gui:=${GUI:-false} arm_mode:=moveit grasp_attach:=$GA x:=0.45 y:=0.75 yaw:=1.5708 > $LOGDIR/pd_gz.log 2>&1 &
 G=$!; sleep 40
+# DetachableJoint는 시작할 때 붙인 채로 뜬다(로봇이 큐브에 묶여 기울어짐, 2026-12-14 확인) → 먼저 모두 뗀다.
+# DetachableJoint starts attached (the robot was tied to the cubes and tilted) -> detach all first.
+if [ "$ATTACH" = 1 ]; then
+  for m in object_1 object_2 object_3; do gz topic -t /grasp_attach/$m/detach -m gz.msgs.Empty -p ' '; done; sleep 1
+fi
 QZ=$(python3 -c "import math;print(math.sin(math.radians(${CYAW:-0})/2))")
 QW=$(python3 -c "import math;print(math.cos(math.radians(${CYAW:-0})/2))")
 gz service -s /world/jetrover_room/set_pose --reqtype gz.msgs.Pose --reptype gz.msgs.Boolean --timeout 3000 \
