@@ -80,6 +80,10 @@ def main():
     ap.add_argument('--no-yaw', action='store_true',
                     help='ignore the cube yaw (wrist stays perpendicular to the bearing, the old behaviour)')
     ap.add_argument('--place', action='store_true')
+    # S6 (checklist 16): start where cube_servo.py stopped (fingertip 0.16 m above the cube) and measure the cube
+    # from there instead of going to look_floor first. 한글: 시각 서보가 멈춘 자세에서 바로 재고 집기(S6).
+    ap.add_argument('--from-here', action='store_true',
+                    help='skip look_floor before detecting (after cube_servo.py arrived above the cube)')
     ap.add_argument('--scale', type=float, default=0.3)
     args = ap.parse_args()
     sim = args.gripper == 'sim'
@@ -115,7 +119,8 @@ def main():
             print(f'  joints now {now}', flush=True)
             sys.exit(1)
 
-    step(rig.go('look_floor', 'arm', ns['look_floor']), 'look_floor')
+    if not args.from_here:
+        step(rig.go('look_floor', 'arm', ns['look_floor']), 'look_floor')
     pts.clear()
     yaws.clear()
     t0 = time.monotonic()

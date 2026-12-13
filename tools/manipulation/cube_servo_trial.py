@@ -4,7 +4,7 @@
 #       접근 중 큐브를 시야 밖으로 치우고 손끝이 멈추는 시간을 잰다. Gazebo 전용 — (시뮬) 팔이 움직인다.
 """Visual-servo trial in Gazebo (S5). Simulation only -- THE (SIM) ARM MOVES.
 
-  python3 tools/manipulation/cube_servo_trial.py [--spots "x,y;..."] [--repeat 3] [--occlude] [--json out.jsonl]
+  python3 tools/manipulation/cube_servo_trial.py [--spots "x,y;..."] [--repeat 3] [--occlude | --pick] [--json out.jsonl]
 
 Needs Gazebo (arm_mode:=moveit), servo.launch.py and cube_detector.py (tools/sim/servo_trial_run.sh with
 EXTRA_CMD). Per run: arm to look_floor (one trajectory to arm_controller), red cube (object_1) to the spot
@@ -41,6 +41,8 @@ def main():
     ap.add_argument('--repeat', type=int, default=3)
     ap.add_argument('--occlude', action='store_true')
     ap.add_argument('--servo-args', default='', help='extra -p name:=value for cube_servo.py')
+    ap.add_argument('--pick', action='store_true',
+                    help='S6: after arriving, run pick_detected.py red --from-here (needs move_group)')
     ap.add_argument('--json', default=None)
     args = ap.parse_args()
     spots = [tuple(float(v) for v in s.split(',')) for s in args.spots.split(';') if s.strip()]
@@ -153,6 +155,21 @@ def main():
                            err_m=round(float(np.linalg.norm(p - goal)), 4),
                            err_xyz_mm=[round(float(v) * 1000, 1) for v in p - goal],
                            joints=[round(joints[n], 3) for n in NAMES])
+            if args.pick and row['exit_code'] == 0:
+                # S6: hand over to the MoveIt pick from the servo's stop pose. 한글: 서보 정지 자세에서 집기로 넘김.
+                pick = subprocess.Popen([sys.executable, str(HERE / 'pick_detected.py'), 'red', '--from-here'],
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                t_pick = time.time()
+                while pick.poll() is None and time.time() - t_pick < 240:
+                    spin_for(0.1)
+                if pick.poll() is None:
+                    pick.kill()
+                pout, _ = pick.communicate(timeout=10)
+                lines = [ln for ln in pout.splitlines() if ln.startswith(('PICKED', 'FAIL', '  '))]
+                row.update(pick_exit=pick.returncode, pick_wall_s=round(time.time() - t_pick, 1),
+                           pick_log=lines[-12:])
+                cx, cy, cz, _ = model_pose('object_1')
+                row['cube_z_after'] = round(cz, 4)           # lifted cube is well above 0.015 / 들린 큐브 높이
             print(json.dumps(row), flush=True)
             if args.json:
                 with open(args.json, 'a') as f:

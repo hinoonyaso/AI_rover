@@ -36,7 +36,10 @@ DEFAULTS = {
     'joint_limit': 1.67,        # servo.yaml margin 0.03 inside +-1.70 / 관절 한계(여유 포함)
     'joint_soft': 0.15,         # start holding a joint this far from the limit / 한계 앞 이 거리부터 정지
     'filter_alpha': 0.3,        # low-pass on the detection / 검출 저역 통과
-    'lost_s': 0.25,             # ~4 frames at 15 Hz; was 0.5, too slow for the 0.5 s stop / 15 Hz 약 4프레임
+    # 0.5 -> 0.25 -> 0.15 (2026-12-14): with 0.25 Servo's output fell below 10 % 0.58-0.72 s after the cube was
+    # removed (criterion 0.5 s). Detections come every 0.066 s (p99 0.13 s); a false "lost" only pauses the arm.
+    # 한글: 0.25면 가린 뒤 Servo 출력 정지 0.58~0.72 s(기준 0.5) → 0.15(검출 간격 중앙 0.066, p99 0.13 s; 오판은 잠깐 멈춤뿐).
+    'lost_s': 0.15,
     'lost_abort_s': 5.0,
     'arrive_tol': 0.01,
     'arrive_hold_s': 0.5,
