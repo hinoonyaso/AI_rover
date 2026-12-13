@@ -9,6 +9,8 @@
 #        BT  NavigateToPose.behavior_tree for each goal (starts the precise approach node; the BT calls it)
 #        APPROACH_ARGS extra --ros-args for that node, e.g. '-p max_start_dist_m:=0.0' to force a failure (9.5 retry check)
 #        GTLOC 1 (default) ground-truth localization / 0 AMCL   GTNOISE position error sigma m for GTLOC=1
+#        RTFLOG=1 logs gz real_time_factor every 10 s to $LOGDIR/rtf.log
+#        WORLD world file or absolute path (default room_lap2_objects.sdf)   SIMARGS extra sim.launch.py args (e.g. clock_hz:=100)
 #        RUNCMD command to run instead of the trials   PARAMS extra Nav2 params file overriding CTRL   GUI=true to show Gazebo   LOGDIR (default /tmp)
 # Repo root from the script location (the host's ~/jetrover_ws is an old 10-18 checkout; Gazebo runs from ~/AI_rover).
 # 한글: 저장소 위치는 스크립트 기준(호스트의 ~/jetrover_ws는 10-18 옛 체크아웃, Gazebo는 ~/AI_rover).
@@ -32,6 +34,7 @@ G=""; BR=""; N=""; L=""; AP=""; W=""
 # Cleanup also runs when the wrapper is interrupted (an outer `timeout` used to leave Gazebo, Nav2 and bridges behind).
 cleanup() {
   trap - EXIT INT TERM
+  [ -n "$RL" ] && kill $RL 2>/dev/null
   [ -n "$W" ] && kill -INT -- -$W 2>/dev/null
   [ -n "$AP" ] && { kill -INT -- -$AP 2>/dev/null; sleep 2; kill -KILL -- -$AP 2>/dev/null; }
   [ -n "$L" ] && kill -INT $L 2>/dev/null
@@ -45,9 +48,15 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-ros2 launch jetrover_gazebo sim.launch.py world:=room_lap2_objects.sdf gui:=${GUI:-false} depth_obstacles:=true \
-  x:=1.02 y:=0.37 yaw:=1.449 > $LOGDIR/av_gz.log 2>&1 &
+ros2 launch jetrover_gazebo sim.launch.py world:=${WORLD:-room_lap2_objects.sdf} gui:=${GUI:-false} depth_obstacles:=true \
+  x:=1.02 y:=0.37 yaw:=1.449 $SIMARGS > $LOGDIR/av_gz.log 2>&1 &
 G=$!; sleep 40
+# RTFLOG=1: 10 s마다 gz 월드 통계의 실시간 비율을 $LOGDIR/rtf.log에 남긴다(8.15 7.2). / log gz real_time_factor every 10 s
+RL=""
+if [ "${RTFLOG:-0}" = 1 ]; then
+  ( while true; do echo "$(date +%s) $(gz topic -e -t /world/jetrover_room/stats -n 1 2>/dev/null | grep -m1 real_time_factor)"; sleep 10; done ) > $LOGDIR/rtf.log 2>&1 &
+  RL=$!
+fi
 # 동적 장애물(8.16) 구동용 set_pose 서비스 브리지. 정지 상자 시험엔 쓰이지 않지만 항상 띄워 둔다(가벼움).
 # set_pose service bridge for the dynamic-obstacle driver (unused by the static scenarios, always started: cheap).
 ros2 run ros_gz_bridge parameter_bridge /world/jetrover_room/set_pose@ros_gz_interfaces/srv/SetEntityPose > $LOGDIR/av_bridge.log 2>&1 &

@@ -13,6 +13,7 @@ Spawn pose is in the map frame (world = map coordinates); default = start point 
 depth_obstacles needs a simulated depth background reference first (see README).
 """
 import os
+import tempfile
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -63,9 +64,22 @@ def setup(context):
                  arguments=['-topic', 'robot_description', '-name', 'jetrover',
                             '-x', LaunchConfiguration('x'), '-y', LaunchConfiguration('y'),
                             '-z', '0.01', '-Y', LaunchConfiguration('yaw')])
+    # clock_hz > 0: 브리지는 /clock_gz로 받고 clock_throttle.py가 sim 시간 1/clock_hz마다 /clock으로 낸다
+    # (8.15 7.2 RTF 후보, 기본 0 = 끔). / clock_hz > 0: bridge to /clock_gz, throttled onto /clock.
+    clock_hz = float(LaunchConfiguration('clock_hz').perform(context))
+    bridge_cfg = os.path.join(share, 'config', 'sim_bridge.yaml')
+    clock_nodes = []
+    if clock_hz > 0:
+        with open(bridge_cfg) as f:
+            cfg = f.read()
+        assert 'ros_topic_name: "/clock"' in cfg
+        fd, bridge_cfg = tempfile.mkstemp(prefix='sim_bridge_', suffix='.yaml')
+        with os.fdopen(fd, 'w') as f:
+            f.write(cfg.replace('ros_topic_name: "/clock"', 'ros_topic_name: "/clock_gz"', 1))
+        clock_nodes = [Node(package='jetrover_gazebo', executable='clock_throttle.py',
+                            output='screen', parameters=[{'period_s': 1.0 / clock_hz}])]
     bridge = Node(package='ros_gz_bridge', executable='parameter_bridge', output='screen',
-                  parameters=[{'config_file': os.path.join(share, 'config', 'sim_bridge.yaml')},
-                              sim_time])
+                  parameters=[{'config_file': bridge_cfg}, sim_time])
 
     def spawner(name):
         return Node(package='controller_manager', executable='spawner', arguments=[name],
@@ -141,7 +155,7 @@ def setup(context):
         'GZ_SIM_RESOURCE_PATH',
         os.path.dirname(get_package_share_directory('jetrover_description')))
     return [
-        models, robot_meshes, gz, rsp, spawn, bridge, optical_tf, ekf, relay, depth_conv, sparse,
+        *clock_nodes, models, robot_meshes, gz, rsp, spawn, bridge, optical_tf, ekf, relay, depth_conv, sparse,
         *([depth_filter] if depth_filter else []),
         RegisterEventHandler(OnProcessExit(target_action=spawn, on_exit=[jsb])),
         RegisterEventHandler(OnProcessExit(
@@ -165,6 +179,8 @@ def generate_launch_description():
                               description='run sparse_point_cloud '
                                           '(needs config/depth_background_ref_sim.npy)'),
         # sim 전용 집기 부착(troubleshooting/071). / sim-only grasp attach (DetachableJoint per cube).
+        DeclareLaunchArgument('clock_hz', default_value='0',
+                              description='>0: republish /clock at this sim-time rate (RTF test)'),
         DeclareLaunchArgument('grasp_attach', default_value='false',
                               description='true: attach object_1..3 to link5 on /grasp_attach/<model>/attach'),
         OpaqueFunction(function=setup),
