@@ -122,6 +122,13 @@ def main():
             import os
             self.sim_guard = bool(gp('sim_guard_enabled', False).value)
             self.guard_radius = float(gp('sim_guard_radius_m', 0.30).value)
+            # footprint(기본, 2026-12-14 사용자 결정): 차체 사각형 ±0.19×±0.14 m(sim planner
+            # footprint) + 여유를 x·y·yaw로 쓸어 검사. disc(0.30 m 원)는 S2 0/20으로 회귀했다.
+            # footprint (default): swept body rectangle; disc regressed normal paths (S2 0/20).
+            self.guard_shape = str(gp('sim_guard_shape', 'footprint').value)
+            self.guard_half_l = float(gp('sim_guard_half_length_m', 0.19).value)
+            self.guard_half_w = float(gp('sim_guard_half_width_m', 0.14).value)
+            self.guard_margin = float(gp('sim_guard_margin_m', 0.02).value)
             self.guard_wall_age = float(gp('sim_guard_max_wall_age_s', 8.0).value)
             self.guard_ros_age = float(gp('sim_guard_max_ros_age_s', 1.5).value)
             self.guard_grid = None
@@ -132,8 +139,15 @@ def main():
                 if not all(math.isfinite(v) and v > 0.0 for v in
                            (self.guard_radius, self.guard_wall_age, self.guard_ros_age)):
                     raise ValueError('sim guard radius and age limits must be finite and positive')
-                from precise_guard_candidate import path_clear
+                if self.guard_shape not in ('footprint', 'disc'):
+                    raise ValueError('sim_guard_shape must be footprint or disc')
+                if not (all(math.isfinite(v) and v > 0.0
+                            for v in (self.guard_half_l, self.guard_half_w)) and
+                        math.isfinite(self.guard_margin) and self.guard_margin >= 0.0):
+                    raise ValueError('sim guard footprint sizes must be finite and positive')
+                from precise_guard_candidate import footprint_path_clear, path_clear
                 self.path_clear = path_clear
+                self.footprint_path_clear = footprint_path_clear
                 self.guard_group = ReentrantCallbackGroup()
                 self.create_subscription(
                     OccupancyGrid, '/local_costmap/costmap', self.on_guard_grid,
@@ -192,9 +206,18 @@ def main():
                 gy = trans.y + math.sin(yaw) * goal[0] + math.cos(yaw) * goal[1]
                 pos = base.transform.translation
                 origin = m.info.origin.position
-                ok = self.path_clear(m.data, m.info.width, m.info.height, m.info.resolution,
-                                     (origin.x, origin.y), (pos.x, pos.y), (gx, gy),
-                                     self.guard_radius)
+                if self.guard_shape == 'footprint':
+                    bq = base.transform.rotation
+                    byaw = math.atan2(2 * (bq.w * bq.z + bq.x * bq.y),
+                                      1 - 2 * (bq.y * bq.y + bq.z * bq.z))
+                    ok = self.footprint_path_clear(
+                        m.data, m.info.width, m.info.height, m.info.resolution,
+                        (origin.x, origin.y), (pos.x, pos.y, byaw), (gx, gy, yaw + goal[2]),
+                        self.guard_half_l, self.guard_half_w, self.guard_margin)
+                else:
+                    ok = self.path_clear(m.data, m.info.width, m.info.height, m.info.resolution,
+                                         (origin.x, origin.y), (pos.x, pos.y), (gx, gy),
+                                         self.guard_radius)
                 if not ok:
                     return PATH_BLOCKED, 'guard path blocked, unknown, out of bounds, or malformed'
                 return 0, ''

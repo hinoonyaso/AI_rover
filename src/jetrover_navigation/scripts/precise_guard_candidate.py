@@ -59,3 +59,77 @@ def path_clear(data, width, height, resolution, origin, start, end, radius, bloc
         return True
     except (TypeError, ValueError, OverflowError, IndexError):
         return False
+
+
+def _wrap(a):
+    return math.atan2(math.sin(a), math.cos(a))
+
+
+def footprint_path_clear(data, width, height, resolution, origin, start, end, half_length,
+                         half_width, margin=0.02, blocked_at=100, step_m=0.01, step_rad=0.035):
+    """
+    Check the body rectangle swept from start (x, y, yaw) to end (x, y, yaw), failing closed.
+
+    한글: 차체 사각형(반길이·반폭 + margin)이 start에서 end 자세까지 x·y·yaw를 보간하며 쓸고 가는
+    영역을 검사한다. 원(0.30 m) 검사가 상자 옆 정상 경로까지 막아 회귀했다(2026-12-14, S2 0/20).
+    Only cells >= blocked_at (lethal; inflation is not checked) and unknown (-1) block.
+    A cell blocks when its centre is inside the rectangle grown by margin + half the cell
+    diagonal. Poses are interpolated every step_m / step_rad (at most 400). Outside-map
+    corners and invalid input block.
+    """
+    try:
+        if (not isinstance(width, int) or isinstance(width, bool) or width <= 0 or
+                not isinstance(height, int) or isinstance(height, bool) or height <= 0 or
+                len(data) != width * height or len(origin) != 2 or len(start) != 3 or
+                len(end) != 3 or not isinstance(blocked_at, int) or not 1 <= blocked_at <= 100):
+            return False
+        vals = (resolution, half_length, half_width, margin, step_m, step_rad,
+                *origin, *start, *end)
+        if (not all(math.isfinite(v) for v in vals) or resolution <= 0 or half_length <= 0 or
+                half_width <= 0 or margin < 0 or step_m <= 0 or step_rad <= 0):
+            return False
+        ox, oy = origin
+        dyaw = _wrap(end[2] - start[2])
+        n = math.ceil(max(math.hypot(end[0] - start[0], end[1] - start[1]) / step_m,
+                          abs(dyaw) / step_rad, 1.0))
+        if n > 400:
+            return False
+        poses = [(start[0] + (end[0] - start[0]) * i / n,
+                  start[1] + (end[1] - start[1]) * i / n,
+                  start[2] + dyaw * i / n) for i in range(n + 1)]
+        pad = margin + resolution / math.sqrt(2.0)
+        hl, hw = half_length + pad, half_width + pad
+        reach = math.hypot(hl, hw)
+        xs = [p[0] for p in poses]
+        ys = [p[1] for p in poses]
+        # 사각형 모서리가 지도 밖이면 차단 / any rectangle corner outside the map blocks
+        bl, bw = half_length + margin, half_width + margin
+        xmax, ymax = ox + width * resolution, oy + height * resolution
+        for x, y, yaw in poses:
+            c, s = math.cos(yaw), math.sin(yaw)
+            for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+                px = x + c * sx * bl - s * sy * bw
+                py = y + s * sx * bl + c * sy * bw
+                if not (ox <= px <= xmax and oy <= py <= ymax):
+                    return False
+        x0 = max(0, math.floor((min(xs) - reach - ox) / resolution))
+        x1 = min(width - 1, math.floor((max(xs) + reach - ox) / resolution))
+        y0 = max(0, math.floor((min(ys) - reach - oy) / resolution))
+        y1 = min(height - 1, math.floor((max(ys) + reach - oy) / resolution))
+        trig = [(x, y, math.cos(yaw), math.sin(yaw)) for x, y, yaw in poses]
+        for iy in range(y0, y1 + 1):
+            cy = oy + (iy + 0.5) * resolution
+            for ix in range(x0, x1 + 1):
+                value = data[iy * width + ix]
+                if not isinstance(value, int) or value < -1 or value > 100:
+                    return False
+                if value != -1 and value < blocked_at:
+                    continue
+                cx = ox + (ix + 0.5) * resolution
+                for x, y, c, s in trig:
+                    dx, dy = cx - x, cy - y
+                    if abs(c * dx + s * dy) <= hl and abs(-s * dx + c * dy) <= hw:
+                        return False
+        return True
+    except (TypeError, ValueError, OverflowError, IndexError):
+        return False
