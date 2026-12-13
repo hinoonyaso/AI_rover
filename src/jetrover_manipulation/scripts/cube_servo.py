@@ -13,7 +13,7 @@ Output /servo_cartesian_bridge/cmd (TwistStamped, base_link): tip velocity = kp 
        saturated at max_speed; pitch rate turns the tool towards vertical (kp_pitch), except that with joints
        closer than joint_soft to their limits the pitch rate that least drives them further in is used
        (the 5-joint arm can keep the tip still while changing pitch). State JSON on ~/state.
-Stops (zero command) when the detection is older than lost_s; arrival = tip error < arrive_tol for
+Stops (zero command) when the detection's image is older than lost_s; arrival = tip error < arrive_tol for
 arrive_hold_s; exit 0 on arrival, 1 on time_limit_s or lost for lost_abort_s. Times are ROS (sim) time.
 """
 import json
@@ -36,10 +36,11 @@ DEFAULTS = {
     'joint_limit': 1.67,        # servo.yaml margin 0.03 inside +-1.70 / 관절 한계(여유 포함)
     'joint_soft': 0.15,         # start holding a joint this far from the limit / 한계 앞 이 거리부터 정지
     'filter_alpha': 0.3,        # low-pass on the detection / 검출 저역 통과
-    # 0.5 -> 0.25 -> 0.15 (2026-12-14): with 0.25 Servo's output fell below 10 % 0.58-0.72 s after the cube was
-    # removed (criterion 0.5 s). Detections come every 0.066 s (p99 0.13 s); a false "lost" only pauses the arm.
-    # 한글: 0.25면 가린 뒤 Servo 출력 정지 0.58~0.72 s(기준 0.5) → 0.15(검출 간격 중앙 0.066, p99 0.13 s; 오판은 잠깐 멈춤뿐).
-    'lost_s': 0.15,
+    # Age of the detection = now - its IMAGE stamp (2026-12-14): counted from the receipt, frames taken before
+    # the cube was removed kept arriving for the detector's processing delay and Servo's output only fell below
+    # 10 % 0.55-0.58 s after removal (criterion 0.5 s; lost_s 0.5 -> 0.25 -> 0.15 tried). Frames every 0.066 s.
+    # 한글: 검출 나이 = 지금 - 영상 시각. 받은 시각 기준이면 가리기 전 영상의 검출이 처리 지연만큼 더 와서 0.55~0.58 s.
+    'lost_s': 0.2,
     'lost_abort_s': 5.0,
     'arrive_tol': 0.01,
     'arrive_hold_s': 0.5,
@@ -176,7 +177,8 @@ def main():
             if msg.header.frame_id != 'base_footprint':
                 self.get_logger().warn(f'cube in {msg.header.frame_id!r}, need base_footprint', throttle_duration_sec=5)
                 return
-            self.filter.update((msg.point.x, msg.point.y, msg.point.z), self._now())
+            stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+            self.filter.update((msg.point.x, msg.point.y, msg.point.z), stamp if stamp > 0 else self._now())
 
         def _send(self, task):
             out = TwistStamped()

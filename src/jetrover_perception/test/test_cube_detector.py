@@ -9,7 +9,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scripts'))
 from cube_detector import (  # noqa: E402, I100
     blob_depth_m, blob_points, colour_masks, correct_pitch, erode_blob, largest_blob, pixel_to_point,
-    square_yaw, top_face, yaw_quaternion)
+    square_yaw, top_face, top_face_centre, yaw_quaternion)
 
 K = [362.5, 0.0, 318.5, 0.0, 362.5, 177.4, 0.0, 0.0, 1.0]   # the robot camera's colour intrinsics
 
@@ -159,3 +159,17 @@ def test_yaw_quaternion():
     assert (x, y) == (0.0, 0.0)
     assert abs(math.degrees(2 * math.atan2(z, w)) - 30) < 1e-9
     assert abs(x * x + y * y + z * z + w * w - 1) < 1e-12
+
+
+def test_top_face_centre_ignores_the_side_facing_the_camera():
+    # 3 cm cube centred at (0.38, -0.05), top z 0.03; the camera sees the top and the -x side face.
+    # 한글: 윗면과 카메라 쪽(−x) 옆면이 보이는 3 cm 큐브 — 옆면이 중심을 끌면 안 된다.
+    g = np.linspace(-0.015, 0.015, 16)
+    top = np.array([(0.38 + a, -0.05 + b, 0.03) for a in g for b in g])
+    side = np.array([(0.365, -0.05 + b, z) for b in g for z in np.linspace(0.0, 0.03, 16)])
+    pts = np.vstack([top, side])
+    x, y, z = top_face_centre(pts)
+    assert abs(x - 0.38) < 5e-4 and abs(y + 0.05) < 5e-4 and abs(z - 0.03) < 5e-4
+    assert pts[:, 0].mean() < 0.38 - 0.005          # all points together are pulled to the camera / 전체 평균은 끌림
+    assert top_face_centre(side[:10]) is None        # too few points / 점 부족
+

@@ -8,7 +8,8 @@ Colour-cube detector: HSV blobs + aligned depth -> 3D points in target_frame.
 
 Topics in: depth_cam/color/image_raw (rgb8), depth_cam/depth/image_raw (16UC1 mm, aligned
 to colour), depth_cam/color/camera_info. Out: cubes/red|green|blue (geometry_msgs/PointStamped
-in target_frame, the observed surface point) and cubes/debug (rgb8 with the blobs drawn).
+in target_frame, the centre of the top face; point_method:=blob for the old blob centroid) and
+cubes/debug (rgb8 with the blobs drawn).
 The same topics exist on the robot and in Gazebo. The pure helpers (colour_masks,
 largest_blob, blob_depth_m, pixel_to_point) are unit-tested without ROS.
 """
@@ -119,6 +120,24 @@ def top_face(points, band_m=0.006):
     return points[points[:, 2] >= np.percentile(points[:, 2], 95) - band_m]
 
 
+def top_face_centre(points, min_points=20, band_m=0.006):
+    """(x, y, z) centre of the top face from points in an upright frame (z up), or None if too few.
+
+    The blob's pixel centroid also covers the side faces the camera sees, which pulled the point towards the
+    camera by up to 7.6 mm at 0.38 m (Gazebo, docs/benchmarks/perception/cube_3d_sim_20261208.md); the top
+    face alone is centred on the cube. 한글: 윗면 점들의 중심(옆면이 섞인 색 영역 중심은 카메라 쪽으로 최대 7.6 mm 끌렸다).
+    """
+    top = top_face(np.asarray(points, float), band_m)
+    if len(top) < min_points:
+        return None
+    # Mid-range, not the mean: the band also keeps the upper rim of the near side face, which lies on the top
+    # face's edge, so it moves the mean but not the extent. A square's extent is centred at any yaw.
+    # 한글: 평균 대신 범위의 가운데 — 띠에 들어온 옆면 윗부분은 윗면 모서리 위라 범위는 그대로다(각도 무관).
+    lo, hi = np.percentile(top[:, :2], 2, axis=0), np.percentile(top[:, :2], 98, axis=0)
+    mid = (lo + hi) / 2.0
+    return float(mid[0]), float(mid[1]), float(np.median(top[:, 2]))
+
+
 def square_yaw(xy, min_points=30):
     """Yaw (rad, in [-pi/4, pi/4)) of the square edges seen as 2D points: the rotation whose
     axis-aligned bounding box has the least area. A square repeats every 90 deg, so this is
@@ -185,6 +204,9 @@ def main():
             # later rclpy.spin() took the node back into the main executor and the TF fell
             # 3-7 s behind the 30 Hz camera on the robot.
             self.tf_listener = TransformListener(self.tf, None, spin_thread=True)
+            # top_face (2026-12-14): centre of the top-face points; blob: the old pixel centroid at the blob depth.
+            # 한글: top_face = 윗면 점 중심(기본), blob = 예전 방식(색 영역 무게중심 픽셀 + 깊이 중앙값).
+            self.point_method = str(self.declare_parameter('point_method', 'top_face').value)
             self.tf_timeout = float(self.declare_parameter('tf_timeout_s', 0.3).value)
             self.max_tf_lag = float(self.declare_parameter('max_tf_lag_s', 3.0).value)
             # 카메라가 URDF 모델보다 아래로 더 숙인 각도(deg). 실기 바닥 평면 측정 7개 자세에서 +4.9°
@@ -246,15 +268,18 @@ def main():
                                        f'{self.latest_tf_uses} times so far')
             return tr
 
-        def cube_yaw(self, points_opt, tr):
-            """Yaw of the cube's top face in target_frame, or None. 한글: 윗면 점으로 큐브 각도."""
-            if len(points_opt) < 30:
-                return None
+        def to_target(self, points_opt, tr):
+            """Optical-frame points -> target_frame (pitch-corrected). 한글: 광학 좌표 점 → target_frame."""
             y, z = correct_pitch(points_opt[:, 1], points_opt[:, 2], self.pitch_off)
             pts = np.stack([points_opt[:, 0], y, z], axis=1)
             q, t = tr.transform.rotation, tr.transform.translation
             rot = Rotation.from_quat([q.x, q.y, q.z, q.w]).as_matrix()
-            world = pts @ rot.T + np.array([t.x, t.y, t.z])
+            return pts @ rot.T + np.array([t.x, t.y, t.z])
+
+        def cube_yaw(self, world):
+            """Yaw of the cube's top face in target_frame, or None. 한글: 윗면 점으로 큐브 각도."""
+            if len(world) < 30:
+                return None
             return square_yaw(top_face(world)[:, :2])
 
         def on_depth(self, m):
@@ -297,8 +322,14 @@ def main():
                 p.header = m.header
                 p.point.x, p.point.y, p.point.z = x, y, z
                 q = tf2_geometry_msgs.do_transform_point(p, tr)
+                pts = blob_points(depth, bm, self.k, self.max_depth)
+                world = self.to_target(pts, tr) if len(pts) else pts
+                if self.point_method == 'top_face' and len(world):
+                    centre = top_face_centre(world)
+                    if centre is not None:
+                        q.point.x, q.point.y, q.point.z = centre
                 self.pubs[c].publish(q)
-                yaw = self.cube_yaw(blob_points(depth, bm, self.k, self.max_depth), tr)
+                yaw = self.cube_yaw(world)
                 if yaw is not None:
                     self.yaw_pubs[c].publish(Float64(data=float(yaw)))
                     pose = PoseStamped()

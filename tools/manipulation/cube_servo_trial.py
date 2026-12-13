@@ -166,8 +166,7 @@ def main():
                     pick.kill()
                 pout, _ = pick.communicate(timeout=10)
                 lines = [ln for ln in pout.splitlines() if ln.startswith(('PICKED', 'FAIL', '  '))]
-                row.update(pick_exit=pick.returncode, pick_wall_s=round(time.time() - t_pick, 1),
-                           pick_log=lines[-12:])
+                row.update(pick_exit=pick.returncode, pick_wall_s=round(time.time() - t_pick, 1), pick_log=lines)
                 cx, cy, cz, _ = model_pose('object_1')
                 row['cube_z_after'] = round(cz, 4)           # lifted cube is well above 0.015 / 들린 큐브 높이
             print(json.dumps(row), flush=True)
