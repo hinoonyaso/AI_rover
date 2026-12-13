@@ -28,6 +28,14 @@ sys.path.insert(0, str(HERE.parent / 'sim'))
 from cube_repeatability import CUBE_HALF, model_pose, robot_from_world, set_pose, world_from_robot  # noqa: E402
 from servo_common import quat_to_matrix, servo_slow_time  # noqa: E402
 
+
+def set_pose_cmd(name, x, y, z):
+    """Return the gz set_pose command line (run without blocking). / 막지 않고 돌릴 gz set_pose 명령."""
+    req = f'name: "{name}", position: {{x: {x}, y: {y}, z: {z}}}, orientation: {{x: 0, y: 0, z: 0, w: 1}}'
+    return ['gz', 'service', '-s', '/world/jetrover_room/set_pose', '--reqtype', 'gz.msgs.Pose',
+            '--reptype', 'gz.msgs.Boolean', '--timeout', '3000', '--req', req]
+
+
 NAMES = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5']
 LOOK_FLOOR = [0.0, -0.35, 1.6, 1.6, 0.0]       # SRDF group_state look_floor
 TOOL_M = 0.036
@@ -49,6 +57,7 @@ def main():
 
     import rclpy
     from builtin_interfaces.msg import Duration
+    from geometry_msgs.msg import PointStamped
     from rclpy.parameter import Parameter
     from sensor_msgs.msg import JointState
     import tf2_ros
@@ -65,6 +74,9 @@ def main():
     node.create_subscription(JointTrajectory, '/arm_controller/joint_trajectory',
                              lambda m: servo_out.append((now(), max((abs(v) for v in m.points[0].velocities),
                                                                     default=0.0) if m.points else 0.0)), 50)
+    seen = []            # image stamps of red-cube detections / 빨간 큐브 검출의 이미지 시각
+    node.create_subscription(PointStamped, 'cubes/red',
+                             lambda m: seen.append(m.header.stamp.sec + m.header.stamp.nanosec * 1e-9), 10)
 
     def now():
         return node.get_clock().now().nanoseconds / 1e9
@@ -113,7 +125,15 @@ def main():
                 p0 = tip()
                 while time.time() - t_start < 60 and np.linalg.norm(tip() - p0) < 0.03:
                     spin_for(0.05)                        # wait until it is clearly moving / 움직이기 시작
-                set_pose('object_1', wx + 3.0, wy, CUBE_HALF)
+                # Move the cube while spinning: a blocking gz call left /clock unprocessed, so now() afterwards was
+                # stale and the delay read too long (2026-12-14). The last frame that still saw the cube bounds the
+                # removal from the other side. 한글: 옮기는 동안에도 spin(막으면 now()가 옛 값이라 지연이 길게
+                # 잡힘). 큐브가 마지막으로 보인 프레임 시각을 반대쪽 경계로 함께 남긴다.
+                t_before = now()
+                mover = subprocess.Popen(set_pose_cmd('object_1', wx + 3.0, wy, CUBE_HALF),
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                while mover.poll() is None:
+                    rclpy.spin_once(node, timeout_sec=0.01)
                 t_occ = now()
                 hist = [tip(stamped=True)]
                 slow, profile = None, []
@@ -131,6 +151,11 @@ def main():
                     if slow is None and speed < 0.1 * MAX_SPEED:
                         slow = round(ts - t_occ, 3)
                 ss = servo_slow_time(servo_out, t_occ)
+                last_seen = max((t for t in seen if t <= t_occ + 1.0), default=None)
+                ss_seen = None if last_seen is None else servo_slow_time(servo_out, last_seen)
+                row.update(set_pose_sim_s=round(t_occ - t_before, 3),
+                           last_seen_before_s=None if last_seen is None else round(t_occ - last_seen, 3),
+                           last_seen_to_servo_slow_s=None if ss_seen is None else round(ss_seen, 3))
                 row.update(occluded_to_slow_s=slow, occluded_to_servo_slow_s=None if ss is None else round(ss, 3),
                            profile=profile[::3])
             # Keep spinning while the servo runs: blocking here left /tf and /joint_states queued and the final
