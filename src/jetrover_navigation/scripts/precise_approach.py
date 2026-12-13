@@ -274,12 +274,22 @@ def main():
             # Far goals are aborted with START_TOO_FAR; rejection carries no reason.
             return GoalResponse.ACCEPT
 
+        def publish(self, msg):
+            # The context can close between a rclpy.ok() check and publish() (Ctrl-C in another thread): that raised
+            # "publisher's context is invalid" (2026-11-11 sim shutdown). Ignore it only when the context is gone.
+            # 한글: ok() 확인과 publish 사이에 컨텍스트가 닫히면 예외 — 컨텍스트가 닫힌 경우에만 무시한다.
+            try:
+                self.pub.publish(msg)
+            except Exception:
+                if rclpy.ok():
+                    raise
+
         def stop(self):
             # 종료 중(컨텍스트 무효)에는 발행할 수 없다 / cannot publish after the context is shut down
             if not rclpy.ok():
                 return
             for _ in range(3):
-                self.pub.publish(Twist())
+                self.publish(Twist())
 
         def fail(self, handle, result, code, msg):
             """Stop, log and abort with a reason code. 한글: 멈추고 이유 코드와 함께 중단."""
@@ -350,21 +360,41 @@ def main():
                     pos_tol=self.pos_tol, yaw_tol=self.yaw_tol)
                 m = Twist()
                 m.linear.x, m.linear.y, m.angular.z = vx, vy, wz
-                self.pub.publish(m)
+                self.publish(m)
                 time.sleep(period)
             return result
 
-    rclpy.init()
+    # Handle SIGINT/SIGTERM ourselves: rclpy's handler shut the context down first, so the final stop() could not
+    # publish and no zero command left on Ctrl-C (2026-12-14, isolated test: 0 received). 한글: 신호를 직접 처리 —
+    # rclpy 처리기가 컨텍스트를 먼저 닫아 종료 때 정지 명령이 한 번도 나가지 않았다.
+    import signal
+    from rclpy.signals import SignalHandlerOptions
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    signal.signal(signal.SIGINT, interrupt)
+    signal.signal(signal.SIGTERM, interrupt)
     node = PreciseApproach()
-    from rclpy.executors import MultiThreadedExecutor
+    from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
     ex = MultiThreadedExecutor()
     ex.add_node(node)
     try:
-        ex.spin()
-    except KeyboardInterrupt:
+        # spin_once with a timeout: a plain spin() sits in rcl_wait and the Python handler never ran (hung on
+        # Ctrl-C). 한글: 시간 제한 spin_once — spin()은 C 대기에 막혀 신호 처리기가 돌지 않았다.
+        while rclpy.ok():
+            ex.spin_once(timeout_sec=0.1)
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
-        node.stop()
+        node.stop()            # context still valid here / 여기서는 컨텍스트가 아직 유효
+        # Wait until the subscribers acknowledged it: destroying the node right away dropped the zeros in transit
+        # (isolated test 2026-12-14: published, 0 received). 한글: 수신 확인까지 대기(바로 지우면 전송 중 사라졌다).
+        from rclpy.duration import Duration
+        acked = node.pub.wait_for_all_acked(Duration(seconds=0.5))
+        print(f'precise_approach: shutdown, zero command sent (acknowledged {acked})', flush=True)
+        ex.shutdown(timeout_sec=1.0)
         node.destroy_node()
         rclpy.try_shutdown()
 
