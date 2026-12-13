@@ -14,7 +14,7 @@
 1. **설치·설정**: `ros-jazzy-moveit-servo`(호스트, sudo는 사용자), `jetrover_manipulation`에 Servo 설정(`config/servo.yaml`)과 launch(`servo.launch.py`). 출력은 Gazebo의 기존 `arm_controller`(JointTrajectoryController, 실기 브리지와 같은 이름)로.
 2. **축 제한**: 5축 팔에서 x·y·z·pitch 명령이 서로 싸우지 않게 하는 방법을 정해 구현(아래 "설계 위험" 1). 
 3. **키보드 조작 노드**: 키 입력 → `TwistStamped`(planning frame 또는 끝점 frame 선택), 놓으면 0, 속도 상한.
-4. **시각 서보 노드**: `cube_detector.py`의 `cubes/<색>`(PointStamped) → 끝점이 큐브 위 목표 오프셋(기본 0.12 m 위)으로 가도록 비례 제어 → `TwistStamped`. 속도 포화, 도착 판정(오차 1 cm 이내 연속 N회), **검출 끊기면 즉시 0 명령**, 시간 제한.
+4. **시각 서보 노드**: `cube_detector.py`의 `cubes/<색>`(PointStamped) → 끝점이 큐브 위 목표 오프셋(기본 ~~0.12~~ **0.16 m** 위 — 2026-12-14 사용자 결정: 0.12면 손목 카메라-큐브 약 0.2 m로 깊이 최소 거리에 걸려 목표 4.6 cm 앞에서 검출이 끊겼다)으로 가도록 비례 제어 → `TwistStamped`. 속도 포화, 도착 판정(오차 1 cm 이내 연속 N회), **검출 끊기면 즉시 0 명령**, 시간 제한.
 5. **안전**: Servo의 관절 한계 여유·특이점 감속/정지·충돌 검사(자기 충돌 + 바닥) 켜기, 명령 timeout 시 정지, 끝점 작업 영역 상자(벗어나는 방향 명령 차단).
 6. **기록·문서**: 시험 도구, 결과(`docs/benchmarks/sim/`), README, 체크리스트, troubleshooting.
 
@@ -38,5 +38,5 @@
 
 ## 완료 기준
 - 키보드: x·y·z·pitch 각 방향 명령에 끝점이 그 방향으로 움직이고 다른 축 이탈이 작다(수치는 시험 계획). 키를 놓으면 0.5 s 안에 정지. 관절 한계·특이점·충돌 접근 시 감속/정지하고 Gazebo에서 팔이 무언가를 치지 않는다.
-- 시각 서보: 큐브 3자리 × 3회에서 끝점이 목표(큐브 위 0.12 m) 오차 ≤ 2 cm에 도착하고 정지, 검출을 가리면 즉시 정지. 기존 `pick_detected.py`의 집기 단계로 이어 붙여 1회 이상 집기 성공.
+- 시각 서보: 큐브 3자리 × 3회에서 끝점이 목표(큐브 위 0.16 m, 2026-12-14) 오차 ≤ 2 cm에 도착하고 정지, 검출을 가리면 즉시 정지. 기존 `pick_detected.py`의 집기 단계로 이어 붙여 1회 이상 집기 성공.
 - 단위시험(L0), Gazebo 시험(L5-sim) 결과 기록.

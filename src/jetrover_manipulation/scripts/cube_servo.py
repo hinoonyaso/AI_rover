@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # 한글: 색 큐브 시각 서보(S5, prd/moveit-servo.md). cubes/<색>(base_footprint, 큐브 윗면 점)을 저역 통과로 받아
-#       손끝이 큐브 위 offset_z(기본 0.12 m)로 가도록 비례 제어 → /servo_cartesian_bridge/cmd. 도구는 수직 쪽으로
+#       손끝이 큐브 위 offset_z(기본 0.16 m)로 가도록 비례 제어 → /servo_cartesian_bridge/cmd. 도구는 수직 쪽으로
 #       세우되, 관절이 한계에 다가가면 그 관절들이 한계로 덜 가는 숙임 속도를 대신 쓴다. 검출이 lost_s 넘게 끊기면 즉시 0 명령,
 #       오차 arrive_tol 안에 arrive_hold_s 머물면 도착(종료 코드 0), 시간 제한·검출 장기 끊김은 실패(1).
 """Position-based visual servo to a colour cube (S5, prd/moveit-servo.md). Gazebo first.
@@ -25,7 +25,10 @@ import numpy as np
 TOOL_M = 0.036              # fingertip past end_effector_link (pick_detected.py) / 손끝 오프셋
 DEFAULTS = {
     'colour': 'red',
-    'offset_z': 0.12,           # tip above the cube's top surface / 큐브 윗면 위 손끝 높이
+    # 0.12 -> 0.16 (2026-12-14, user decision): at 0.12 the wrist camera is ~0.2 m from the cube, the depth
+    # camera's minimum range, and the detection dropped at 4.6 cm from the goal (Gazebo). 한글: 0.12면 카메라-큐브
+    # 약 0.2 m(깊이 최소 거리)라 목표 4.6 cm 앞에서 검출이 끊겼다 → 0.16(사용자 결정).
+    'offset_z': 0.16,           # tip above the cube's top surface / 큐브 윗면 위 손끝 높이
     'kp': 1.0,                  # 1/s
     'max_speed': 0.03,          # m/s
     'kp_pitch': 0.8,            # 1/s on the tilt from vertical
@@ -33,7 +36,7 @@ DEFAULTS = {
     'joint_limit': 1.67,        # servo.yaml margin 0.03 inside +-1.70 / 관절 한계(여유 포함)
     'joint_soft': 0.15,         # start holding a joint this far from the limit / 한계 앞 이 거리부터 정지
     'filter_alpha': 0.3,        # low-pass on the detection / 검출 저역 통과
-    'lost_s': 0.5,
+    'lost_s': 0.25,             # ~4 frames at 15 Hz; was 0.5, too slow for the 0.5 s stop / 15 Hz 약 4프레임
     'lost_abort_s': 5.0,
     'arrive_tol': 0.01,
     'arrive_hold_s': 0.5,

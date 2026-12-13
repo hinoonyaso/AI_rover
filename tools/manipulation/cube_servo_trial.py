@@ -26,12 +26,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'sim'))
 from cube_repeatability import CUBE_HALF, model_pose, robot_from_world, set_pose, world_from_robot  # noqa: E402
-from servo_common import quat_to_matrix  # noqa: E402
+from servo_common import quat_to_matrix, servo_slow_time  # noqa: E402
 
 NAMES = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5']
 LOOK_FLOOR = [0.0, -0.35, 1.6, 1.6, 0.0]       # SRDF group_state look_floor
 TOOL_M = 0.036
-OFFSET_Z = 0.12
+OFFSET_Z = 0.16                                # cube_servo.py default (2026-12-14)
 MAX_SPEED = 0.03                               # cube_servo.py default
 
 
@@ -59,6 +59,10 @@ def main():
     joints = {}
     node.create_subscription(JointState, '/joint_states', lambda m: joints.update(zip(m.name, m.position)), 10)
     arm = node.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 10)
+    servo_out = []       # (sim time, max |joint velocity| Servo commands) / Servo 출력 관절 속도
+    node.create_subscription(JointTrajectory, '/arm_controller/joint_trajectory',
+                             lambda m: servo_out.append((now(), max((abs(v) for v in m.points[0].velocities),
+                                                                    default=0.0) if m.points else 0.0)), 50)
 
     def now():
         return node.get_clock().now().nanoseconds / 1e9
@@ -124,8 +128,16 @@ def main():
                     profile.append((round(ts - t_occ, 3), round(speed, 4)))
                     if slow is None and speed < 0.1 * MAX_SPEED:
                         slow = round(ts - t_occ, 3)
-                row.update(occluded_to_slow_s=slow, profile=profile[::3])
-            out, _ = proc.communicate(timeout=120)
+                ss = servo_slow_time(servo_out, t_occ)
+                row.update(occluded_to_slow_s=slow, occluded_to_servo_slow_s=None if ss is None else round(ss, 3),
+                           profile=profile[::3])
+            # Keep spinning while the servo runs: blocking here left /tf and /joint_states queued and the final
+            # pose read stale (2026-12-14). 한글: 기다리는 동안에도 spin(막으면 끝난 뒤 옛 TF·관절을 읽었다).
+            while proc.poll() is None and time.time() - t_start < 120:
+                spin_for(0.1)
+            if proc.poll() is None:
+                proc.kill()
+            out, _ = proc.communicate(timeout=10)
             line = [ln for ln in out.splitlines() if ln.startswith('CUBE_SERVO ')]
             row['exit_code'] = proc.returncode
             row['servo'] = json.loads(line[-1][len('CUBE_SERVO '):]) if line else None

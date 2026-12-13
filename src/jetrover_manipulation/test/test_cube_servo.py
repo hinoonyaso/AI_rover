@@ -69,8 +69,8 @@ def test_saturate_keeps_direction():
 
 def test_servo_task_points_at_the_goal_above_the_cube():
     rot = np.diag([1.0, -1.0, -1.0])                    # tool straight down / 도구 수직 아래
-    task, err = servo_task((0.25, 0.0, 0.20), rot, 0.0, (0.25, 0.0, 0.03), DEFAULTS)
-    assert err == pytest.approx(0.05)                   # goal z 0.15 / 목표 0.15
+    task, err = servo_task((0.25, 0.0, 0.24), rot, 0.0, (0.25, 0.0, 0.03), DEFAULTS)
+    assert err == pytest.approx(0.05)                   # goal z 0.03 + 0.16 = 0.19 / 목표 0.19
     assert task[2] == pytest.approx(-0.03)              # saturated at max_speed / 포화
     assert task[3] == pytest.approx(0.0)
 
