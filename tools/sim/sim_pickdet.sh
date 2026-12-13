@@ -26,7 +26,16 @@ ros2 launch jetrover_manipulation move_group.launch.py mode:=real use_sim_time:=
 M=$!; sleep 15
 ros2 run jetrover_perception cube_detector.py --ros-args -p use_sim_time:=true $DETARGS > $LOGDIR/pd_det.log 2>&1 &
 D=$!; sleep 4
-cd $LOGDIR && timeout 300 python3 "$ROOT/tools/manipulation/pick_detected.py" red --gripper sim $PICKARGS 2>&1 | grep -vE "^\s*$|QoS"
+# TRACE=1: 큐브 위치를 0.5 s마다, 집기 출력에 시각을 붙여 어느 단계에서 밀리는지 본다(2026-12-14).
+# TRACE=1: log the cube pose every 0.5 s and timestamp the pick output, to see in which phase it moves.
+T=""
+if [ "${TRACE:-0}" = 1 ]; then
+  ( while true; do echo "$(date +%T.%2N) $(gz model -m object_1 -p | grep -A1 XYZ | tail -1)"; sleep 0.5; done ) > $LOGDIR/pd_trace.log 2>&1 &
+  T=$!
+fi
+cd $LOGDIR && timeout 300 python3 -u "$ROOT/tools/manipulation/pick_detected.py" red --gripper sim $PICKARGS 2>&1 | grep --line-buffered -vE "^\s*$|QoS" \
+  | while IFS= read -r l; do [ -n "$T" ] && echo "$(date +%T.%2N) $l" || echo "$l"; done
+[ -n "$T" ] && kill $T 2>/dev/null
 echo "red cube after: $(gz model -m object_1 -p | grep -A1 XYZ | tail -1)"
 [ "${KEEP:-0}" = 1 ] && { echo "kept running (pgids $G $M, detector $D)"; exit 0; }
 kill -INT -- -$D 2>/dev/null; kill -INT -- -$M 2>/dev/null; kill -INT -- -$G 2>/dev/null; sleep 10
