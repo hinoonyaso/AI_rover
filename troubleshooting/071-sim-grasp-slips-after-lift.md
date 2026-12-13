@@ -1,4 +1,4 @@
-# 071 Gazebo 집기: 든 큐브가 옮기는 중 떨어짐 (미해결)
+# 071 Gazebo 집기: 든 큐브가 옮기는 중 떨어짐 (우회: sim 부착)
 
 ## 증상 (2026-12-14)
 - 호스트 Gazebo `pick_detected.py`가 대부분 "lift check: cube still on the floor"로 실패한다(종합 약 4/23, `docs/benchmarks/sim/pick_detected_20261214.md`). 10-18에는 6/6이었다.
@@ -14,7 +14,9 @@
 - 10-18과 무엇이 달라졌는지는 확인하지 못했다. 호스트 gz/ros2_control 패키지는 10-14 이후 그대로다.
 
 ## 해결 / 우회
-- 미해결. 후보는 벤치마크 문서의 "다음"에 적었다(DetachableJoint 부착 / 그리퍼 물리 조정 / 그대로 두기). sim 모델 변경이므로 사용자 결정을 기다린다.
+- 우회(사용자 결정 2026-12-14): DetachableJoint 부착을 넣었다. `sim.launch.py grasp_attach:=true`, `pick_detected.py --attach`(gz 정답으로 큐브가 손가락 사이일 때만), `sim_pickdet.sh` ATTACH=1 기본. 결과 7/7(`docs/benchmarks/sim/pick_detected_20261214.md`).
+- 손가락 물리(쥐는 힘)는 고치지 않았다. 손가락이 큐브에 파고드는 원인 자체는 미해결이다.
+- 함정: 플러그인은 시작하면서 큐브를 붙인다. 기동 직후 detach를 보내지 않으면 로봇이 큐브 세 개에 묶여 기운다.
 
 ## 재발 방지
-- 집기 실패는 "들기 단계 PASS"만 보지 말고 gz 큐브 궤적(`TRACE=1 tools/sim/sim_pickdet.sh`)으로 어느 단계에서 놓치는지 확인한다.
+- 맨손가락 동작을 보려면 `ATTACH=0`. 집기 실패는 "들기 단계 PASS"만 보지 말고 gz 큐브 궤적(`TRACE=1 tools/sim/sim_pickdet.sh`)으로 어느 단계에서 놓치는지 확인한다.
