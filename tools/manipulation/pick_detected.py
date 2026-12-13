@@ -43,6 +43,30 @@ def urdf_path():
     return out
 
 
+def add_floor(rig, floor_z, timeout=10.0):
+    """Add a 2 x 2 m floor slab (top 5 mm under floor_z, base_footprint) to MoveIt's scene. / 바닥 판."""
+    from geometry_msgs.msg import Pose
+    from moveit_msgs.msg import CollisionObject, PlanningScene
+    from moveit_msgs.srv import ApplyPlanningScene
+    from shape_msgs.msg import SolidPrimitive
+    cli = rig.n.create_client(ApplyPlanningScene, 'apply_planning_scene')
+    if not cli.wait_for_service(timeout_sec=timeout):
+        return False
+    obj = CollisionObject(id='floor', operation=CollisionObject.ADD)
+    obj.header.frame_id = 'base_footprint'
+    obj.primitives = [SolidPrimitive(type=SolidPrimitive.BOX, dimensions=[2.0, 2.0, 0.02])]
+    pose = Pose()
+    # Top 5 mm below the floor: the wheel collision cylinders touch z = floor and every state would collide.
+    # 한글: 윗면을 바닥보다 5 mm 아래로 — 바퀴 충돌 원통이 바닥에 닿아 있어 모든 자세가 충돌로 판정된다.
+    pose.position.z = floor_z - 0.005 - 0.01
+    pose.orientation.w = 1.0
+    obj.primitive_poses = [pose]
+    scene = PlanningScene(is_diff=True)
+    scene.world.collision_objects = [obj]
+    fut = cli.call_async(ApplyPlanningScene.Request(scene=scene))
+    return rig.wait(fut, timeout) and fut.result() is not None and fut.result().success
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument('colour', choices=('red', 'green', 'blue'))
@@ -82,6 +106,9 @@ def main():
     ap.add_argument('--place', action='store_true')
     # S6 (checklist 16): start where cube_servo.py stopped (fingertip 0.16 m above the cube) and measure the cube
     # from there instead of going to look_floor first. 한글: 시각 서보가 멈춘 자세에서 바로 재고 집기(S6).
+    # Checklist 15 collision check: MoveIt's scene had no floor, so a plan through the floor was not caught.
+    # 한글: MoveIt 장면에 바닥이 없어 바닥을 뚫는 계획을 못 걸렀다 → 바닥 판을 넣는다(체크리스트 15).
+    ap.add_argument('--no-scene', action='store_true', help='do not add the floor to the MoveIt planning scene')
     ap.add_argument('--from-here', action='store_true',
                     help='skip look_floor before detecting (after cube_servo.py arrived above the cube)')
     ap.add_argument('--scale', type=float, default=0.3)
@@ -105,6 +132,11 @@ def main():
     ns = T.named_states()
     if not rig.move.wait_for_server(timeout_sec=15):
         sys.exit('move_action not available')
+    if not args.no_scene:
+        ok = add_floor(rig, args.floor_z)
+        print(f'  planning scene: floor at z {args.floor_z:+.3f} {"added" if ok else "NOT added"}', flush=True)
+        if not ok:
+            sys.exit('apply_planning_scene failed (use --no-scene to skip)')
     pts, yaws = [], []
     rig.n.create_subscription(PointStamped, f'cubes/{args.colour}',
                               lambda m: pts.append((m.point.x, m.point.y, m.point.z)), 10)
