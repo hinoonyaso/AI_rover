@@ -48,7 +48,7 @@ def setup(context):
     # and shot the cube out of the gripper. Assumed similar to the real servo torque (unmeasured).
     robot_description = ParameterValue(
         Command(['xacro ', xacro_file, ' sim_mode:=true gripper_effort:=2 controllers_file:=',
-                 controllers]),
+                 controllers, ' grasp_attach:=', LaunchConfiguration('grasp_attach').perform(context)]),
         value_type=str)
     sim_time = {'use_sim_time': True}
 
@@ -164,5 +164,8 @@ def generate_launch_description():
         DeclareLaunchArgument('depth_obstacles', default_value='false',
                               description='run sparse_point_cloud '
                                           '(needs config/depth_background_ref_sim.npy)'),
+        # sim 전용 집기 부착(troubleshooting/071). / sim-only grasp attach (DetachableJoint per cube).
+        DeclareLaunchArgument('grasp_attach', default_value='false',
+                              description='true: attach object_1..3 to link5 on /grasp_attach/<model>/attach'),
         OpaqueFunction(function=setup),
     ])

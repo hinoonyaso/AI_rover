@@ -67,6 +67,33 @@
     </plugin>
   </gazebo>
 
+  <!-- Sim-only grasp attach (grasp_attach:=true, 2026-12-14 user decision): the mimic fingers are position-driven and
+       sink into the cube instead of squeezing it, so a lifted cube slipped out while the arm moved
+       (troubleshooting/071). One DetachableJoint per colour cube (object_1 red, object_2 green, object_3 blue) between
+       link5 (gripper_link is fixed to it and merged into it in SDF) and the cube; the pick tool publishes on
+       /grasp_attach/<model>/attach after closing and .../detach on release. It does not test the squeezing force.
+       한글: sim 전용 집기 부착. 손가락이 큐브를 쥐지 못하고 파고들어 옮기는 중 떨어졌다(071). 닫은 뒤 attach,
+       놓을 때 detach 토픽을 보낸다. 쥐는 힘 자체는 시험하지 않는다. 실기 URDF와 무관. -->
+  <xacro:arg name="grasp_attach" default="false"/>
+  <xacro:macro name="grasp_attach" params="model">
+    <gazebo>
+      <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
+        <parent_link>link5</parent_link>
+        <child_model>${model}</child_model>
+        <child_link>body</child_link>
+        <attach_topic>/grasp_attach/${model}/attach</attach_topic>
+        <detach_topic>/grasp_attach/${model}/detach</detach_topic>
+        <output_topic>/grasp_attach/${model}/state</output_topic>
+        <suppress_child_warning>true</suppress_child_warning>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+  <xacro:if value="$(arg grasp_attach)">
+    <xacro:grasp_attach model="object_1"/>
+    <xacro:grasp_attach model="object_2"/>
+    <xacro:grasp_attach model="object_3"/>
+  </xacro:if>
+
   <!-- Mecanum emulation as gz_ros2_control_demos test_mecanum_drive: friction only along the roller diagonal (fdir1),
        none across it (mu2 = 0). X pattern seen from above.
        fdir1 is expressed in base_footprint, NOT base_link (2026-10-19, troubleshooting/047): base_link is lumped into
