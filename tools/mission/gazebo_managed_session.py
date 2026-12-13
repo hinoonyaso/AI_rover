@@ -315,8 +315,10 @@ def main():
                 # 한글: 경광등도 같은 설정(램프를 색으로 찾으므로 위치 오차에 강함, MPPI 점검 설정은 12-03 실패).
                 nav_params = (station_nav_params(directory) if sys.argv[1] in ('inspect_stack_light', 'inspect_tour', *station_kinds)
                               else navigation_nav_params(directory))
+                # precise_approach node on (default): inspection spots and the return leg use the precise-arrival BT
+                # (checklist 9.7, user decision 2026-12-13). 한글: 정밀 접근 노드를 띄운다(점검 지점·복귀는 정밀 도착 BT).
                 nav_command = ['ros2', 'launch', 'jetrover_navigation', 'nav2.launch.py', 'use_sim_time:=true',
-                               f'params_file:={nav_params}', 'precise_approach:=false']
+                               f'params_file:={nav_params}']
                 nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
                                        start_new_session=True)
                 # Fast DDS sometimes drops a lifecycle change_state response ("failed to send response ... client will
@@ -366,6 +368,8 @@ def main():
                     args = [str(ROOT / 'install/jetrover_mission/lib/jetrover_mission/mission_bt_runner')]
                     for sid, x, y, yaw in stations:
                         args += ['--station', f'{sid}={x},{y},{yaw}']
+                    args += ['--nav-bt', str(ROOT / 'install/jetrover_navigation/share/jetrover_navigation/config/'
+                                             'behavior_trees/navigate_to_pose_precise.xml')]
                     args += ['--ros-args', '-p', 'use_sim_time:=true']
                 trial = subprocess.Popen(args, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, start_new_session=True)

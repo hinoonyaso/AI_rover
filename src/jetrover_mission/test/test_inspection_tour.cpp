@@ -92,6 +92,7 @@ public:
     {
       std::lock_guard<std::mutex> lock(mutex);
       nav_goals[id]++;
+      nav_bts.push_back(h->get_goal()->behavior_tree);
     }
     const std::string outcome = next(nav_script, id, "ok");
     auto result = std::make_shared<Nav::Result>();
@@ -148,6 +149,7 @@ public:
   std::atomic<bool> stopping{false};
   std::map<std::string, std::vector<std::string>> nav_script, inspect_script;
   std::map<std::string, int> nav_goals, nav_canceled, inspect_canceled;
+  std::vector<std::string> nav_bts;
 };
 
 bool contains(const std::string & s, const std::string & part) {return s.find(part) != std::string::npos;}
@@ -167,6 +169,21 @@ TEST(InspectionTour, AllStationsJudged)
   EXPECT_EQ(records[1].state, "abnormal");
   EXPECT_EQ(records[2].state, "unknown");          // not confirmed is recorded, never as normal / 확인 불가 기록
   EXPECT_TRUE(contains(out, "{\"kind\": \"a\", \"state\": \"normal\"}")) << out;
+}
+
+TEST(InspectionTour, StationGoalsCarryTheConfiguredBehaviorTree)
+{
+  // 9.7 (2026-12-13): the Gazebo session passes the precise-arrival BT; every station goal carries it.
+  // 한글: 지점 목표마다 설정한 BT(정밀 도착)가 실린다. 기본은 빈 값(Nav2 기본 BT).
+  Harness h;
+  h.ctx->nav_bt = "/tmp/precise.xml";
+  h.run();
+  ASSERT_EQ(h.nav_bts.size(), 3u);
+  for (const auto & bt : h.nav_bts) {EXPECT_EQ(bt, "/tmp/precise.xml");}
+  Harness d;
+  d.run();
+  ASSERT_FALSE(d.nav_bts.empty());
+  EXPECT_EQ(d.nav_bts[0], "");
 }
 
 TEST(InspectionTour, NavigationFailureRetriedOnceThenRecordedAndTourContinues)

@@ -52,6 +52,13 @@ def require_simulation():
 # 한글: 시작 자세. 기본 시작점은 벽 옆(전역 비용 88)이라 복귀 임무는 여유 있는 지점에서 시작한다.
 DEFAULT_START = (1.02, 0.37, 1.45)
 RETURN_START = (1.30, 0.40, 1.45)
+# Precise-arrival BT (checklist 9.2/9.7); resolved from the sourced workspace at import. 한글: 정밀 도착 BT 경로.
+try:
+    from ament_index_python.packages import get_package_share_directory
+    PRECISE_BT = str(Path(get_package_share_directory('jetrover_navigation'))
+                     / 'config/behavior_trees/navigate_to_pose_precise.xml')
+except Exception:  # unit tests without the workspace / 워크스페이스 없는 단위시험
+    PRECISE_BT = ''
 
 
 def start_pose():
@@ -240,11 +247,17 @@ def main():
         if stop_requested():
             emit('canceled', 'canceled_before_goal')
             return
-        legs = [(1.0, 1.45, math.pi / 2, 'gazebo_navigation')]
+        # Precise-arrival BT per leg (checklist 9.7, user decision 2026-12-13): inspection spots and the return to the
+        # start point use navigate_to_pose_precise.xml (Nav2 + precise_approach, ~2 cm instead of ~13 cm, +2-4 s);
+        # plain moves keep the default BT. --no-precise sends every leg with the default BT.
+        # 한글: 구간별 정밀 도착 BT(9.7, 사용자 결정 2026-12-13) — 점검 지점과 출발점 복귀는 정밀 BT(약 13 cm → 2 cm,
+        #       +2~4 s), 단순 이동은 기본 BT. --no-precise면 모두 기본 BT.
+        precise_ok = '--no-precise' not in sys.argv
+        legs = [(1.0, 1.45, math.pi / 2, 'gazebo_navigation', precise_ok and '--inspect' in sys.argv)]
         if inspect_kind:
             from station_observer import station_for
             pose = station_for(inspect_kind)['robot_pose']
-            legs = [(pose['x'], pose['y'], pose['yaw'], 'gazebo_navigation')]
+            legs = [(pose['x'], pose['y'], pose['yaw'], 'gazebo_navigation', precise_ok)]
         if '--return' in sys.argv:
             # The demo point is ~0.2 m from the wall ahead; turning back from there deadlocked:
             # the controller moved, collision_monitor DirStop (LiDAR) stopped it, "Failed to make
@@ -252,21 +265,26 @@ def main():
             # Return missions therefore use an outbound point 0.2 m further from the wall.
             # 한글: 시범 지점은 앞 벽에서 약 0.2 m라 되돌아설 때 DirStop 정지 → 진행 실패 → 대기 재시도가 반복되며
             # 멈췄다. 복귀 임무의 왕복 지점은 벽에서 0.2 m 더 떨어진 곳으로 한다.
-            legs = [(1.0, 1.25, math.pi / 2, 'gazebo_navigation')]
+            legs = [(1.0, 1.25, math.pi / 2, 'gazebo_navigation', False)]
             # Out to the demo point, then back to the spawn pose (start point).
             # 한글: 시범 지점까지 갔다가 시작 지점(출발점)으로 돌아온다.
             # Return to the actual spawn pose (a clear spot for return missions, see RETURN_START).
             # 한글: 실제 시작 자세로 돌아온다(복귀 임무는 여유 있는 시작점에서 출발).
-            legs.append((*RETURN_START, 'gazebo_returning'))
-        def send(x, y, yaw):
+            legs.append((*RETURN_START, 'gazebo_returning', precise_ok))
+        def send(x, y, yaw, precise=False):
             goal = NavigateToPose.Goal()
+            if precise:
+                if not PRECISE_BT:
+                    raise RuntimeError('precise_bt_unavailable')
+                goal.behavior_tree = PRECISE_BT
             goal.pose.header.frame_id = 'map'
             goal.pose.header.stamp = node.get_clock().now().to_msg()
             goal.pose.pose.position.x = x
             goal.pose.pose.position.y = y
             goal.pose.pose.orientation.z = math.sin(yaw / 2)
             goal.pose.pose.orientation.w = math.cos(yaw / 2)
-            print(f'simulation goal: map x={x:.2f} y={y:.2f} yaw={yaw:.3f} rad', flush=True)
+            print(f'simulation goal: map x={x:.2f} y={y:.2f} yaw={yaw:.3f} rad'
+                  + (' (precise arrival)' if precise else ''), flush=True)
             future = client.send_goal_async(goal)
             if not wait(future, 15) or future.result() is None or not future.result().accepted:
                 raise RuntimeError('simulated goal not accepted')
@@ -280,13 +298,13 @@ def main():
             if active['result'] is None or not active['result'].done() or active['result'].result() is None:
                 raise RuntimeError('simulation result or cancellation unconfirmed')
 
-        def drive(x, y, yaw, stage):
+        def drive(x, y, yaw, stage, precise=False):
             """Drive one leg; return (outcome, reason). Pausing cancels the goal but keeps it.
 
             한글: 한 구간을 주행한다. 일시정지는 목표를 취소하되 기억했다가 재개 시 다시 보낸다.
             """
             print('MISSION_STAGE ' + stage, flush=True)
-            send(x, y, yaw)
+            send(x, y, yaw, precise)
             # Leg time is counted in simulation time: on a loaded Jetson Gazebo runs slower than
             # real time and wall-clock limits failed legs that were still progressing (2026-11-22).
             # 한글: 구간 시간은 시뮬레이션 시간으로 센다. 부하가 큰 Jetson에서는 Gazebo가 실시간보다 느려
@@ -357,7 +375,7 @@ def main():
                         deadline = time.monotonic() + 3
                         while time.monotonic() < deadline:
                             rclpy.spin_once(node, timeout_sec=.2)
-                        send(x, y, yaw)
+                        send(x, y, yaw, precise)
                         continue
                     if result.status == GoalStatus.STATUS_ABORTED:
                         return 'failed', 'nav2_aborted'
@@ -370,8 +388,8 @@ def main():
                     return 'failed', 'timeout_cancel_confirmed'
 
         outcome, reason = 'succeeded', 'nav2_succeeded'
-        for x, y, yaw, stage in legs:
-            outcome, reason = drive(x, y, yaw, stage)
+        for x, y, yaw, stage, precise in legs:
+            outcome, reason = drive(x, y, yaw, stage, precise)
             if outcome != 'succeeded':
                 break
         if outcome == 'succeeded' and '--inspect' in sys.argv:

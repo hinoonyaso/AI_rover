@@ -1,7 +1,7 @@
 // mission_bt_runner: run the inspection tour (prd/mission-bt.md B3). 한글: 점검 순회 실행 프로그램.
 //
 //   ros2 run jetrover_mission mission_bt_runner --station gauge_t=1.0,1.45,1.5708 --station valve_t=...
-//        [--tour gauge_t;valve_t] [--tree FILE] [--nav-timeout 180] [--inspect-timeout 60] [--nav-attempts 2]
+//        [--tour gauge_t;valve_t] [--tree FILE] [--nav-bt NavigateToPose.behavior_tree] [--nav-timeout 180] [--inspect-timeout 60] [--nav-attempts 2]
 //
 // stdin lines: cancel | pause | resume (the managed-session protocol); EOF = cancel. /mission/abort (Bool true)
 // = emergency abort. Prints MISSION_STAGE lines and one final "MISSION_RESULT {json}" line.
@@ -80,6 +80,8 @@ int main(int argc, char ** argv)
       if (tour_arg.empty()) {options.tour.push_back(id);}
     } else if (a == "--tour" && has_value) {
       tour_arg = args[++i];
+    } else if (a == "--nav-bt" && has_value) {
+      ctx->nav_bt = args[++i];
     } else if (a == "--tree" && has_value) {
       options.tree_file = args[++i];
     } else if (a == "--nav-timeout" && has_value) {

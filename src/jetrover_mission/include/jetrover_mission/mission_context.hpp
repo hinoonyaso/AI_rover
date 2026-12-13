@@ -41,6 +41,9 @@ public:
   std::map<std::string, StationPose> stations;
   std::atomic<bool> abort_requested{false};
   std::string nav_action{"navigate_to_pose"};
+  // NavigateToPose.behavior_tree for station goals ("" = Nav2 default BT). The Gazebo session passes the
+  // precise-arrival BT (checklist 9.7, 2026-12-13). 한글: 지점 목표의 BT(빈 값 = 기본), Gazebo 세션은 정밀 도착 BT.
+  std::string nav_bt;
   std::string inspect_action{"inspect_station"};
 
   void add_record(StationRecord r)
