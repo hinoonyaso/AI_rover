@@ -315,7 +315,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] 빈 곳 채움(2026-10-16, 합성): 메쉬 구멍 메우기 + 텍스처 바닥 판(`room_lap2_fill`, LiDAR에는 안 보임 — LiDAR 지표 그대로). 벽 채움은 사용자 검토로 뺌
   - [ ] 새 2D 지도(같은 bag으로 slam_toolbox) + 낮은 벽 섞기(가구 아래) — LiDAR-지도 거리 중앙값 ≤ 5 cm 목표
   - [ ] Blender 수작업 정리(단순 충돌 형상) — 사용자
-  - [ ] return_to_start 왕복 지점 (1.00, 1.25) "no valid path" 간헐 실패(2026-12-08 재발, 대시보드 1회·호스트 1/2) — 실패 시점 전역 코스트맵 확인, 왕복 지점을 낮은 상자에서 떨어뜨리기([065](../troubleshooting/065-gazebo-jetson-slow-realtime.md) 끝)
+  - [x] return_to_start 왕복 지점 (1.00, 1.25) "no valid path" 간헐 실패 — 2026-12-14 원인: 지점이 낮은 상자 `object_0` 모서리에서 0.15 m라 로봇 외곽이 상자와 겹침(깊이 카메라가 상자를 그린 회차만 실패). 사용자 결정으로 **(0.70, 1.40)**(벽 0.50·상자 0.48 m)로 옮김 → 호스트 10/10 성공(97~115 s, 재기동 0). [065](../troubleshooting/065-gazebo-jetson-slow-realtime.md) 끝
 
 ### 8.15 Gazebo 회피 주행 정밀도 (PRD `prd/sim-avoidance-precision.md`, 시험 계획 `prd/sim-avoidance-precision-test-plan.md`, 2026-10-18 착수, 결과 `docs/benchmarks/sim/avoidance_precision_20261020.md`)
 목표: 메카넘 옆이동으로 상자를 망설임 없이 짧게 돌아가고, 정밀 접근으로 목표 5 cm 이내 도착. 상자 = `room_lap2_objects.sdf`의 33×22×11 cm(`object_0`).
