@@ -368,7 +368,8 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] 시뮬레이션 메시 복구: 사용자 계정에 Ubuntu arm64 git-lfs 3.4.1 설치, LFS 객체 3개 checkout 및 fsck 통과(2026-11-11).
   - [~] D11 기존 동작 1회: 정밀 접근 시간 초과 2회, 목표 미도달·발 간격 3.33 cm·접촉 0. 느린 Jetson 환경으로 기존 성공 시험과 비교 불가. `docs/benchmarks/navigation/precise_safety_baseline_20261111.md`.
   - [~] D11 기준 재현: tol05 + 정밀 접근 벽시계 120초, 성공 1/1·간격 2.31 cm·접촉 0. 같은 설정 20초 재시험도 성공 1/1·간격 2.22 cm. 오프라인 swept-disc 합성 시험 5개와 읽기 전용 costmap 관찰; 제어 미연결·신선도/오탐/회귀 미검증. 상세 `docs/benchmarks/navigation/precise_safety_baseline_20261111.md`.
-  - [ ] 정밀 접근 종료 시 ROS context 무효 publish 예외 조사(2026-11-11 시뮬레이션 종료 중).
+  - [x] 정밀 접근 종료 시 ROS context 무효 publish 예외 조사(2026-11-11 시뮬레이션 종료 중). 868429d로 수정, 12-14 sim 70여 회 로그에서 Traceback/RCLError 0.
+  - [~] sim 가드(반경 0.30 m 원) 반복 시험(2026-12-14): 발 간격 2→7~8 cm, 접촉 0이지만 D11/D12 0/20 도달, 정상 회귀 S2 0/20·S4 2/20·D7 2/10(가드 끔은 전부 성공) → **회귀 실패**, 원 외접 과보수(추정). 다음 방향(사각 footprint/반경 축소/감속) 사용자 결정 대기. `docs/benchmarks/navigation/precise_guard_sim_20261214.md`.
   - [~] 시뮬레이션 전용 기본 꺼짐 가드 구현: D11/D12 각각 1회 차단(9104), 간격 8.23/7.59 cm·접촉 0; S1 1회 성공(오차 1.80 cm); 지도 누락 9105 + 0 속도 ROS 시험 통과. 반복·시간/TF 오류·동적 장애물 및 정상 회귀 미완료.
   - [ ] 발·장애물 시나리오와 정상 주행 회귀 시뮬레이션, 결과 기록.
   - [ ] 별도 승인 후 실기 검증과 공식 반영 여부 결정.
