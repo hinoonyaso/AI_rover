@@ -231,7 +231,10 @@ def main():
             super().__init__('servo_cartesian_bridge')
             self.declare_parameter('servo', '/servo_node')
             self.declare_parameter('rate_hz', 50.0)
-            self.declare_parameter('cmd_timeout_s', 0.2)
+            # 0.2 -> 0.1 (2026-12-14): Servo stopped commanding 0.38-0.41 s after the input stopped (0.2 here +
+            # ~0.2 in Servo); stops are judged on Servo's output (user decision). Inputs publish at 50 Hz.
+            # 한글: 0.2 → 0.1 — 입력이 끊긴 뒤 Servo 출력 정지까지 0.38~0.41 s였다(정지 판정은 Servo 출력 기준, 사용자 결정).
+            self.declare_parameter('cmd_timeout_s', 0.1)
             self.declare_parameter('damping', 0.02)
             self.declare_parameter('max_joint_speed', 0.5)
             self.declare_parameter('guard_enabled', True)

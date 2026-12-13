@@ -22,7 +22,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from servo_common import quat_to_matrix, task_twist  # noqa: E402
+from servo_common import quat_to_matrix, servo_slow_time, task_twist  # noqa: E402
 
 NAMES = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5']
 TOOL_M = 0.036
@@ -221,7 +221,11 @@ def main():
                     'speed_last_0_5s': None if end_speed is None else round(end_speed, 4),
                     'guard_limits': lim, 'cond_max': max(conds) if conds else None,
                     'servo_codes': sorted(set(codes[c0:])),
-                    'slow_after_s': slow_after, 'stop_profile': profile[::3],
+                    'slow_after_s': slow_after,
+                    'servo_slow_s': None if not (case.get('abrupt') or k == len(case['phases']) - 1) else (
+                        None if servo_slow_time(servo_out, last_cmd) is None
+                        else round(servo_slow_time(servo_out, last_cmd), 3)),
+                    'stop_profile': profile[::3],
                     'servo_cmd_profile': [(round(t - last_cmd, 3), round(v, 4)) for t, v in servo_out
                                           if last_cmd - 0.1 <= t <= last_cmd + 1.5][::3]})
             row = {'case': name, 'run': run + 1, 'start': case['start'], 'phases': phase_rows}

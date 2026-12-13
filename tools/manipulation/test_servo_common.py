@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from servo_common import (clamp_task, key_task, pitch_axis, quat_to_matrix,  # noqa: E402
+from servo_common import (clamp_task, key_task, pitch_axis, quat_to_matrix, servo_slow_time,  # noqa: E402
                           task_twist, tool_pitch)
 
 
@@ -53,6 +53,17 @@ class ServoCommonTests(unittest.TestCase):
         level = rot_about([0, 1, 0], math.pi / 2)                           # tool z along +x / 수평
         self.assertAlmostEqual(tool_pitch(level), 0.0, places=6)
         np.testing.assert_allclose(quat_to_matrix(0, 0, 0, 1), np.eye(3))
+
+
+
+class TestServoSlowTime(unittest.TestCase):
+    def test_time_to_ten_percent_of_the_level(self):
+        samples = [(t / 100, 0.2) for t in range(0, 100)] + [(1.0 + t / 100, 0.2 * (1 - t / 30)) for t in range(40)]
+        self.assertAlmostEqual(servo_slow_time(samples, 1.0), 0.275, delta=0.011)   # 10 % at 0.27~0.28
+
+    def test_none_without_motion_or_stop(self):
+        self.assertIsNone(servo_slow_time([(0.5, 0.0), (1.2, 0.0)], 1.0))
+        self.assertIsNone(servo_slow_time([(t / 10, 0.2) for t in range(20)], 1.0))
 
 
 if __name__ == '__main__':

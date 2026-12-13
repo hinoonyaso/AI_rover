@@ -66,3 +66,21 @@ def tool_pitch(rotation):
     """Angle (rad) of the tool axis below horizontal: 0 level, +pi/2 straight down. / 도구 숙임 각."""
     tool_z = np.asarray(rotation)[:, 2]
     return math.asin(max(-1.0, min(1.0, -tool_z[2])))
+
+
+def servo_slow_time(samples, t_ref, frac=0.1, window=0.5):
+    """Seconds from t_ref until Servo's commanded joint speed drops below frac of its level before t_ref.
+
+    samples: [(sim time, max |joint velocity| of the first point Servo sent)]. The level is the median over
+    `window` s before t_ref. Stop criterion of S3/S4 (user decision 2026-12-14: judged on Servo's output; the
+    Gazebo joints then trail the position command by ~0.5 s). Returns None if it never drops.
+    한글: Servo 출력 관절 속도가 t_ref 직전 수준의 frac 아래로 떨어지기까지의 시간(S3·S4 정지 기준, 사용자 결정).
+    """
+    before = sorted(v for t, v in samples if t_ref - window <= t <= t_ref)
+    if not before or before[len(before) // 2] <= 0:
+        return None
+    level = before[len(before) // 2]
+    for t, v in sorted(samples):
+        if t >= t_ref and v < frac * level:
+            return t - t_ref
+    return None

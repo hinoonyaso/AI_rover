@@ -27,7 +27,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from servo_common import quat_to_matrix, tool_pitch  # noqa: E402
+from servo_common import quat_to_matrix, servo_slow_time, tool_pitch  # noqa: E402
 
 # key -> (axis index, sign, scale-down presses, start joints j1..j5) — start poses from S2 (2026-12-09)
 # 한글: 키 → (축, 부호, 속도 배율 낮춤 횟수, 시작 관절). z+·숙임+는 S2처럼 느리게(배율 0.75 / 0.5).
@@ -73,6 +73,11 @@ def main():
         ang = math.sqrt(m.twist.angular.x ** 2 + m.twist.angular.y ** 2 + m.twist.angular.z ** 2)
         cmds.append((time.time(), lin, ang))
     node.create_subscription(TwistStamped, '/servo_cartesian_bridge/cmd', cmd_cb, 50)
+    servo_out = []   # (sim time, max |joint velocity| Servo commands) — S3 stop criterion / Servo 출력 속도
+    node.create_subscription(JointTrajectory, '/arm_controller/joint_trajectory',
+                             lambda m: servo_out.append((node.get_clock().now().nanoseconds / 1e9,
+                                                         max((abs(v) for v in m.points[0].velocities), default=0.0)
+                                                         if m.points else 0.0)), 50)
     arm = node.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 10)
 
     def spin_wall(s):
@@ -177,6 +182,10 @@ def main():
                        'release_to_stop_s': None if t_stop is None else round(t_stop, 2),
                        'release_to_stop_sim_s': None if s_stop is None else round(s_stop, 2),
                        'release_to_slow_sim_s': None if s_slow is None else round(s_slow, 2),
+                       # S3 criterion since 2026-12-14 (user decision): Servo's commanded joint speed < 10 % /
+                       # 한글: S3 판정(사용자 결정) — Servo 출력 관절 속도가 10 % 미만이 되기까지(시뮬 시간)
+                       'release_to_servo_slow_sim_s': (None if servo_slow_time(servo_out, s_rel) is None
+                                                       else round(servo_slow_time(servo_out, s_rel), 3)),
                        'rtf_hold': round((s_rel - s0) / max(t_rel - t0, 1e-3), 2) if mode == 'hold' else None,
                        'max_lin_cmd': round(max((c[1] for c in cmds), default=0.0), 4),
                        'max_ang_cmd': round(max((c[2] for c in cmds), default=0.0), 4),
