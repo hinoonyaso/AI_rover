@@ -8,7 +8,7 @@ move_group_name: arm                 # SRDF group: base_link -> end_effector_lin
 # Host Gazebo runs at ~0.45 real-time, so the loop and the latency allowance are relaxed.
 # 한글: 호스트 Gazebo 실시간 비율 약 0.45 → 주기와 지연 여유를 넉넉히.
 publish_period: 0.02                 # 50 Hz
-max_expected_latency: 0.2
+max_expected_latency: 0.1           # 0.2 -> 0.1 (2026-12-13, 사용자 결정): Servo는 점 시각을 지금+이 값으로 찍어 그만큼 늦게 반영된다. 0.2에서 이동 0.69~0.82, 0.1에서 0.84~0.92·경고 0 (docs/benchmarks/sim/moveit_servo_20261209.md). 시뮬 기준 — 실기 팔 연결 시 지연 재측정 / sim value, re-measure for the real arm
 incoming_command_timeout: 0.2        # stop when the input stops / 입력이 끊기면 정지
 
 command_in_type: speed_units         # m/s and rad/s
