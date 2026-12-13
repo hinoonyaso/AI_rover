@@ -267,7 +267,10 @@ def main():
     # 바닥 높이로 잡혀 성공을 실패로 판정했다(2026-10-18, 너무 가까워 깊이가 바닥 쪽으로 섞임 추정).
     # Detections near the body front are the cube in the gripper (seen at (0.137, -0.058) at floor
     # height on the robot: too close for depth, presumably mixed with the floor behind it).
-    left = [p for p in pts if p[2] < 0.06 and p[0] > 0.18]
+    # 0.18 -> 0.16 (2026-12-14): a cube pushed back to x 0.177 m by the fingers was dropped by 0.18 and gave a false
+    # PICKED (Gazebo b_noscene). The held cube on the robot was at 0.137, still excluded.
+    # 한글: 손가락에 밀려 x 0.177 m에 놓인 큐브를 0.18 기준이 빼서 거짓 PICKED(Gazebo). 실기 든 큐브 0.137은 계속 제외.
+    left = [p for p in pts if p[2] < 0.06 and p[0] > 0.16]
     where = np.round(np.median(np.array(left), axis=0)[:2], 3).tolist() if left else None
     step(len(left) < 2, f'lift check: cube still on the floor at {where} ({len(left)}/{len(pts)})')
     print(f'PICKED {args.colour} (not on the floor in 5 s; {len(pts)} detections in total)', flush=True)
