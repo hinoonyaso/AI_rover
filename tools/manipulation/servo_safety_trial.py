@@ -83,6 +83,10 @@ def main():
     node.create_subscription(String, '/servo_cartesian_bridge/guard', lambda m: guards.append(json.loads(m.data)), 10)
     pub = node.create_publisher(TwistStamped, '/servo_cartesian_bridge/cmd', 10)
     arm = node.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 10)
+    servo_out = []       # (sim time, max |joint velocity| of the first point Servo sends) / Servo 출력 관절 속도
+    node.create_subscription(JointTrajectory, '/arm_controller/joint_trajectory',
+                             lambda m: servo_out.append((now(), max((abs(v) for v in m.points[0].velocities),
+                                                                    default=0.0) if m.points else 0.0)), 10)
     setp = node.create_client(SetParameters, '/servo_cartesian_bridge/set_parameters')
 
     def now():
@@ -217,7 +221,9 @@ def main():
                     'speed_last_0_5s': None if end_speed is None else round(end_speed, 4),
                     'guard_limits': lim, 'cond_max': max(conds) if conds else None,
                     'servo_codes': sorted(set(codes[c0:])),
-                    'slow_after_s': slow_after, 'stop_profile': profile[::3]})
+                    'slow_after_s': slow_after, 'stop_profile': profile[::3],
+                    'servo_cmd_profile': [(round(t - last_cmd, 3), round(v, 4)) for t, v in servo_out
+                                          if last_cmd - 0.1 <= t <= last_cmd + 1.5][::3]})
             row = {'case': name, 'run': run + 1, 'start': case['start'], 'phases': phase_rows}
             print(json.dumps(row), flush=True)
             if args.json:
