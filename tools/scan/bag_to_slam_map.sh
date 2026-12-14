@@ -1,0 +1,23 @@
+#!/bin/bash
+# Build a 2D occupancy map from a recorded scan bag with slam_toolbox (host, checklist 8.14 "새 2D 지도").
+# Replays only /scan /tf /tf_static with --clock into slam_toolbox (project params, sim time) in an isolated
+# ROS domain, then saves <out>/map.{pgm,yaml}. The bag must have odom->base_footprint and no map frame.
+# 한글: 녹화 bag의 /scan·/tf만 재생해 slam_toolbox로 2D 지도를 만든다(격리 도메인 88, sim 시간). 로봇 불필요.
+# Usage: tools/scan/bag_to_slam_map.sh ~/scans/room1_20261014_012113 out_dir [rate]
+set -u
+BAG=$1; OUT=$2; RATE=${3:-1.0}
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+mkdir -p "$OUT"
+source /opt/ros/jazzy/setup.bash
+export ROS_DOMAIN_ID=88 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+set -m
+ros2 launch slam_toolbox online_async_launch.py \
+  slam_params_file:="$ROOT/src/jetrover_navigation/config/slam_toolbox_online_async.yaml" use_sim_time:=true \
+  > "$OUT/slam.log" 2>&1 &
+S=$!
+trap 'kill -INT -- -$S 2>/dev/null; sleep 3; kill -KILL -- -$S 2>/dev/null' EXIT
+sleep 8
+ros2 bag play "$BAG" --clock --rate "$RATE" --topics /scan /tf /tf_static > "$OUT/play.log" 2>&1
+sleep 10   # last map update (map_update_interval 2 s) / 마지막 지도 갱신 대기
+ros2 run nav2_map_server map_saver_cli -f "$OUT/map" --ros-args -p use_sim_time:=true > "$OUT/save.log" 2>&1
+ls -l "$OUT"/map.*
