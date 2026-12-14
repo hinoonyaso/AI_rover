@@ -4,9 +4,9 @@
 # ROS domain, then saves <out>/map.{pgm,yaml}. The bag must have odom->base_footprint and no map frame.
 # 한글: 녹화 bag의 /scan·/tf만 재생해 slam_toolbox로 2D 지도를 만든다(격리 도메인 88, sim 시간). 로봇 불필요.
 # Usage: tools/scan/bag_to_slam_map.sh ~/scans/room1_20261014_012113 out_dir [rate]
-set -u
 BAG=$1; OUT=$2; RATE=${3:-1.0}
-ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+# ROOT = workspace with src/jetrover_navigation (host copies of tools/ live in ~/scans/tools, so pass ROOT=~/AI_rover)
+ROOT=${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 mkdir -p "$OUT"
 source /opt/ros/jazzy/setup.bash
 export ROS_DOMAIN_ID=88 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
