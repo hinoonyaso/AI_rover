@@ -19,5 +19,9 @@ trap 'kill -INT -- -$S 2>/dev/null; sleep 3; kill -KILL -- -$S 2>/dev/null' EXIT
 sleep 8
 ros2 bag play "$BAG" --clock --rate "$RATE" --topics /scan /tf /tf_static > "$OUT/play.log" 2>&1
 sleep 10   # last map update (map_update_interval 2 s) / 마지막 지도 갱신 대기
-ros2 run nav2_map_server map_saver_cli -f "$OUT/map" --ros-args -p use_sim_time:=true > "$OUT/save.log" 2>&1
+# slam_toolbox 자체 저장 서비스(재생이 끝나 /clock이 멈추면 sim 시간 map_saver가 /map을 못 받는 경우가 있었다, 2026-12-15).
+# Save through slam_toolbox itself: map_saver with sim time sometimes failed once /clock stopped.
+ros2 service call /slam_toolbox/save_map slam_toolbox/srv/SaveMap "{name: {data: '$OUT/map'}}" > "$OUT/save.log" 2>&1
+[ -f "$OUT/map.yaml" ] || ros2 run nav2_map_server map_saver_cli -f "$OUT/map" --ros-args -p use_sim_time:=false \
+  -p map_subscribe_transient_local:=true >> "$OUT/save.log" 2>&1
 ls -l "$OUT"/map.*
