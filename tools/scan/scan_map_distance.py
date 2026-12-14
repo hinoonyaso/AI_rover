@@ -101,6 +101,12 @@ def main():
     ap.add_argument('--model', default='jetrover')
     ap.add_argument('--start', type=float, nargs=3, default=(1.02, 0.37, 1.449),
                     help='pose to return the robot to at the end (sim start)')
+    ap.add_argument('--at', type=float, nargs=3, action='append', metavar=('X', 'Y', 'YAW_DEG'),
+                    help='fixed pose(s) instead of random ones (repeatable)')
+    ap.add_argument('--probe', type=float, nargs=2, action='append', metavar=('X', 'Y'),
+                    help='report the nearest scan endpoint to this map point (repeatable)')
+    ap.add_argument('--both', action='store_true',
+                    help='also report map cell -> nearest endpoint (walls the LiDAR does not see)')
     a = ap.parse_args()
     walls = [load(s) for s in a.maps]
     first = MapClearance(a.maps[0].partition(':')[0])
@@ -114,6 +120,8 @@ def main():
             poses.append((x, y, rng.uniform(-math.pi, math.pi)))
         if len(poses) >= a.poses:
             break
+    if a.at:
+        poses = [(x, y, math.radians(yd)) for x, y, yd in a.at]
     rclpy.init()
     p = Probe(a.world, a.model)
     pts, used = [], 0
@@ -152,6 +160,17 @@ def main():
         d = nearest_dist(w, allpts)
         print(f'{spec}: median {np.median(d) * 100:.1f} cm, p90 {np.percentile(d, 90) * 100:.1f} cm, '
               f'within 10 cm {np.mean(d <= 0.10) * 100:.0f} %, PASS(median<=5cm)={np.median(d) <= 0.05}')
+        if a.both:
+            # 반대 방향: 보이는 범위(끝점 1.5 m 이내) 지도 칸 -> 가장 가까운 끝점 / reverse, cells near the seen area
+            near = nearest_dist(allpts, w)
+            seen = near <= 1.5
+            print(f'   reverse (map cells within 1.5 m of endpoints): n={int(seen.sum())}, '
+                  f'median {np.median(near[seen]) * 100:.1f} cm, p90 {np.percentile(near[seen], 90) * 100:.1f} cm, '
+                  f'> 15 cm {np.mean(near[seen] > 0.15) * 100:.0f} %')
+    for px, py in a.probe or []:
+        d = np.hypot(allpts[:, 0] - px, allpts[:, 1] - py)
+        i = int(np.argmin(d))
+        print(f'probe ({px}, {py}): nearest endpoint {d[i] * 100:.1f} cm at ({allpts[i, 0]:.2f}, {allpts[i, 1]:.2f})')
     return 0
 
 
