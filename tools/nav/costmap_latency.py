@@ -116,9 +116,11 @@ def summary(values):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--world', default='jetrover_room')
-    ap.add_argument('--target', type=float, nargs=2, default=(0.95, 1.03),
-                    help='map x y of the teleported model (0.65 m ahead, 0.15 m left of the S start)')
-    ap.add_argument('--radius', type=float, default=0.15, help='lethal search radius around the target, m')
+    # (0.95, 1.03) 첫 시도는 정지 상자 object_0 모서리에서 0.17 m라 반경 안에 늘 lethal이 있어 무효(2026-12-14).
+    # first try (0.95, 1.03) sat 0.17 m from the static box corner: always lethal, invalid
+    ap.add_argument('--target', type=float, nargs=2, default=(0.80, 1.00),
+                    help='map x y of the teleported model (0.6 m ahead, 0.3 m left of the S start; box 0.27 m)')
+    ap.add_argument('--radius', type=float, default=0.12, help='lethal search radius around the target, m')
     ap.add_argument('--repeats', type=int, default=5)
     ap.add_argument('--models', nargs='+', default=['person_0', 'dyn_box'])
     ap.add_argument('--timeout', type=float, default=20.0, help='wall seconds per marking/clearing wait')
@@ -155,7 +157,14 @@ def main():
             print('published_footprint: none received')
         for model in a.models:
             mark_sim, mark_wall, clear_sim, clear_wall, misses = [], [], [], [], 0
+            baseline_bad = 0
             for _ in range(a.repeats):
+                # 기준: 순간이동 전 목표 주변에 lethal이 없어야 측정이 유효 / baseline must be free
+                p.spin_for(1.0)
+                last = p.grids[-1][2] if p.grids else None
+                if last is None or lethal_near(last, *p.to_frame(last.header.frame_id, *a.target), a.radius):
+                    baseline_bad += 1
+                    continue
                 idx, t_sim, t_wall = len(p.grids), p.now_s(), time.monotonic()
                 p.set_pose(model, *a.target)
                 got = wait_for(p, idx, t_sim, t_wall, a.target, a.radius, True, a.timeout)
@@ -177,7 +186,7 @@ def main():
             print(f'== {model} (target {a.target}, radius {a.radius})')
             print(f'marking  sim s: {summary(mark_sim)} | wall s: {summary(mark_wall)}')
             print(f'clearing sim s: {summary(clear_sim)} | wall s: {summary(clear_wall)}')
-            print(f'timeouts: {misses}')
+            print(f'timeouts: {misses}, skipped (lethal before teleport): {baseline_bad}')
         return 0
     finally:
         p.destroy_node()
