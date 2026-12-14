@@ -24,7 +24,7 @@
 | 로봇 준비 | 배터리 기준 이상, IMU·LiDAR·깊이 장애물 점 수신(대시보드 기준과 동일), 팔 홈 자세, collision_monitor active, 진행 중 임무 없음 |
 | 출발점·목표 여유 | 출발점 저장·목표 수락 시 LiDAR에 보이는 장애물까지 0.40 m 이상(`tools/nav/goal_clearance.py`, 저장 지도/현재 LiDAR). 미달이면 거부·안내 — 벽 가까운 지점은 DirStop 교착으로 수 분 멈춘 뒤 실패(troubleshooting/065) |
 | 미해결 안전 이슈 | 낮은 장애물 측면 접촉(`troubleshooting/061`)처럼 실기 주행을 중단시킨 이슈가 열려 있으면 해당 임무 유형 차단 |
-| 확인 | 해석 결과를 화면과 스피커로 되읽고 30초 안에 확인. **실기는 대시보드 버튼 확인만** 허용할지 음성 확인도 허용할지 결정 필요(아래 질문) |
+| 확인 | 해석 결과를 화면과 스피커로 되읽고 30초 안에 확인. **2026-12-14 결정(사용자가 권장안 위임): 실기는 대시보드 버튼 확인만**. 음성 "확인"은 거부하고 요청을 남긴다. 확인 시점에 게이트를 다시 검사한다 |
 | 취소 | 항상 허용, 로컬 처리(클라우드·STT 서버 장애와 무관하게 대시보드 버튼은 동작) |
 
 ## 명령 해석
@@ -50,3 +50,20 @@
 - 임무 종류 `gazebo / return_to_start`(`mission_contract.py`), 시험 스크립트 `gazebo_nav_trial.py --return`(구간별 주행, stdin `pause`/`resume`/`cancel`), 관리 세션 명령 전달, 단계 `gazebo_returning`/`gazebo_paused` 기록(`mark_gazebo_motion`).
 - API `POST /api/missions/{id}/pause|resume`(운영자, 주행 중·일시정지 단계에서만), 임무 화면 일시정지/계속 버튼.
 - 음성 의도 `return_home`(확인 필요), `pause`, `resume`, `end`(`voice_intent.py`, `robot_voice.py`).
+
+## V2 게이트 구현 (2026-12-14, L0)
+- `tools/ops/backend/real_mission_gate.py`: 순수 판정 코드. 입력은 모두 인자로 받는다.
+  - 허용 스위치: `ArmSwitch`, 600 s가 지나면 자동으로 꺼진다.
+  - 로봇 준비: 배터리 ≥ 10.3 V, IMU·LiDAR·깊이 장애물 점 ≤ 1 s, 상태 스냅샷 < 3 s, 팔 joint1~4가 `arm_home_pose_rad` ±0.10 rad, `collision_monitor` active, 진행 중 임무 없음.
+  - 여유: `goal_clearance.MapClearance` ≥ 0.40 m. 좌표가 없거나 계산하지 못하면 거부한다.
+  - 미해결 이슈: `real_safety_issues.json`. 지금은 061·056이 열려 있어 `return_to_start`·`navigate_demo`를 막는다. 파일을 못 읽으면 전부 막는다.
+  - 모든 사유를 한꺼번에 돌려준다.
+- 연결:
+  - `RobotVoice`: 스위치가 켜져 있을 때만 "출발점으로"를 실기 요청으로 본다. 꺼져 있으면 기존 Gazebo 경로 그대로다.
+  - 게이트를 모두 통과하면 버튼 확인 전용 대기 요청을 만든다.
+  - 버튼 확인 때 게이트를 다시 검사한다. 통과해도 **실기 실행 경로가 없어(승인 전) 실행 0회**다.
+  - API: `GET/POST /api/voice/real-arm[/on|off]`(쓰기는 운영자만). 화면은 로봇 마이크 패널의 스위치다.
+- 실기 출발점 파일(`~/.local/share/jetinspect-ops/real_start_point.json`)은 "V2 실기 출발점 저장" 단계에서 만든다. 지금은 없어서 여유 게이트가 항상 거부한다.
+- 시험: `tools/ops/test_real_mission_gate.py` 13개(게이트별 거부, 만료, 확인 재검사, 음성 확인 거부, 실행 0회). 기존 음성 시험과 함께 45개가 통과했다.
+- 운영 대시보드에 반영하려면 서비스를 재시작해야 한다. 별도 확인이 필요해 하지 않았다.
+

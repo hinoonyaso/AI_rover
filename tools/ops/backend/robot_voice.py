@@ -150,8 +150,13 @@ class RobotVoice:
     """
 
     def __init__(self, *, missions, status, knowledge, transcribe, motion=None, places=None, memory=None,
-                 open_serial=None, record=None, speak=None, beep=None, clock=time.monotonic):
+                 open_serial=None, record=None, speak=None, beep=None, clock=time.monotonic,
+                 real_switch=None, real_gate=None):
         self.missions, self.status, self.knowledge = missions, status, knowledge
+        # V2 real-robot gate (real_mission_gate): real_switch = ArmSwitch, real_gate(kind) -> {'ok', 'failures'}.
+        # While the switch is armed, "출발점으로" is a real-robot request; otherwise it stays Gazebo.
+        # 한글: 실기 허용 스위치가 켜져 있을 때만 복귀 요청을 실기 요청으로 본다(말로 모드를 바꾸지 않음).
+        self.real_switch, self.real_gate = real_switch, real_gate
         # places(question) -> {'answer': ...} (semantic map), memory(question) -> {'answer': ...} (robot memory).
         # 한글: 장소 조회·기억 조회 함수(조회 전용).
         self.places, self.memory = places, memory
@@ -388,6 +393,8 @@ class RobotVoice:
             if active is None:
                 return '임무 저장소에 연결되지 않았습니다.'
             return f'진행 가능한 모의 임무가 {len(active)}개 있습니다.' if active else '진행 중인 모의 임무가 없습니다.'
+        if intent == 'return_home' and self.real_switch is not None and self.real_switch.state()['armed']:
+            return self._real_request('return_to_start', '실기 출발점 복귀')
         if intent == 'return_home':
             if self._gazebo_mission(('gazebo_preparing', 'gazebo_navigation', 'gazebo_returning', 'gazebo_paused')):
                 return '이미 진행 중인 주행 임무가 있습니다.'
@@ -408,17 +415,58 @@ class RobotVoice:
             return '모의 임무를 취소할까요? 다시 호출한 뒤 확인이라고 말하거나 화면에서 확인해 주세요.'
         return '지원하지 않는 요청입니다. 상태 조회, 문서 질문, 모의 점검만 할 수 있습니다.'
 
+    def _real_request(self, kind, label):
+        """Run every V2 gate; only a full pass creates a button-only pending request.
+
+        한글: V2 게이트를 모두 검사하고, 전부 통과할 때만 버튼 확인 전용 대기 요청을 만든다.
+        """
+        from real_mission_gate import spoken_refusal
+        if self.real_gate is None:
+            return '실기 안전 게이트를 사용할 수 없어 거부합니다.'
+        try:
+            result = self.real_gate(kind)
+        except Exception:  # noqa: BLE001 - gate failure refuses / 게이트 오류는 거부
+            return '실기 안전 게이트를 검사하지 못해 거부합니다.'
+        if not result.get('ok'):
+            self._log(event='real_refused', kind=kind,
+                      gates=sorted({f['gate'] for f in result.get('failures', [])}))
+            return spoken_refusal(result)
+        self._set_pending({'kind': 'real', 'mission_kind': kind, 'button_only': True,
+                           'label': f'{label} (실기, 화면 버튼으로만 확인)'})
+        return f'{label}을 요청했습니다. 실제 로봇이 움직이는 요청이라 화면의 확인 버튼으로만 진행할 수 있습니다.'
+
     def _set_pending(self, action):
         action['deadline'] = self.clock() + PENDING_SECONDS
         with self.lock:
             self.pending = action
 
-    def confirm(self):
-        """Execute the pending simulated mission action once. / 대기 중인 모의 임무 동작을 한 번 실행."""
+    def confirm(self, source='voice'):
+        """Execute the pending simulated mission action once. / 대기 중인 모의 임무 동작을 한 번 실행.
+
+        source is 'voice' or 'button'; real-robot requests accept only 'button' (V2 gate).
+        한글: 실기 요청은 버튼 확인만 받는다. 음성 확인이면 요청을 그대로 두고 거부한다.
+        """
         with self.lock:
-            action, self.pending = self.pending, None
+            action = self.pending
+            if action and action.get('button_only') and source != 'button':
+                return '실제 로봇 요청은 음성으로 확인할 수 없습니다. 화면의 확인 버튼을 눌러 주세요.'
+            self.pending = None
         if not action or self.clock() > action['deadline']:
             return '확인할 요청이 없습니다.'
+        if action['kind'] == 'real':
+            # Re-check every gate at confirmation time (switch may have expired, robot moved...).
+            # 한글: 확인 시점에 게이트를 다시 검사한다.
+            from real_mission_gate import spoken_refusal
+            try:
+                result = self.real_gate(action['mission_kind'])
+            except Exception:  # noqa: BLE001
+                return '실기 안전 게이트를 검사하지 못해 거부합니다.'
+            if not result.get('ok'):
+                return spoken_refusal(result)
+            # V2 real execution needs a separate approval; nothing is sent to the robot.
+            # 한글: 실기 실행 경로는 별도 승인 후 만든다. 로봇에는 아무 명령도 보내지 않는다.
+            self._log(event='real_gate_passed', kind=action['mission_kind'])
+            return '모든 안전 게이트를 통과했지만 실기 실행 경로는 아직 승인 전이라 실행하지 않았습니다.'
         manager = self.missions()
         if manager is None:
             return '임무 저장소에 연결되지 않았습니다.'

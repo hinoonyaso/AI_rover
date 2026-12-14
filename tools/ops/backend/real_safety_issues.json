@@ -1,0 +1,11 @@
+{
+  "_comment": "V2 실기 게이트: open=true인 이슈는 blocks의 실기 임무 유형을 막는다('*' = 전부). 해결되면 사용자 확인 후 open=false로 바꾸고 근거 문서를 note에 적는다. Read by real_mission_gate.load_issues; unreadable file blocks everything.",
+  "issues": [
+    {"id": "061", "open": true, "blocks": ["return_to_start", "navigate_demo"],
+     "title": "바닥 필터 TF 지연·깊이 장애물 데이터 중단, 낮은 장애물 측면 접촉",
+     "note": "troubleshooting/061 미해결 — 실기 주행 준비 미완료"},
+    {"id": "056", "open": true, "blocks": ["return_to_start", "navigate_demo"],
+     "title": "깊이 필터가 사람 발 점을 지운 사고(필터 수정은 sim 통과, 실기 확인 대기)",
+     "note": "troubleshooting/056"}
+  ]
+}

@@ -7,6 +7,7 @@ import io
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import wave
@@ -159,6 +160,8 @@ def robot(request):
             app = request.app
             status = getattr(app.state, 'robot_status', None)
             _robot = RobotVoice(
+                real_switch=REAL_SWITCH,
+                real_gate=lambda kind: real_gate(app, kind),
                 missions=lambda: getattr(app.state, 'mission_manager', None),
                 status=lambda: {'robot': status()} if status else {},
                 knowledge=knowledge_routes.ask_with_fallback,
@@ -169,6 +172,71 @@ def robot(request):
                     and app.state.gazebo_worker.send_motion(mission_id, command)),
                 transcribe=transcribe_wav)
         return _robot
+
+
+# ---- V2 real-robot gate (prd/voice-mission-control.md) / V2 실기 게이트 ----
+from real_mission_gate import ArmSwitch  # noqa: E402
+REAL_SWITCH = ArmSwitch()
+# Saved real start point for return_to_start (V2 "실기 출발점 저장" is a later, approved step).
+# 한글: 실기 출발점 저장은 이후 승인 단계라 아직 파일이 없으면 여유 게이트가 거부한다.
+REAL_START_FILE = Path.home() / '.local/share/jetinspect-ops/real_start_point.json'
+MAP_YAML = Path(__file__).resolve().parents[3] / 'maps/lap2_20261005.yaml'
+
+
+def _collision_monitor_active():
+    """True only if `ros2 lifecycle get /collision_monitor` says active. / 수명주기 상태가 active인지."""
+    import subprocess
+    out = subprocess.run(['ros2', 'lifecycle', 'get', '/collision_monitor'], capture_output=True,
+                         text=True, timeout=8)
+    return out.returncode == 0 and out.stdout.strip().startswith('active')
+
+
+def real_gate(app, kind):
+    """Evaluate every V2 gate with live inputs; never moves the robot. / 실시간 입력으로 게이트 검사."""
+    import json as _json
+    import real_mission_gate
+    status_fn = getattr(app.state, 'robot_status', None)
+    status = status_fn() if status_fn else None
+    manager = getattr(app.state, 'mission_manager', None)
+    try:
+        missions = manager.list_recent(limit=100) if manager is not None else None
+    except Exception:  # noqa: BLE001
+        missions = None
+    points = {}
+    if kind == 'return_to_start':
+        try:
+            data = _json.loads(REAL_START_FILE.read_text())
+            points['저장된 출발점'] = (float(data['x']), float(data['y']))
+        except (OSError, ValueError, KeyError, TypeError):
+            points['저장된 출발점'] = None
+
+    def clearance(x, y):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'nav'))
+        from goal_clearance import MapClearance
+        return MapClearance(str(MAP_YAML)).clearance(x, y)
+
+    return real_mission_gate.evaluate(
+        kind, switch=REAL_SWITCH, status=status, missions=missions,
+        collision_monitor_active=_collision_monitor_active, clearance=clearance, points=points)
+
+
+@router.get('/real-arm')
+def real_arm_state():
+    """Real-robot voice arm switch state. / 실기 허용 스위치 상태."""
+    return REAL_SWITCH.state()
+
+
+@router.post('/real-arm/{command}')
+def real_arm_command(command: str, request: Request):
+    """Arm (10 min) or disarm real-robot voice requests; operator only (access_guard).
+
+    한글: 실기 음성 요청 허용 스위치 켜기(10분)/끄기. 쓰기 요청이라 운영자만 가능하다.
+    """
+    if command == 'on':
+        return REAL_SWITCH.arm(by='dashboard')
+    if command == 'off':
+        return REAL_SWITCH.disarm()
+    return JSONResponse({'error': 'not_found'}, status_code=404)
 
 
 def shutdown_robot():
@@ -195,7 +263,7 @@ def robot_command(command: str, request: Request):
     elif command == 'stop':
         worker.stop()
     elif command == 'confirm':
-        return {'reply': worker.confirm(), **worker.snapshot()}
+        return {'reply': worker.confirm(source='button'), **worker.snapshot()}
     elif command == 'dismiss':
         worker.dismiss()
     else:
