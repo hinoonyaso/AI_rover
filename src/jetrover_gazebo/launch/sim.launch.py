@@ -65,7 +65,8 @@ def setup(context):
                             '-x', LaunchConfiguration('x'), '-y', LaunchConfiguration('y'),
                             '-z', '0.01', '-Y', LaunchConfiguration('yaw')])
     # clock_hz > 0: 브리지는 /clock_gz로 받고 clock_throttle.py가 sim 시간 1/clock_hz마다 /clock으로 낸다
-    # (8.15 7.2 RTF 후보, 기본 0 = 끔). / clock_hz > 0: bridge to /clock_gz, throttled onto /clock.
+    # 기본 100 Hz(2026-12-14 사용자 결정, 0 -> 100): S2/S4 A/B에서 RTF 0.40 -> 0.54, 주행 지표 동일.
+    # 0이면 끔(브리지가 물리 1 ms마다 /clock 직접 발행). / default 100 Hz (was 0, RTF 0.40 -> 0.54).
     clock_hz = float(LaunchConfiguration('clock_hz').perform(context))
     bridge_cfg = os.path.join(share, 'config', 'sim_bridge.yaml')
     clock_nodes = []
@@ -179,8 +180,8 @@ def generate_launch_description():
                               description='run sparse_point_cloud '
                                           '(needs config/depth_background_ref_sim.npy)'),
         # sim 전용 집기 부착(troubleshooting/071). / sim-only grasp attach (DetachableJoint per cube).
-        DeclareLaunchArgument('clock_hz', default_value='0',
-                              description='>0: republish /clock at this sim-time rate (RTF test)'),
+        DeclareLaunchArgument('clock_hz', default_value='100',
+                              description='>0: republish /clock at this sim-time rate; 0: direct'),
         DeclareLaunchArgument('grasp_attach', default_value='false',
                               description='true: attach object_1..3 to link5 on /grasp_attach/<model>/attach'),
         OpaqueFunction(function=setup),

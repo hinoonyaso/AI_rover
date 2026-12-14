@@ -157,3 +157,4 @@
 - 위 표의 이유 중 **"추정"** 표시는 실제로 검증되지 않았다 (특히 모터 데드존 가설).
 - 값들은 서로 얽혀 있다(속도 ↔ 감지 거리 ↔ inflation ↔ footprint ↔ collision_monitor). 하나를 바꾸면 baseline이 무효가 되므로, baseline 시험 중에는 변경하지 않는다.
 - 엔코더 odom 적용 후에는 목표 근처 정지 문제(데드존 가설)가 달라질 수 있어 `xy/yaw_goal_tolerance`를 다시 평가해야 한다.
+| 2026-12-14 | sim `/clock` 발행 주기(8.15 7.2) | `sim.launch.py` `clock_hz` 0 → 100(브리지 `/clock_gz` + `clock_throttle.py`). 물리 step 0.002는 시도만 하고 미반영 | RTF 0.40 → 0.54(벽시계 −27 %), S2/S4 ×3 지표 동일, 사용자 결정(`docs/benchmarks/sim/rtf_profile_20261214.md`). 실기 무관 |
