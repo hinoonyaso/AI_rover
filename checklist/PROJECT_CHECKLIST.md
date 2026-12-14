@@ -364,7 +364,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] 9.5 sim 검증: 정밀 BT로 직선·S2·S4·D7 각 10회 40/40, 오차 1.7~1.9 cm, 회귀 없음(S4 최소 간격 1회 4.1 cm 관찰), 강제 실패 → 2번 시도 후 9101/9102 (`docs/benchmarks/navigation/navigation_bt_sim_20261029.md`, 2026-10-29)
 - [~] 9.4a 정밀 접근 안전 검사: [PRD](../prd/precise-approach-safety.md)·[시험 계획](../prd/precise-approach-safety-test-plan.md) 초안(2026-11-11). 구현·시뮬레이션·실기 미검증.
   - [x] 현재 제어 흐름과 costmap 설정 확인, 설계·시험 계획 초안 작성.
-  - [ ] Jazzy costmap/footprint 인터페이스와 지연 확인, 충돌 검사 방식·수치 확정.
+  - [x] Jazzy costmap/footprint 인터페이스와 지연 확인, 충돌 검사 방식·수치 확정 — 2026-12-14 sim(`tools/nav/costmap_latency.py`): local costmap odom·0.025 m·3 m 창, 발행 sim 0.51~0.65 s(벽시계 0.8~1.0 s), 수신 stamp 나이 ≤ 0.06 s, published_footprint ±0.22×±0.17. 표시 지연 sim 0.27 s(n=1). **지우기는 20 s 안에 안 됨**(떠난 사람 자리 lethal 잔존 — D7 오탐과 같은 현상, 053 계열). 확정: 나이 제한 1.5 s(sim)/8 s(벽시계) 유지, 쓸림 사각형+정확한 셀 겹침+margin 0.01. 1차 측정은 목표가 상자 0.17 m라 무효(기준 확인 추가). `docs/benchmarks/navigation/precise_guard_sim_20261214.md`.
   - [x] 시뮬레이션 메시 복구: 사용자 계정에 Ubuntu arm64 git-lfs 3.4.1 설치, LFS 객체 3개 checkout 및 fsck 통과(2026-11-11).
   - [~] D11 기존 동작 1회: 정밀 접근 시간 초과 2회, 목표 미도달·발 간격 3.33 cm·접촉 0. 느린 Jetson 환경으로 기존 성공 시험과 비교 불가. `docs/benchmarks/navigation/precise_safety_baseline_20261111.md`.
   - [~] D11 기준 재현: tol05 + 정밀 접근 벽시계 120초, 성공 1/1·간격 2.31 cm·접촉 0. 같은 설정 20초 재시험도 성공 1/1·간격 2.22 cm. 오프라인 swept-disc 합성 시험 5개와 읽기 전용 costmap 관찰; 제어 미연결·신선도/오탐/회귀 미검증. 상세 `docs/benchmarks/navigation/precise_safety_baseline_20261111.md`.
