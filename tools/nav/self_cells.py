@@ -27,10 +27,10 @@ def yaw_of(q):
 
 
 class SelfCells(Node):
-    def __init__(self, box, base, depth_topic):
+    def __init__(self, box, base, depth_topic, ring, zmin):
         super().__init__('self_cells', parameter_overrides=[
             rclpy.parameter.Parameter('use_sim_time', value=True)])
-        self.box, self.base = box, base
+        self.box, self.base, self.ring, self.zmin = box, base, ring, zmin
         self.buf = tf2_ros.Buffer()
         self.tfl = tf2_ros.TransformListener(self.buf, self)
         # 출처별 2.5 cm 격자 카운트 / per-source counts on a 2.5 cm body grid
@@ -50,6 +50,14 @@ class SelfCells(Node):
         return tr.x, tr.y, yaw_of(t.transform.rotation)
 
     def add(self, key, x, y):
+        if self.ring > 0:
+            # 차체 사각형(±0.19×±0.14) 밖, ring 이내만 / only just outside the body rectangle
+            out = abs(x) > 0.19 or abs(y) > 0.14
+            near = abs(x) <= 0.19 + self.ring and abs(y) <= 0.14 + self.ring
+            if not (out and near):
+                return
+            self.hits[key][(round(x / 0.025) * 0.025, round(y / 0.025) * 0.025)] += 1
+            return
         if abs(x) <= self.box and abs(y) <= self.box:
             self.hits[key][(round(x / 0.025) * 0.025, round(y / 0.025) * 0.025)] += 1
 
@@ -80,8 +88,12 @@ class SelfCells(Node):
     def on_depth(self, m):
         # 2D만 본다(높이 무시) / planar only; the voxel layer marks any height in its band
         pts = []
+        # z는 base 기준이 아니라 센서 frame 기준이므로, frame이 base와 평행할 때만 의미가 있다.
+        # zmin filters in the cloud's own frame (sparse_point_cloud publishes in base_footprint).
         for p in point_cloud2.read_points(m, field_names=('x', 'y', 'z'), skip_nans=True):
-            pts.append((float(p[0]), float(p[1])))
+            if float(p[2]) >= self.zmin:
+                pts.append((float(p[0]), float(p[1])))
+        self.frames['depth_frame:' + m.header.frame_id] = 1
         self.put('depth', m.header.frame_id, pts[:5000])
 
 
@@ -92,14 +104,18 @@ def main():
     ap.add_argument('--base', default='base_footprint')
     ap.add_argument('--depth-topic', default='/depth_cam/depth/points_sparse')
     ap.add_argument('--top', type=int, default=15)
+    ap.add_argument('--ring', type=float, default=0.0,
+                    help='>0: count only hits outside the ±0.19x±0.14 body and within this ring')
+    ap.add_argument('--zmin', type=float, default=0.09, help='depth points below this z ignored')
     a = ap.parse_args()
     rclpy.init()
-    n = SelfCells(a.box, a.base, a.depth_topic)
+    n = SelfCells(a.box, a.base, a.depth_topic, a.ring, a.zmin)
     end = time.monotonic() + a.seconds
     try:
         while time.monotonic() < end:
             rclpy.spin_once(n, timeout_sec=0.1)
     finally:
+        print('frames:', dict(n.frames))
         for key, cnt in n.hits.items():
             print(f'== {key}: {n.frames[key]} frames, {sum(cnt.values())} hits in ±{a.box} m')
             for (x, y), k in cnt.most_common(a.top):
