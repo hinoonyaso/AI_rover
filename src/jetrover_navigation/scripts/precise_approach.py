@@ -128,7 +128,13 @@ def main():
             self.guard_shape = str(gp('sim_guard_shape', 'footprint').value)
             self.guard_half_l = float(gp('sim_guard_half_length_m', 0.19).value)
             self.guard_half_w = float(gp('sim_guard_half_width_m', 0.14).value)
-            self.guard_margin = float(gp('sim_guard_margin_m', 0.02).value)
+            # 셀 판정(2026-12-14 사용자 결정): overlap = 셀 사각형과 실제 겹침 + margin 0.01
+            # (이전 center = 셀 중심 + 대각선 절반, margin 0.02 → 여유 3.8 cm로
+            # 상자 옆 정상 경로 차단).
+            # cell test: exact cell/rectangle overlap, margin 0.01
+            # (was centre + half diagonal, margin 0.02).
+            self.guard_margin = float(gp('sim_guard_margin_m', 0.01).value)
+            self.guard_cell_test = str(gp('sim_guard_cell_test', 'overlap').value)
             self.guard_wall_age = float(gp('sim_guard_max_wall_age_s', 8.0).value)
             self.guard_ros_age = float(gp('sim_guard_max_ros_age_s', 1.5).value)
             self.guard_grid = None
@@ -141,6 +147,8 @@ def main():
                     raise ValueError('sim guard radius and age limits must be finite and positive')
                 if self.guard_shape not in ('footprint', 'disc'):
                     raise ValueError('sim_guard_shape must be footprint or disc')
+                if self.guard_cell_test not in ('overlap', 'center'):
+                    raise ValueError('sim_guard_cell_test must be overlap or center')
                 if not (all(math.isfinite(v) and v > 0.0
                             for v in (self.guard_half_l, self.guard_half_w)) and
                         math.isfinite(self.guard_margin) and self.guard_margin >= 0.0):
@@ -214,7 +222,8 @@ def main():
                     ok = self.footprint_path_clear(
                         m.data, m.info.width, m.info.height, m.info.resolution,
                         (origin.x, origin.y), (pos.x, pos.y, byaw), (gx, gy, yaw + goal[2]),
-                        self.guard_half_l, self.guard_half_w, self.guard_margin, why=why)
+                        self.guard_half_l, self.guard_half_w, self.guard_margin, why=why,
+                        overlap=self.guard_cell_test == 'overlap')
                     if not ok:
                         # 진단: 어떤 셀이 막았는지 / diagnostic: which cell blocked
                         self.get_logger().warn(

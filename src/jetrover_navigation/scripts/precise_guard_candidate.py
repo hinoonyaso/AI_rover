@@ -67,7 +67,7 @@ def _wrap(a):
 
 def footprint_path_clear(data, width, height, resolution, origin, start, end, half_length,
                          half_width, margin=0.02, blocked_at=100, step_m=0.01, step_rad=0.035,
-                         why=None):
+                         why=None, overlap=False):
     """
     Check the body rectangle swept from start (x, y, yaw) to end (x, y, yaw), failing closed.
 
@@ -77,6 +77,10 @@ def footprint_path_clear(data, width, height, resolution, origin, start, end, ha
     A cell blocks when its centre is inside the rectangle grown by margin + half the cell
     diagonal. Poses are interpolated every step_m / step_rad (at most 400). Outside-map
     corners and invalid input block. If why is a list, the blocking reason is appended to it.
+    overlap=True tests the exact cell square against the rectangle grown by margin only
+    (separating axes: world x/y and body x/y) instead of centre + half diagonal.
+    한글: overlap=True면 셀 사각형과 (margin만 키운) 차체 사각형의 실제 겹침을 분리축으로 검사한다
+    (12-14 사용자 결정: 중심+대각선 절반 3.8 cm가 실제 간격 5~7 cm 시나리오까지 막았다).
     한글: why(리스트)를 주면 차단 이유(셀 좌표·값·보간 순번)를 덧붙인다.
     """
     try:
@@ -99,7 +103,8 @@ def footprint_path_clear(data, width, height, resolution, origin, start, end, ha
         poses = [(start[0] + (end[0] - start[0]) * i / n,
                   start[1] + (end[1] - start[1]) * i / n,
                   start[2] + dyaw * i / n) for i in range(n + 1)]
-        pad = margin + resolution / math.sqrt(2.0)
+        half = resolution / 2.0
+        pad = margin if overlap else margin + resolution / math.sqrt(2.0)
         hl, hw = half_length + pad, half_width + pad
         reach = math.hypot(hl, hw)
         xs = [p[0] for p in poses]
@@ -132,7 +137,15 @@ def footprint_path_clear(data, width, height, resolution, origin, start, end, ha
                 cx = ox + (ix + 0.5) * resolution
                 for i, (x, y, c, s) in enumerate(trig):
                     dx, dy = cx - x, cy - y
-                    if abs(c * dx + s * dy) <= hl and abs(-s * dx + c * dy) <= hw:
+                    if overlap:
+                        ac, as_ = abs(c), abs(s)
+                        hit = (abs(c * dx + s * dy) <= hl + half * (ac + as_) and
+                               abs(-s * dx + c * dy) <= hw + half * (ac + as_) and
+                               abs(dx) <= hl * ac + hw * as_ + half and
+                               abs(dy) <= hl * as_ + hw * ac + half)
+                    else:
+                        hit = abs(c * dx + s * dy) <= hl and abs(-s * dx + c * dy) <= hw
+                    if hit:
                         if why is not None:
                             why.append(f'cell ({cx:.3f}, {cy:.3f}) value {value} at pose {i}/{n} '
                                        f'body ({c * dx + s * dy:+.3f}, {-s * dx + c * dy:+.3f})')

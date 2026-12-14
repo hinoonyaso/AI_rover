@@ -104,3 +104,19 @@ def test_footprint_inflation_ignored_unknown_and_outside_blocked():
     assert not fcheck([0] * 1600, end=(1.95, 1.0, 0.0))  # body would leave the map / 지도 밖
     assert not fcheck([0] * 1599)
     assert not fcheck([0] * 1600, end=(1.5, 1.0, float('nan')))
+
+
+def test_footprint_overlap_is_exact_cell_test():
+    # 셀 [1.15, 1.20) 옆면(1.14)에서 1 cm: 겹침 검사 margin 0이면 통과, 중심+대각선 절반이면 차단
+    # cell 1 cm beside the side: exact overlap with margin 0 passes; centre + half diagonal blocks
+    cells = [0] * 1600
+    fcell(cells, 1.0, 1.16)
+    assert fcheck(cells, margin=0.0, overlap=True)
+    assert not fcheck(cells, margin=0.0)
+    # margin 1 cm이면 겹침 검사도 차단 / margin 1 cm blocks it
+    assert not fcheck(cells, margin=0.011, overlap=True)
+    # 회전 중 모서리 쓸림은 겹침 검사도 잡는다 / corner sweep still caught
+    cells = [0] * 1600
+    fcell(cells, 1.0, 1.21)
+    assert not fcheck(cells, start=(1.0, 1.0, 0.0), end=(1.0, 1.0, math.pi / 2), overlap=True)
+    assert fcheck(cells, start=(1.0, 1.0, 0.0), end=(1.0, 1.0, 0.0), overlap=True)
