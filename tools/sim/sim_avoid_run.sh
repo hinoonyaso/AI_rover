@@ -11,6 +11,7 @@
 #        GTLOC 1 (default) ground-truth localization / 0 AMCL   GTNOISE position error sigma m for GTLOC=1
 #        RTFLOG=1 logs gz real_time_factor every 10 s to $LOGDIR/rtf.log
 #        WORLD world file or absolute path (default room_lap2_objects.sdf)   SIMARGS extra sim.launch.py args (e.g. clock_hz:=100)
+#        NAVMAP Nav2 map yaml (default: maps/room1_slam_20261215.yaml for the room_lap2* mesh worlds, else the nav2.launch default lap2)
 #        RUNCMD command to run instead of the trials   PARAMS extra Nav2 params file overriding CTRL   GUI=true to show Gazebo   LOGDIR (default /tmp)
 # Repo root from the script location (the host's ~/jetrover_ws is an old 10-18 checkout; Gazebo runs from ~/AI_rover).
 # 한글: 저장소 위치는 스크립트 기준(호스트의 ~/jetrover_ws는 10-18 옛 체크아웃, Gazebo는 ~/AI_rover).
@@ -23,6 +24,14 @@ case "$CTRL" in
   *) PF="params_file:=$CTRL" ;;
 esac
 [ -n "${PARAMS:-}" ] && PF="params_file:=$PARAMS"
+# The mesh worlds come from the room1 bag; the slam_toolbox map of the same bag matches their LiDAR (median 2 cm vs 9 cm
+# for lap2, docs/benchmarks/sim/new_map_20261215.md). The box world lap2_room_box.sdf is built from lap2 -> keep lap2.
+# 한글: 메쉬 world는 room1 bag 기반 → 같은 bag의 SLAM 지도가 맞는다(2 cm vs 9 cm). 상자 world는 lap2로 만든 것이라 lap2 유지.
+case "${WORLD:-room_lap2_objects.sdf}" in
+  *room_lap2*) NAVMAP=${NAVMAP:-$ROOT/maps/room1_slam_20261215.yaml} ;;
+esac
+[ -n "${NAVMAP:-}" ] && PF="$PF map:=$NAVMAP"
+echo "Nav2 map: ${NAVMAP:-nav2.launch default}"
 export ROS_DOMAIN_ID=31 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST GZ_IP=127.0.0.1 GZ_PARTITION=avoid$$
 # 이전 실행이 남아 있으면(같은 ROS 도메인의 노드 이름 충돌로 Nav2가 안 뜨거나 결과가 오염됨) 시작하지 않는다(2026-10-22).
 # Refuse to start over leftovers of an earlier run (duplicate node names in the same domain broke the Nav2 bringup).
