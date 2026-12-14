@@ -24,7 +24,8 @@ def main():
     ap.add_argument('mesh')
     ap.add_argument('ref_yaml', help='reference map: origin, size and resolution are copied')
     ap.add_argument('out', help='output prefix (writes <out>.pgm and <out>.yaml)')
-    ap.add_argument('--z', type=float, nargs=2, default=(0.15, 0.20), help='slice band, m (sim LiDAR plane ~0.16-0.18 m)')
+    ap.add_argument('--z', type=float, nargs=2, default=(0.15, 0.20),
+                    help='slice band, m (sim LiDAR plane ~0.16-0.18 m)')
     ap.add_argument('--samples', type=int, default=3_000_000)
     ap.add_argument('--min-points', type=int, default=3, help='slice points needed to mark a cell')
     ap.add_argument('--free-seed', type=float, nargs=2, default=(1.02, 0.37), help='a free point (sim start)')
