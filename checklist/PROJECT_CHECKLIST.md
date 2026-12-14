@@ -368,7 +368,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] 시뮬레이션 메시 복구: 사용자 계정에 Ubuntu arm64 git-lfs 3.4.1 설치, LFS 객체 3개 checkout 및 fsck 통과(2026-11-11).
   - [~] D11 기존 동작 1회: 정밀 접근 시간 초과 2회, 목표 미도달·발 간격 3.33 cm·접촉 0. 느린 Jetson 환경으로 기존 성공 시험과 비교 불가. `docs/benchmarks/navigation/precise_safety_baseline_20261111.md`.
   - [~] D11 기준 재현: tol05 + 정밀 접근 벽시계 120초, 성공 1/1·간격 2.31 cm·접촉 0. 같은 설정 20초 재시험도 성공 1/1·간격 2.22 cm. 오프라인 swept-disc 합성 시험 5개와 읽기 전용 costmap 관찰; 제어 미연결·신선도/오탐/회귀 미검증. 상세 `docs/benchmarks/navigation/precise_safety_baseline_20261111.md`.
-  - [~] sim 가드 사각 footprint 검사(12-14 사용자 결정, 988c2de): S2 BA·S4 30/30으로 회복. S2 AB 0/10, D11/D12 0/20, D7 3/10은 여전히 차단되어 회귀 미통과. D11/12는 목표 발 간격 2 cm < 가드 여유 3.8 cm. 차단 셀 진단 대기(40a92e6). `docs/benchmarks/navigation/precise_guard_sim_20261214.md`.
+  - [~] sim 가드 사각 footprint 검사(12-14 사용자 결정, 988c2de): S2 BA·S4 30/30으로 회복. S2 AB 0/10, D11/D12 0/20, D7 3/10은 여전히 차단되어 회귀 미통과. 진단(40a92e6): 차단 셀은 모두 차체 뒤 모서리 바로 밖(차체 기준 −0.21, ±0.175)의 lethal 셀 하나 — 자기 관측 추정, 회전 시 모서리가 닿음. 다음 방향 사용자 결정 대기. `docs/benchmarks/navigation/precise_guard_sim_20261214.md`.
   - [x] 정밀 접근 종료 시 ROS context 무효 publish 예외 조사(2026-11-11 시뮬레이션 종료 중). 868429d로 수정, 12-14 sim 70여 회 로그에서 Traceback/RCLError 0.
   - [~] sim 가드(반경 0.30 m 원) 반복 시험(2026-12-14): 발 간격 2→7~8 cm, 접촉 0이지만 D11/D12 0/20 도달, 정상 회귀 S2 0/20·S4 2/20·D7 2/10(가드 끔은 전부 성공) → **회귀 실패**, 원 외접 과보수(추정). 다음 방향(사각 footprint/반경 축소/감속) 사용자 결정 대기. `docs/benchmarks/navigation/precise_guard_sim_20261214.md`.
   - [~] 시뮬레이션 전용 기본 꺼짐 가드 구현: D11/D12 각각 1회 차단(9104), 간격 8.23/7.59 cm·접촉 0; S1 1회 성공(오차 1.80 cm); 지도 누락 9105 + 0 속도 ROS 시험 통과. 반복·시간/TF 오류·동적 장애물 및 정상 회귀 미완료.
