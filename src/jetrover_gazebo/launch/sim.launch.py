@@ -132,6 +132,10 @@ def setup(context):
                                # 보내면 움직이는 장애물이 지나간 흔적이 코스트맵에 남는다. SIM_DEPTH_CLEARING=0이면 끔. 실기는 아직 끔.
                                # Also publish free-floor points for a clearing-only Nav2 source (moving obstacles left marks).
                                'publish_clearing': os.environ.get('SIM_DEPTH_CLEARING', '1') == '1',
+                               # 지우기 점 간격 배수(2026-12-15 053 진단): 2면 약 1 m에서 광선 간격 약 3.6 cm > 복셀 2.5 cm라
+                               # 떠난 물체 복셀 일부를 광선이 비껴간다(stale_mark_probe). SIM_DEPTH_CLEAR_STRIDE로 시험.
+                               # Clearing every stride*factor pixels; 2 left rays ~3.6 cm apart at 1 m (> 2.5 cm voxels).
+                               'clearing_stride_factor': int(os.environ.get('SIM_DEPTH_CLEAR_STRIDE', '2')),
                                'background_depth_path': os.path.join(
                                    share, 'config', 'depth_background_ref_sim.npy')}, sim_time])
 
