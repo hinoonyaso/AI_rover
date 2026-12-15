@@ -131,6 +131,15 @@ def mission_events(mission_id: str, request: Request):
         return handle(exc)
 
 
+@router.get('/{mission_id}/recordings')
+def mission_recordings(mission_id: str, request: Request):
+    """Rosbag locations of a mission (paths only, prd/mission-rosbag.md R4). / 임무 rosbag 위치(경로만)."""
+    try:
+        return {'recordings': manager(request).recordings(valid_id(mission_id))}
+    except (ContractError, sqlite3.Error, pymysql.Error) as exc:
+        return handle(exc)
+
+
 @router.post('/{mission_id}/{command}')
 async def mission_command(mission_id: str, command: str, request: Request):
     """Start or cancel a simulated mission. / 모의 임무의 시작 또는 취소를 요청한다."""

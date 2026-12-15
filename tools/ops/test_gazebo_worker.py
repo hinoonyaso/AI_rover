@@ -134,6 +134,21 @@ class GazeboWorkerTests(unittest.TestCase):
         self.assertIn('gazebo_navigation', stages)
         self.assertEqual(self.manager.get(item['id'])['state'], 'succeeded')
 
+    def test_mission_bag_path_is_stored(self):
+        # prd/mission-rosbag.md R1: the session announces the bag path; only the location is stored.
+        # 한글: 세션이 알린 bag 경로만 저장한다.
+        self.worker.auto_start = True
+        item = self.create()
+        self.manager.start(item['id'])
+        self.worker._launch = lambda: self.launch_dummy(
+            'MISSION_INFO bag=/home/sang/AI_rover/Log/mission_bags/20261216_navigate_demo\n'
+            'MISSION_STAGE gazebo_navigation\nMISSION_RESULT {"state":"succeeded","reason":"nav2_succeeded"}')
+        self.worker.tick()
+        self.finish()
+        recs = self.manager.recordings(item['id'])
+        self.assertEqual([(r['kind'], r['location']) for r in recs],
+                         [('mission', f'{gazebo_worker.GAZEBO_HOST}:/home/sang/AI_rover/Log/mission_bags/20261216_navigate_demo')])
+
     def test_confirmed_success_and_missing_result(self):
         for output, state in [('MISSION_RESULT {"state":"succeeded","reason":"nav2_succeeded"}', 'succeeded'), ('unexpected exit', 'interrupted')]:
             item = self.create()

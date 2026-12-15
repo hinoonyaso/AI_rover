@@ -63,6 +63,11 @@ class SimulationManager:
                     id INTEGER PRIMARY KEY AUTOINCREMENT, recorded_at TEXT NOT NULL, mission_id TEXT,
                     source TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, state TEXT NOT NULL,
                     summary TEXT NOT NULL, details TEXT, x REAL, y REAL)''')
+                # Mission rosbag paths only (prd/mission-rosbag.md R1); the bag itself stays on disk.
+                # 한글: 임무 rosbag 경로만 저장(bag 파일은 디스크에).
+                conn.execute('''CREATE TABLE IF NOT EXISTS mission_recordings (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, mission_id TEXT, kind TEXT NOT NULL,
+                    location TEXT NOT NULL, recorded_at TEXT NOT NULL)''')
                 for row in conn.execute("SELECT * FROM missions WHERE state IN ('queued','running','cancel_requested')").fetchall():
                     self._transition(conn, row, 'interrupted', reason='manager_restarted', source='recovery')
                 conn.execute('UPDATE mission_execution_slot SET mission_id = NULL WHERE id = 1')
@@ -345,6 +350,25 @@ class SimulationManager:
         with self._transaction() as conn:
             self._row(conn, mission_id)
             return [dict(row) for row in conn.execute('SELECT * FROM mission_events WHERE mission_id = ? ORDER BY version', (mission_id,))]
+
+    def add_recording(self, mission_id, kind, location):
+        """Store a rosbag location ('host:/path') for a mission (or None for a snapshot outside missions).
+
+        한글: 임무의 rosbag 위치를 저장한다(임무 밖 스냅샷은 mission_id 없음).
+        """
+        if kind not in ('mission', 'snapshot') or not isinstance(location, str) or not 0 < len(location) <= 512:
+            raise ContractError('invalid_recording')
+        with self._transaction() as conn:
+            conn.execute('INSERT INTO mission_recordings (mission_id, kind, location, recorded_at) VALUES (?, ?, ?, ?)',
+                         (mission_id, kind, location, datetime.now(timezone.utc).isoformat()))
+
+    def recordings(self, mission_id):
+        """Rosbag locations of a mission, oldest first. / 임무의 rosbag 위치 목록."""
+        with self._transaction() as conn:
+            self._row(conn, mission_id)
+            return [dict(row) for row in conn.execute(
+                'SELECT kind, location, recorded_at FROM mission_recordings WHERE mission_id = ? ORDER BY id',
+                (mission_id,))]
 
     def close(self):
         """Release ownership without changing persisted state. / 저장 상태를 바꾸지 않고 소유권을 반환한다."""

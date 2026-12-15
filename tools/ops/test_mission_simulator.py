@@ -26,6 +26,16 @@ class SimulationTests(unittest.TestCase):
         self.manager.close()
         self.tmp.cleanup()
 
+    def test_recordings_paths_only(self):
+        item = self.manager.create(request())[0]
+        self.manager.add_recording(item['id'], 'mission', 'host:/bags/a')
+        self.manager.add_recording(None, 'snapshot', 'local:/bags/s')          # outside a mission / 임무 밖
+        self.assertEqual([r['location'] for r in self.manager.recordings(item['id'])], ['host:/bags/a'])
+        with self.assertRaises(ContractError):
+            self.manager.add_recording(item['id'], 'video', 'x')
+        with self.assertRaises(ContractError):
+            self.manager.add_recording(item['id'], 'mission', '')
+
     def test_success_and_idempotent_create(self):
         payload = request()
         mission, created = self.manager.create(payload)

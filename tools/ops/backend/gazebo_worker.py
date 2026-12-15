@@ -173,6 +173,13 @@ class GazeboWorker:
                     self.manager.mark_gazebo_inspection(self.mission_id)
                 if line.startswith(b'MISSION_POSE '):
                     write_pose(line)
+                # Mission rosbag path on the session host (prd/mission-rosbag.md R1). / 세션 호스트의 임무 bag 경로.
+                if line.startswith(b'MISSION_INFO bag='):
+                    path = line[len(b'MISSION_INFO bag='):].decode(errors='replace').strip()
+                    try:
+                        self.manager.add_recording(self.mission_id, 'mission', f'{GAZEBO_HOST}:{path}')
+                    except ContractError:
+                        pass
                 for stage in (b'gazebo_returning', b'gazebo_paused', b'gazebo_navigation'):
                     if line == b'MISSION_STAGE ' + stage:
                         self.manager.mark_gazebo_motion(self.mission_id, stage.decode())

@@ -62,6 +62,11 @@ class MySQLMissionManager(SimulationManager):
                     source VARCHAR(32) NOT NULL, kind VARCHAR(32) NOT NULL, subject VARCHAR(64) NOT NULL,
                     state VARCHAR(32) NOT NULL, summary VARCHAR(300) NOT NULL, details TEXT, x DOUBLE, y DOUBLE,
                     INDEX memory_subject (subject, kind, id)) ENGINE=InnoDB''',
+                    # Mission rosbag paths only (prd/mission-rosbag.md R1). / 임무 rosbag 경로만.
+                    '''CREATE TABLE IF NOT EXISTS mission_recordings (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY, mission_id VARCHAR(36), kind VARCHAR(16) NOT NULL,
+                    location VARCHAR(512) NOT NULL, recorded_at VARCHAR(40) NOT NULL,
+                    INDEX recording_mission (mission_id, id)) ENGINE=InnoDB''',
                     '''CREATE TABLE IF NOT EXISTS mission_migrations (
                     name VARCHAR(100) PRIMARY KEY, completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB''',
                 ):

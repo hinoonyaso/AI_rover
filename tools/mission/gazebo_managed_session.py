@@ -16,6 +16,10 @@ import yaml
 
 from gazebo_nav_trial import require_simulation
 
+ROOT_FOR_IMPORT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT_FOR_IMPORT / 'tools/ops/backend'))
+import bag_recorder  # noqa: E402  (prd/mission-rosbag.md R1, no ROS imports)
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -256,6 +260,27 @@ def spawn_station_fixture(kind, scenario, env, log, station_id=None):
                  '-x', x, '-y', y, '-z', z, '-R', roll, '-P', pitch, '-Y', yaw], env, log, 30)
 
 
+def start_mission_bag(kind, env):
+    """Start the mission rosbag (prd/mission-rosbag.md R1) and announce its path; None if disabled or disk is low.
+
+    JETINSPECT_MISSION_BAG=0 disables it. Old bags are pruned first (20 GB / 14 days, user decision 2026-12-16).
+    한글: 임무 rosbag을 시작하고 경로를 MISSION_INFO로 알린다. 오래된 bag을 먼저 정리하고, 디스크가 부족하면 건너뛴다.
+    """
+    if os.environ.get('JETINSPECT_MISSION_BAG', '1') == '0':
+        return None
+    root = Path(os.environ.get('JETINSPECT_MISSION_BAG_DIR', str(ROOT / 'Log/mission_bags')))
+    for path, size in bag_recorder.prune(root):
+        print(f'MISSION_INFO bag_pruned={path} bytes={size}', flush=True)
+    if not bag_recorder.disk_ok(root):
+        print('MISSION_INFO bag_skipped=disk_low', flush=True)
+        return None
+    out = root / f'{time.strftime("%Y%m%d_%H%M%S")}_{kind}'
+    bag = bag_recorder.BagProcess(bag_recorder.record_command(out), env=env, cwd=ROOT,
+                                  log=(root / f'{out.name}.log').open('w'))
+    print(f'MISSION_INFO bag={out}', flush=True)
+    return bag
+
+
 def main():
     """Prepare, run, and clean up an isolated Gazebo mission. / 격리 Gazebo 임무를 준비·실행·정리한다."""
     require_simulation()
@@ -279,7 +304,7 @@ def main():
         raise Canceled()
     signal.signal(signal.SIGTERM, terminate)
     signal.signal(signal.SIGINT, terminate)
-    gazebo = nav = trial = server = None
+    gazebo = nav = trial = server = bag = None
     result = None
     with tempfile.TemporaryDirectory(prefix='jetinspect-session-', dir='/tmp') as folder:
         directory = Path(folder)
@@ -354,6 +379,7 @@ def main():
                                                '--ros-args', '-p', 'use_sim_time:=true'],
                                               cwd=ROOT, env=env, stdout=inspect_log, stderr=subprocess.STDOUT,
                                               start_new_session=True)
+                bag = start_mission_bag(sys.argv[1], env)
                 print('MISSION_STAGE gazebo_navigation', flush=True)
                 args = ['/usr/bin/python3', str(ROOT / 'tools/mission/gazebo_nav_trial.py'), '--managed']
                 if sys.argv[1] == 'inspect_stack_light':
@@ -415,6 +441,9 @@ def main():
                                                   'gazebo_fixture_unavailable', 'gazebo_result_unconfirmed') else 'gazebo_start_failed'
             result = {'state': 'interrupted', 'reason': reason}
         finally:
+            # Close the bag first so it ends cleanly while the topics still exist. 한글: 토픽이 살아 있을 때 bag을 먼저 닫는다.
+            if bag is not None and bag.stop() != 0:
+                print('MISSION_INFO bag_stop=unclean', flush=True)
             try:
                 for process in (trial, server, nav, gazebo):
                     stop_group(process)
