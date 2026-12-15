@@ -466,7 +466,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [~] pre-grasp / grasp / retreat pose: 위 0.15 m → `--grasp-z` → 위 0.15 m(시뮬레이션)
 - [x] top grasp, side grasp(2026-12-14): top grasp는 위 항목들로 동작. side grasp는 **해당 없음**(사용자 결정) — 5축 팔로 손끝 축을 수평·방사로 두고 바닥 큐브(z 0.015)에 닿는 해가 없음(오차 11~75 mm, joint2 한계 1.65), 수평 집기는 x 0.32~0.38·z ≥ 0.10에서만 가능. `tools/sim/side_grasp_reach.py`
 - [x] collision check(2026-12-14): `pick_detected.py`가 MoveIt planning scene에 바닥 상자를 넣음(4985166). 바닥 아래 목표(neg_floor)는 IK/계획 거부로 확인(Gazebo). 큐브 자체 충돌 객체와 실기는 미적용
-- [~] grasp success verification: 들어 올린 뒤 바닥을 다시 봐서 큐브가 남아 있으면 실패(시뮬레이션에서 실패 2/2·성공 6/6 판정 일치). 2026-12-14: 몸 쪽으로 밀린 큐브(x 0.177) 거짓 PICKED → 기준 0.18→0.16 m. sim 집기 신뢰도 하락(약 4/23, 든 큐브 낙하, troubleshooting/071) → sim DetachableJoint 부착(사용자 결정, `grasp_attach:=true`·`--attach`, 손가락 사이일 때만)으로 7/7. 쥐는 힘은 실기에서
+- [~] grasp success verification: 들어 올린 뒤 바닥을 다시 봐서 큐브가 남아 있으면 실패(시뮬레이션에서 실패 2/2·성공 6/6 판정 일치). 2026-12-14: 몸 쪽으로 밀린 큐브(x 0.177) 거짓 PICKED → 기준 0.18→0.16 m. sim 집기 신뢰도 하락(약 4/23, 든 큐브 낙하, troubleshooting/071) → sim DetachableJoint 부착(사용자 결정, `grasp_attach:=true`·`--attach`, 손가락 사이일 때만)으로 7/7. 12-15 맨손가락 A/B 30회(bullet·effort 0.5·마찰 2/5): 1/30 — 마찰은 원인 아님, mimic 손가락 위치 구동 추정 → 부착 유지(troubleshooting/071). 쥐는 힘은 실기에서
 - [ ] (고도화) AnyGrasp / GraspNet 계열 비교 — 우선순위 낮음
 
 ## 16. MoveIt Servo / Visual Servoing (PRD `prd/moveit-servo.md` 승인 2026-11-28, TEST PLAN `prd/moveit-servo-test-plan.md`. Gazebo 먼저, 키보드 → 시각 서보, 제어 축 x·y·z·pitch)
