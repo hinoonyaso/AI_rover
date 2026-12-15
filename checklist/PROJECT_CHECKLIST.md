@@ -403,10 +403,11 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - Depth를 눈으로 보려면 `depth_colorizer.py`가 `/depth_cam/depth/image_colorized`(JET 컬러맵, bgr8, ~7Hz로 rate-limit)로 발행 — `web_video_server`(`jetrover_perception web_video.launch.py`)로 브라우저에서 스트리밍 확인 가능
 
 ## 12. Vision AI
-- Detection (YOLO nano급 → ONNX → TensorRT FP16)
-  - [ ] 모델 선택, ONNX export, TensorRT engine
-  - [ ] ROS2 inference node, /detections
-  - [ ] latency, FPS, GPU/RAM 측정
+- Detection (YOLO nano급 → ONNX → TensorRT FP16) — PRD `prd/yolo-detection.md`, 시험 `prd/yolo-detection-test-plan.md` (2026-12-16 사용자 결정: YOLO11n COCO 사전학습)
+  - [ ] Y1 모델 선택·ONNX export(호스트 uv, opset 17, 정적 640)
+  - [ ] Y2 TensorRT FP16 engine(Jetson trtexec), 엔진 단독 지연·ONNX 대조
+  - [ ] Y3 ROS2 inference node `yolo_detector.py`, `/detections`(vision_msgs), 단위시험, sim/bag 확인
+  - [ ] Y4 latency, FPS, GPU/RAM/온도 측정
 - Segmentation (Manipulation 단계)
   - [ ] instance segmentation, mask
   - [ ] Depth ROI, invalid depth filtering, median depth
