@@ -48,7 +48,8 @@ def setup(context):
     # Gripper effort 2 N·m: the description's 1000 squeezed with practically unlimited force
     # and shot the cube out of the gripper. Assumed similar to the real servo torque (unmeasured).
     robot_description = ParameterValue(
-        Command(['xacro ', xacro_file, ' sim_mode:=true gripper_effort:=2 controllers_file:=',
+        Command(['xacro ', xacro_file, ' sim_mode:=true gripper_effort:=',
+                 LaunchConfiguration('gripper_effort').perform(context), ' controllers_file:=',
                  controllers, ' grasp_attach:=', LaunchConfiguration('grasp_attach').perform(context)]),
         value_type=str)
     sim_time = {'use_sim_time': True}
@@ -184,5 +185,9 @@ def generate_launch_description():
                               description='>0: republish /clock at this sim-time rate; 0: direct'),
         DeclareLaunchArgument('grasp_attach', default_value='false',
                               description='true: attach object_1..3 to link5 on /grasp_attach/<model>/attach'),
+        # 2026-12-15 (071 grasp physics A/B): exposed for experiments; default unchanged.
+        # 한글: 집기 물리 비교용으로 노출(기본값 그대로 2).
+        DeclareLaunchArgument('gripper_effort', default_value='2',
+                              description='gripper joint effort limit N*m (sim)'),
         OpaqueFunction(function=setup),
     ])
