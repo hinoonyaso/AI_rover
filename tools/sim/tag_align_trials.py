@@ -97,7 +97,7 @@ def main():
             x, y, _, yaw = model_pose('jetrover')
             ex, ey, eyaw = goal_error((x, y, yaw), truth)
             row = {'trial': n, 'start': [round(sx, 3), round(sy, 3), round(math.degrees(syaw), 1)],
-                   'success': bool(res.get('success')), 'reason': res.get('reason', 'NO_RESULT'),
+                   'success': bool(res.get('success')), 'reason': res.get('reason', 'NO_RESULT'), 'detail': res.get('detail', ''),
                    'approaches': res.get('iterations'), 'wall_s': round(time.time() - t0, 1),
                    'true_err': {'forward_cm': round(ex * 100, 2), 'left_cm': round(ey * 100, 2),
                                 'dist_cm': round(math.hypot(ex, ey) * 100, 2),
