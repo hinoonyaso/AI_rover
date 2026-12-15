@@ -18,10 +18,12 @@ LEVEL_NAMES = {OK: 'OK', WARN: 'WARN', ERROR: 'ERROR', STALE: 'STALE'}
 class RateTracker:
     """Message arrival times over a sliding window. 한글: 최근 창 안의 수신 시각."""
 
-    def __init__(self, window_s):
+    def __init__(self, window_s, start=None):
         self.window = window_s
+        self.start = start   # subscription time: the first window is shorter / 구독 시각(첫 창은 짧음)
         self.stamps = collections.deque()
         self.last = None
+        self.level = None    # last reported level, for hysteresis / 히스테리시스용 직전 상태
 
     def tick(self, now):
         self.stamps.append(now)
@@ -30,15 +32,26 @@ class RateTracker:
     def rate(self, now):
         while self.stamps and self.stamps[0] < now - self.window:
             self.stamps.popleft()
-        return len(self.stamps) / self.window
+        span = self.window if self.start is None else min(self.window, max(now - self.start, 1.0))
+        return len(self.stamps) / span
 
 
-def rate_status(rate, last, now, expected, stale_s, slow_ratio, optional=False):
-    """Return (level, message) for a topic rate. Never received or silent > stale_s -> ERROR (STALE if optional)."""
+def rate_status(rate, last, now, expected, stale_s, slow_ratio, optional=False, prev=None, hysteresis=0.1,
+                warming_up=False):
+    """Return (level, message) for a topic rate. Never received or silent > stale_s -> ERROR (STALE if optional).
+
+    A WARN clears only above expected * (slow_ratio + hysteresis), so a rate near the threshold does not flap.
+    No WARN while warming_up (first window after subscribing: discovery delays the first messages).
+    한글: WARN은 기준보다 hysteresis만큼 높아져야 풀린다(문턱 근처에서 OK/WARN이 오가지 않게).
+    구독 후 첫 창에는 WARN을 내지 않는다(연결 지연으로 첫 메시지가 늦다).
+    """
     if last is None or now - last > stale_s:
         silent = 'never received' if last is None else f'no message for {now - last:.1f} s'
         return (STALE if optional else ERROR), silent
-    if rate < expected * slow_ratio:
+    if warming_up:
+        return OK, f'{rate:.1f} Hz (warming up)'
+    ratio = slow_ratio + hysteresis if prev == WARN else slow_ratio
+    if rate < expected * ratio:
         return WARN, f'{rate:.1f} Hz < {slow_ratio:.0%} of {expected:.0f} Hz'
     return OK, f'{rate:.1f} Hz'
 
@@ -135,10 +148,13 @@ def main():
     from lifecycle_msgs.srv import GetState
     from rclpy.node import Node
     from rclpy.qos import qos_profile_sensor_data
-    from sensor_msgs.msg import BatteryState, Image, Imu, LaserScan
+    from sensor_msgs.msg import BatteryState, CameraInfo, Image, Imu, LaserScan
     from vision_msgs.msg import Detection2DArray
 
-    types = {'imu': Imu, 'scan': LaserScan, 'image': Image, 'detections': Detection2DArray}
+    # camera_info: same rate as the frames but tiny (deserialising images throttled this node, 2026-12-16)
+    # 한글: 영상 대신 camera_info로 주기를 잰다(영상 역직렬화 부하로 수신율이 낮게 나왔다).
+    types = {'imu': Imu, 'scan': LaserScan, 'image': Image, 'camera_info': CameraInfo,
+             'detections': Detection2DArray}
 
     class SystemDiagnostics(Node):
         def __init__(self):
@@ -168,7 +184,7 @@ def main():
                     if not spec.strip():
                         continue
                     name, topic, kind, hz = parse_sensor_spec(spec)
-                    tr = RateTracker(window)
+                    tr = RateTracker(window, start=time.monotonic())
                     self.create_subscription(types[kind], topic, lambda _m, tr=tr: tr.tick(time.monotonic()),
                                              qos_profile_sensor_data)
                     self.sensors.append((name, topic, hz, optional, tr))
@@ -204,7 +220,9 @@ def main():
             arr.header.stamp = self.get_clock().now().to_msg()
             for name, topic, hz, optional, tr in self.sensors:
                 r = tr.rate(now)
-                lvl, msg = rate_status(r, tr.last, now, hz, c['stale_s'], c['slow_ratio'], optional)
+                lvl, msg = rate_status(r, tr.last, now, hz, c['stale_s'], c['slow_ratio'], optional, tr.level,
+                                       warming_up=now - tr.start < tr.window)
+                tr.level = lvl
                 arr.status.append(self.status(f'sensor/{name}', lvl, msg,
                                               {'topic': topic, 'rate_hz': f'{r:.1f}', 'expected_hz': hz}))
             v, last = self.battery

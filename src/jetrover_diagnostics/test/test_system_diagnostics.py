@@ -82,3 +82,23 @@ def test_nav2_states():
 
 def test_sensor_spec():
     assert parse_sensor_spec('lidar, /scan, scan, 14.0') == ('lidar', '/scan', 'scan', 14.0)
+
+
+def test_first_window_uses_elapsed_time():
+    tr = RateTracker(5.0, start=0.0)
+    for i in range(40):                                     # 20 Hz for 2 s after subscribing / 구독 2초
+        tr.tick(i / 20)
+    assert abs(tr.rate(2.0) - 20) < 1.0
+
+
+def test_warn_hysteresis():
+    # 34 Hz with expected 50: WARN; 36 Hz clears only from OK, a WARN needs > 40 Hz / 히스테리시스
+    assert rate_status(34, 0, 0.1, 50, 3.0, 0.7)[0] == WARN
+    assert rate_status(36, 0, 0.1, 50, 3.0, 0.7, prev=OK)[0] == OK
+    assert rate_status(36, 0, 0.1, 50, 3.0, 0.7, prev=WARN)[0] == WARN
+    assert rate_status(41, 0, 0.1, 50, 3.0, 0.7, prev=WARN)[0] == OK
+
+
+def test_no_warn_while_warming_up_but_silence_still_errors():
+    assert rate_status(10, 0.0, 0.5, 50, 3.0, 0.7, warming_up=True)[0] == OK
+    assert rate_status(0, None, 4.0, 50, 3.0, 0.7, warming_up=True)[0] == ERROR

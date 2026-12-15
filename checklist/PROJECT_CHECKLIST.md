@@ -404,10 +404,10 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 
 ## 12. Vision AI
 - Detection (YOLO nano급 → ONNX → TensorRT FP16) — PRD `prd/yolo-detection.md`, 시험 `prd/yolo-detection-test-plan.md` (2026-12-16 사용자 결정: YOLO11n COCO 사전학습)
-  - [ ] Y1 모델 선택·ONNX export(호스트 uv, opset 17, 정적 640)
-  - [ ] Y2 TensorRT FP16 engine(Jetson trtexec), 엔진 단독 지연·ONNX 대조
-  - [ ] Y3 ROS2 inference node `yolo_detector.py`, `/detections`(vision_msgs), 단위시험, sim/bag 확인
-  - [ ] Y4 latency, FPS, GPU/RAM/온도 측정
+  - [x] Y1 모델 선택·ONNX export(호스트 uv, opset 17, 정적 640) — 2026-12-16 `tools/perception/yolo/export_onnx.sh`·`verify_onnx.py`: PyTorch 대비 점수 6.4e-6·상자 2.7e-3 px
+  - [x] Y2 TensorRT FP16 engine(Jetson trtexec), 엔진 단독 지연·ONNX 대조 — 빌드 6.5분(상한 3 GB), GPU 3.87 ms(p99 4.31), ONNX와 검출 동일·IoU 0.999(`verify_engine.py`)
+  - [x] Y3 ROS2 inference node `yolo_detector.py`, `/detections`(vision_msgs), 단위시험 9개, 고정 사진 30 Hz 입력에서 bus·person 4 검출·예외 0. 실제 카메라 RGB가 전부 0이라 실물 장면 검출은 미확인(렌즈 가림 또는 RGB 문제, 확인 필요)
+  - [x] Y4 latency, FPS, GPU/RAM/온도 측정 — 카메라 5분: 22.6 fps·버림 0, 전체 14.5/16.7 ms(추론 7.1), RSS 817 MiB(시스템 +350 MiB), GPU 11 %, tj 54.8 °C. 고정 사진(810×1080) 21.6/30.5 ms. `docs/benchmarks/perception/yolo_20261216.md`
 - Segmentation (Manipulation 단계)
   - [ ] instance segmentation, mask
   - [ ] Depth ROI, invalid depth filtering, median depth
@@ -628,8 +628,8 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 
 ## 27. Diagnostics / Monitoring — PRD `prd/diagnostics.md`, 시험 `prd/diagnostics-test-plan.md` (2026-12-16 사용자 결정: 새 패키지 `jetrover_diagnostics`)
 - [x] STM32 heartbeat, 배터리 전압(`/battery_state`)
-- [ ] D1 `system_diagnostics.py` → /diagnostics: IMU Hz, LiDAR Hz, Camera FPS, Battery, Jetson RAM·CPU·GPU·Temperature(EMC 선택), Nav2 State + 단위시험
-- [ ] D2 실제 센서 확인(L2, 센서만)
+- [x] D1 `system_diagnostics.py` → /diagnostics: IMU Hz, LiDAR Hz, Camera FPS(camera_info로 측정 — 영상 구독은 부하로 수신율이 낮게 나옴), Battery, Jetson RAM·CPU·GPU·Temperature(EMC 미포함), Nav2 State + 단위시험 11개. 첫 창 워밍업·WARN 히스테리시스 0.1
+- [~] D2 실제 센서 확인(L2, 센서만) — 2026-12-16 base 센서 모드·카메라: IMU 48.8 Hz·배터리 12.52 V·카메라 21.6 Hz OK, 카메라 끄면 4.0 s 뒤 ERROR·켜면 약 7 s 뒤 OK, 흔들림 없음. **LiDAR는 드라이버가 스캔 모드 진입 후 /scan을 안 내 감시기가 3회 재시작 후 포기**(진단은 ERROR로 맞게 표시) → LiDAR 항목 미확인
 - [ ] D3 Nav2 상태 sim 확인
 - [ ] D4 대시보드 연결: 상태 변화 이벤트·화면 표시, Mission State는 대시보드 임무 기록에서, Error alert
 - 웹 관제와 연결한다.
