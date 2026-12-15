@@ -4,8 +4,9 @@
 With the robot standing still at the sim start pose, a test model is teleported to --target, held for
 --hold s, parked again, and after --settle s the probe reports what is left within --radius:
   * lethal cells of /local_costmap/costmap;
-  * marked voxels of the depth VoxelLayer (/local_costmap/voxel_marked_cloud — needs publish_voxel_map:
-    true in the params file), with their height, and how many of the lethal cells they explain
+  * marked voxels of the depth VoxelLayer (nav2_msgs/VoxelGrid on /local_costmap/voxel_grid — needs
+    publish_voxel_map: true in the params file; a voxel is marked when both its bits z and z+16 are set,
+    as voxel_grid::getVoxel), with their height, and how many of the lethal cells they explain
     (the rest are from the LiDAR ObstacleLayer);
   * the camera origin, and for every stale voxel the closest approach of any clearing ray
     (camera -> each point of the last /depth_cam/depth/points_clear) and of any marking ray
@@ -20,6 +21,7 @@ import math
 import time
 
 import numpy as np
+from nav2_msgs.msg import VoxelGrid
 from nav_msgs.msg import OccupancyGrid
 import rclpy
 from rclpy.node import Node
@@ -66,9 +68,12 @@ class Probe(Node):
         self.cli = self.create_client(SetEntityPose, f'/world/{world}/set_pose')
         self.buf = tf2_ros.Buffer()
         self.tfl = tf2_ros.TransformListener(self.buf, self)
-        self.grid = self.voxels = self.clear = self.mark = None
+        self.grid = self.voxels = self.clear = self.mark = self.endpoints = None
         self.create_subscription(OccupancyGrid, '/local_costmap/costmap', lambda m: setattr(self, 'grid', m), 10)
-        self.create_subscription(PointCloud2, voxel_topic, lambda m: setattr(self, 'voxels', m), 10)
+        self.create_subscription(VoxelGrid, voxel_topic, lambda m: setattr(self, 'voxels', m), 10)
+        # Nav2's own clearing endpoints (after its range clipping) / Nav2가 실제로 쓴 지우기 끝점
+        self.create_subscription(PointCloud2, voxel_topic.rsplit('/', 1)[0] + '/clearing_endpoints',
+                                 lambda m: setattr(self, 'endpoints', m), 10)
         self.create_subscription(PointCloud2, '/depth_cam/depth/points_clear',
                                  lambda m: setattr(self, 'clear', m), qos_profile_sensor_data)
         self.create_subscription(PointCloud2, '/depth_cam/depth/points_sparse',
@@ -103,6 +108,23 @@ class Probe(Node):
         return cloud_xyz(msg) @ r.T + t, t       # points, cloud-frame origin (the camera)
 
 
+def marked_voxels(v):
+    """Centres (N,3) of MARKED voxels of a nav2_msgs/VoxelGrid (both bits z and z+16 set)."""
+    data = np.asarray(v.data, dtype=np.uint32)
+    if not len(data):
+        return np.zeros((0, 3))
+    rx, ry, rz = v.resolutions.x, v.resolutions.y, v.resolutions.z
+    out = []
+    for z in range(v.size_z):
+        mask = np.uint32((1 << z) | (1 << (z + 16)))
+        idx = np.nonzero((data & mask) == mask)[0]
+        if len(idx):
+            xs, ys = idx % v.size_x, idx // v.size_x
+            out.append(np.stack([v.origin.x + (xs + 0.5) * rx, v.origin.y + (ys + 0.5) * ry,
+                                 np.full(len(idx), v.origin.z + (z + 0.5) * rz)], axis=1))
+    return np.concatenate(out) if out else np.zeros((0, 3))
+
+
 def lethal_cells(m, x, y, radius):
     r, o, w, h = m.info.resolution, m.info.origin.position, m.info.width, m.info.height
     out = []
@@ -126,8 +148,8 @@ def report(p, tag, target, radius, res_xy, res_z):
     if p.voxels is None:
         print(f'[{tag}] no voxel cloud (publish_voxel_map false?)')
         return
-    vox = cloud_xyz(p.voxels)
-    if p.voxels.header.frame_id != frame:
+    vox = marked_voxels(p.voxels)
+    if len(vox) and p.voxels.header.frame_id != frame:
         r, t = p.tf(frame, p.voxels.header.frame_id)
         vox = vox @ r.T + t
     near = vox[np.hypot(vox[:, 0] - tx, vox[:, 1] - ty) <= radius + res_xy] if len(vox) else vox
@@ -140,11 +162,15 @@ def report(p, tag, target, radius, res_xy, res_z):
     zs = np.round(near[:, 2], 3)
     print(f'[{tag}] voxel heights: ' + ', '.join(f'{z:.3f}:{int((zs == z).sum())}' for z in sorted(set(zs))))
     cam = None
-    for name, msg in (('clearing', p.clear), ('marking', p.mark)):
+    for name, msg in (('clearing', p.clear), ('marking', p.mark), ('nav2 clearing endpoints', p.endpoints)):
         if msg is None:
             print(f'[{tag}] no {name} cloud')
             continue
-        pts, cam = p.cloud_in(msg, frame)
+        pts, origin = p.cloud_in(msg, frame)
+        if name != 'nav2 clearing endpoints':
+            cam = origin
+        elif cam is None:
+            continue
         d = seg_dist(near, cam, pts)
         hit = (d <= max(res_xy, res_z) / 2).sum()
         print(f'[{tag}] {name} cloud {len(pts)} pts; voxels with a ray within half a voxel: {hit}/{len(near)};'
@@ -176,7 +202,7 @@ def main():
     ap.add_argument('--models', nargs='+', default=['person_0', 'dyn_box'])
     ap.add_argument('--hold', type=float, default=4.0, help='wall s the model stays at the target')
     ap.add_argument('--settle', type=float, default=15.0, help='wall s after parking before the report')
-    ap.add_argument('--voxel-topic', default='/local_costmap/voxel_marked_cloud')
+    ap.add_argument('--voxel-topic', default='/local_costmap/voxel_grid')
     ap.add_argument('--res-xy', type=float, default=0.025)
     ap.add_argument('--res-z', type=float, default=0.05)
     a = ap.parse_args()
