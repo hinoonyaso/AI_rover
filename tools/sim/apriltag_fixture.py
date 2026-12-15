@@ -34,8 +34,12 @@ def runs(row):
     return out
 
 
-def tag_sdf(tag_id, size=0.10, quiet_cells=1.0, name=None, centre_height=0.16):
-    """SDF text of the fixture. size = black square edge (m). / 검은 사각형 한 변이 size."""
+def tag_sdf(tag_id, size=0.10, quiet_cells=2.0, name=None, centre_height=0.16):
+    """SDF text of the fixture. size = black square edge (m). / 검은 사각형 한 변이 size.
+
+    quiet_cells: white margin in cells. OpenCV aruco found nothing with a 1-cell margin (any background) and
+    needs >= 1.5 (2026-12-16, test_quiet_zone_needs_more_than_one_cell). 한글: 흰 여백 1칸이면 검출 0, 1.5칸 이상 필요.
+    """
     cell = size / 8.0
     plate = size + 2 * quiet_cells * cell
     thick = 0.004

@@ -135,3 +135,13 @@ def test_noise_and_blur_still_accurate():
         assert [i for i, _ in found] == [3]
         Rm, tm = tag_pose(found[0][1], 0.10, K, D)
         assert np.linalg.norm(tm - t) < 0.01 and angle_between(Rm, R) < 1.0, (dist, tm - t, angle_between(Rm, R))
+
+
+def test_quiet_zone_needs_more_than_one_cell():
+    # OpenCV 4.6 aruco: 흰 여백이 1칸이면 배경 밝기와 무관하게 검출 0, 1.5칸부터 검출(2026-12-16 sim 태그 0회 검출 원인).
+    # Print / build tags with >= 2 cells of white margin. / 실물 태그는 흰 여백 2칸 이상.
+    det = make_detector()
+    for bg in (60, 200):
+        one = np.pad(render_tag(0, 200, quiet_px=25), 50, constant_values=bg)
+        two = np.pad(render_tag(0, 200, quiet_px=50), 50, constant_values=bg)
+        assert detect(one, det) == [] and len(detect(two, det)) == 1

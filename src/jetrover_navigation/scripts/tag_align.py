@@ -133,6 +133,8 @@ def main():
     ap.add_argument('--max-iter', type=int, default=3)
     ap.add_argument('--samples', type=int, default=8)
     ap.add_argument('--nav-timeout', type=float, default=180.0, help='wall-clock s')
+    ap.add_argument('--nav-retries', type=int, default=1,
+                    help='extra Nav2 attempts (planner TIMEOUT 208 seen once right after a sim teleport)')
     ap.add_argument('--approach-timeout', type=float, default=120.0, help='wall-clock s per precise approach')
     args, _ = ap.parse_known_args()
 
@@ -228,7 +230,13 @@ def main():
     try:
         node.spin(1.0)
         if place['approach'] and not args.skip_nav:
-            ok, err = node.send(node.nav, place['approach'], args.nav_timeout)
+            # 한글: Nav2 접근 실패 시 재시도(텔레포트 직후 플래너 TIMEOUT 208이 한 번 있었다).
+            for attempt in range(args.nav_retries + 1):
+                ok, err = node.send(node.nav, place['approach'], args.nav_timeout)
+                if ok:
+                    break
+                node.get_logger().warn(f'Nav2 approach failed ({err}), attempt {attempt + 1}')
+                node.spin(2.0)
             if not ok:
                 out.update(reason='NAV_FAILED', detail=err)
                 return 1
