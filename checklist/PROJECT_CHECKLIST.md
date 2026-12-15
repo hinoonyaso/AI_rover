@@ -313,7 +313,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] 물체 월드 `room_lap2_objects.sdf`: Nav 상자 33×22×11 cm(A→B 경로) + 팔 시험 큐브 R/G/B(스폰 0.45, 0.75, 90°), 로봇 메쉬 경로·바닥 높이·LiDAR 자기 덮개 수정(2026-10-14)
   - [x] 시뮬레이션 그리퍼 mimic 관절: ros2_control 상태 인터페이스로 등록, 큐브 집기 3/3(`tools/sim/sim_pick_check.sh`, 2026-10-14)
   - [x] 빈 곳 채움(2026-10-16, 합성): 메쉬 구멍 메우기 + 텍스처 바닥 판(`room_lap2_fill`, LiDAR에는 안 보임 — LiDAR 지표 그대로). 벽 채움은 사용자 검토로 뺌
-  - [~] 새 2D 지도(같은 bag으로 slam_toolbox) + 낮은 벽 섞기(가구 아래) — LiDAR-지도 거리 중앙값 ≤ 5 cm 목표 — 2026-12-15: `bag_to_slam_map.sh`로 room1 bag 지도 → sim LiDAR 거리 중앙값 **2.2 cm**(p90 4.1, 기존 지도 9.3 cm), 목표 통과. 낮은 벽은 불필요해짐. 발견: 메쉬와 새 지도가 같이 휘어 있음(실제 방과 기하 다름, bag 회전 표류 추정). sim 기본 지도 교체는 사용자 결정 대기(`docs/benchmarks/sim/new_map_20261215.md`).
+  - [x] 새 2D 지도(같은 bag으로 slam_toolbox) + 낮은 벽 섞기(가구 아래) — LiDAR-지도 거리 중앙값 ≤ 5 cm 목표 — 2026-12-15: `bag_to_slam_map.sh`로 room1 bag 지도 → sim LiDAR 거리 중앙값 **2.2 cm**(p90 4.1, 기존 지도 9.3 cm), 목표 통과. 낮은 벽은 불필요해짐. 발견: 메쉬와 새 지도가 같이 휘어 있음(실제 방과 기하 다름, bag 회전 표류 추정). 사용자 결정으로 교체: 메쉬 world(`room_lap2*`)만 `sim_avoid_run.sh`가 새 지도 사용(상자 world·점검 순회·실기는 lap2 유지 — 상자 world가 lap2로 만들어졌고 새 지도에선 valve_t 자세가 점유 칸). 회귀 S1/S2/S4 50/50(S4 간격 5.4→6.1 cm), D 54/55·접촉 0, D10~D13 실패는 lap2 대조와 동일(지도 무관) (`docs/benchmarks/sim/new_map_20261215.md`).
   - [ ] Blender 수작업 정리(단순 충돌 형상) — 사용자
   - [x] return_to_start 왕복 지점 (1.00, 1.25) "no valid path" 간헐 실패 — 2026-12-14 원인: 지점이 낮은 상자 `object_0` 모서리에서 0.15 m라 로봇 외곽이 상자와 겹침(깊이 카메라가 상자를 그린 회차만 실패). 사용자 결정으로 **(0.70, 1.40)**(벽 0.50·상자 0.48 m)로 옮김 → 호스트 10/10 성공(97~115 s, 재기동 0). [065](../troubleshooting/065-gazebo-jetson-slow-realtime.md) 끝
 

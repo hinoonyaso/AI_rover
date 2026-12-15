@@ -153,6 +153,7 @@
 | 2026-11-28 | `sparse_point_cloud` `floor_aware`(기본 꺼짐) | 영상 시각 TF 대기 → 최신 TF, 중앙값 바닥 오프셋 → 프레임별 바닥 평면 기준 높이, 발행 프레임 카메라 광학 → 정적 `depth_floor_origin`, 새 파라미터 `floor_raised_m` 0.02. 같은 날 확장: 수평(앞면 높이) → 시선 방향 + 바닥 위 2 cm 이상만(수평은 보이는 바닥 끝 0.81 m 너머 흔적이 안 지워짐) | 팔 끝 카메라 TF 약 7° 오차로 5 cm 상자가 9 cm, TF 누락 67%(troubleshooting/061). 실기 정지 L2만, 공식 경로·코스트맵 설정 변경 없음 |
 | 2026-12-09 | 목표 허용 오차 재검토(9.7, sim만) | 시도: goal checker 0.10 → 0.05, FollowPath 0.08 → 0.04(`ab_params/nav2_params_goal05.yaml`). **공식 값 변경 없음** | sim 오차 12.8 → 8.0 cm(+1 s), 정밀 BT는 1.8 cm — 허용 오차만으로 5 cm 이내 불가, 결정 대기(`goal_tolerance_sim_20261209.md`) |
 | 2026-12-14 | sim `/clock` 발행 주기(8.15 7.2) | `sim.launch.py` `clock_hz` 0 → 100(브리지 `/clock_gz` + `clock_throttle.py`). 물리 step 0.002는 시도만 하고 미반영 | RTF 0.40 → 0.54(벽시계 −27 %), S2/S4 ×3 지표 동일, 사용자 결정(`docs/benchmarks/sim/rtf_profile_20261214.md`). 실기 무관 |
+| 2026-12-15 | sim Nav2 지도(8.14, 메쉬 world만) | `sim_avoid_run.sh`: WORLD `room_lap2*`이면 `map:=maps/room1_slam_20261215.yaml`(기존 nav2.launch 기본 lap2). 시도: `nav2.launch.py`에서 use_sim_time 기준 기본값 → 되돌림(상자 world·점검 순회는 lap2로 만든 world) | LiDAR-지도 중앙값 9.3 → 2.2 cm. 회귀 S1/S2/S4 50/50, S4 간격 5.4 → 6.1 cm, D 54/55(D10~D13은 lap2와 같은 실패), 사용자 결정(`docs/benchmarks/sim/new_map_20261215.md`) |
 
 ## 해석 시 주의
 - 위 표의 이유 중 **"추정"** 표시는 실제로 검증되지 않았다 (특히 모터 데드존 가설).
