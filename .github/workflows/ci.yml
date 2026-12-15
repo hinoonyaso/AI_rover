@@ -65,13 +65,13 @@ jobs:
           # navigation without it (CI red since 2026-10-09 4823968).
           # jetrover_interfaces: jetrover_base depends on its Grasp action / Release service (same trap as nav_plugins).
           colcon build --packages-select jetrover_interfaces jetrover_description jetrover_base jetrover_microros \
-            jetrover_bringup jetrover_nav_plugins jetrover_navigation jetrover_perception jetrover_mission
+            jetrover_bringup jetrover_nav_plugins jetrover_navigation jetrover_perception jetrover_mission jetrover_diagnostics
       - name: Test
         shell: bash
         run: |
           source /opt/ros/jazzy/setup.bash
           colcon test --packages-select jetrover_interfaces jetrover_base jetrover_microros jetrover_nav_plugins \
-            jetrover_mission
+            jetrover_mission jetrover_diagnostics
           colcon test-result --verbose
           source install/setup.bash
           python3 tools/mission/test_inspection_action_server.py -v

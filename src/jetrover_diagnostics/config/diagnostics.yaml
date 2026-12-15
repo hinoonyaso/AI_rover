@@ -1,0 +1,17 @@
+# Thresholds for system_diagnostics.py (prd/diagnostics.md). 한글: 진단 기준값.
+system_diagnostics:
+  ros__parameters:
+    period_s: 1.0
+    rate_window_s: 5.0
+    stale_s: 3.0              # no message for this long -> ERROR / 이 시간 동안 수신 없으면 ERROR
+    slow_ratio: 0.7           # rate below expected * ratio -> WARN / 기대 주기 70 % 미만이면 WARN
+    # name, topic, type (imu|scan|image|detections), expected Hz. 한글: 이름, 토픽, 종류, 기대 Hz
+    sensors: ["imu,/imu/data_raw,imu,50.0", "lidar,/scan,scan,14.0", "camera_color,/depth_cam/color/image_raw,image,24.0", "camera_depth,/depth_cam/depth/image_raw,image,24.0"]
+    optional_sensors: ["detections,/detections,detections,20.0"]   # STALE instead of ERROR when absent / 없으면 STALE
+    battery_warn_v: 10.5
+    battery_error_v: 10.0     # AGENTS.md: below 10 V ask to charge / 10 V 미만 충전 요청
+    battery_stale_s: 10.0
+    ram_available_warn_mib: 500.0
+    temp_warn_c: 85.0
+    gpu_load_path: /sys/devices/platform/17000000.gpu/load
+    nav2_nodes: ["bt_navigator", "controller_server", "planner_server", "behavior_server", "amcl", "map_server"]
