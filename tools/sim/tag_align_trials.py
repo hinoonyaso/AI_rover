@@ -47,7 +47,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--trials', type=int, default=10)
     ap.add_argument('--place', default='workstation')
-    ap.add_argument('--tag', nargs=4, type=float, default=(1.0, 1.85, 0.16, -math.pi / 2),
+    ap.add_argument('--tag', nargs=4, type=float, default=(1.0, 1.85, 0.10, -math.pi / 2),
                     metavar=('X', 'Y', 'Z', 'YAW'), help='true tag centre and normal yaw')
     ap.add_argument('--start', nargs=3, type=float, default=(1.0, 0.80, math.pi / 2), metavar=('X', 'Y', 'YAW'))
     ap.add_argument('--start-spread', type=float, default=0.15, help='+- m around --start')
