@@ -56,7 +56,7 @@ jobs:
             ros-jazzy-ament-cmake-gtest ros-jazzy-ament-lint-auto ros-jazzy-ament-lint-common \
             ros-jazzy-robot-localization python3-pytest \
             ros-jazzy-rosbag2-py ros-jazzy-rosbag2-storage-default-plugins \
-            ros-jazzy-nav2-mppi-controller ros-jazzy-behaviortree-cpp ros-jazzy-nav2-msgs
+            ros-jazzy-nav2-mppi-controller ros-jazzy-behaviortree-cpp ros-jazzy-nav2-msgs ros-jazzy-vision-msgs
       - name: Build
         shell: bash
         run: |
