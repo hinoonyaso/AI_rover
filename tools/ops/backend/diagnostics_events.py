@@ -1,22 +1,38 @@
 """/diagnostics in the dashboard: snapshot, freshness and level-change events (prd/diagnostics.md D4).
 
-The ROS monitor stores the latest DiagnosticArray in its status snapshot; the app checks it is fresh and turns level
-changes into robot_events rows. Pure functions, no ROS or DB here.
-한글: 대시보드의 진단 처리. 모니터가 최신 /diagnostics를 스냅샷에 넣고, 앱이 신선도를 확인해 상태 변화를 이벤트로 만든다.
+The ROS monitor merges every /diagnostics publisher's items by name into its status snapshot; the app checks they are
+fresh and turns level changes of the jetrover/ items into robot_events rows. Pure functions, no ROS or DB here.
+한글: 대시보드의 진단 처리. 모니터가 /diagnostics 항목을 이름별로 합쳐 스냅샷에 넣고, 앱이 신선도를 확인해 상태 변화를 이벤트로 만든다.
 """
 import math
 
 LEVELS = {0: 'OK', 1: 'WARN', 2: 'ERROR', 3: 'STALE'}
 FRESH_SECONDS = 5.0   # node publishes at 1 Hz / 진단 노드는 1 Hz
+# Only jetrover_diagnostics items become events; EKF/controller_manager/Nav2 items are displayed only.
+# 한글: 이벤트는 jetrover_diagnostics 항목만. 다른 노드 항목은 화면 표시만 한다.
+EVENT_PREFIX = 'jetrover/'
 
 
-def diagnostics_snapshot(statuses, now):
-    """DiagnosticStatus list -> JSON-safe dict for the monitor snapshot."""
-    items = []
+def merge_diagnostics(store, statuses, now):
+    """Merge one DiagnosticArray into store (name -> item). Several nodes publish /diagnostics (jetrover_diagnostics,
+    EKF, controller_manager, Nav2 lifecycle managers), each with its own array, so items are kept per name.
+    한글: /diagnostics는 여러 노드가 각자 배열로 보내므로 항목 이름별로 합친다.
+    """
     for s in statuses:
         level = s.level[0] if isinstance(s.level, (bytes, bytearray)) else int(s.level)
-        items.append({'name': str(s.name), 'level': LEVELS.get(level, 'STALE'), 'message': str(s.message)[:200]})
-    return {'received_at': now, 'items': items}
+        store[str(s.name)] = {'name': str(s.name), 'level': LEVELS.get(level, 'STALE'),
+                              'message': str(s.message)[:200], 'at': now}
+    return store
+
+
+def diagnostics_snapshot(store, now):
+    """JSON-safe snapshot of the items updated within FRESH_SECONDS (older publishers are dropped), or None."""
+    for name in [n for n, i in store.items() if not 0 <= now - i['at'] < FRESH_SECONDS]:
+        del store[name]
+    if not store:
+        return None
+    items = sorted(({k: v for k, v in i.items() if k != 'at'} for i in store.values()), key=lambda i: i['name'])
+    return {'received_at': max(i['at'] for i in store.values()), 'items': items}
 
 
 def fresh_diagnostics(data, now, snapshot_at):
@@ -61,6 +77,8 @@ class DiagnosticsTracker:
         self.online = True
         for item in diagnostics['items']:
             name, level, message = item['name'], item['level'], item.get('message', '')
+            if not name.startswith(EVENT_PREFIX):
+                continue   # other nodes' items are shown, not logged / 다른 노드 항목은 표시만
             prev = self.levels.get(name)
             self.levels[name] = level
             if prev == level:

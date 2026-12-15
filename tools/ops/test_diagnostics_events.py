@@ -5,7 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parent / 'backend'))
-from diagnostics_events import DiagnosticsTracker, diagnostics_snapshot, fresh_diagnostics  # noqa: E402
+from diagnostics_events import (  # noqa: E402
+    DiagnosticsTracker, diagnostics_snapshot, fresh_diagnostics, merge_diagnostics)
 
 
 def item(name, level, message='m'):
@@ -13,12 +14,18 @@ def item(name, level, message='m'):
 
 
 class DiagnosticsEventsTests(unittest.TestCase):
-    def test_snapshot_from_messages(self):
-        statuses = [SimpleNamespace(name='jetrover/battery', level=b'\x01', message='10.30 V < 10.5 V'),
-                    SimpleNamespace(name='jetrover/nav2', level=3, message='Nav2 not running')]
-        snap = diagnostics_snapshot(statuses, 100.0)
-        self.assertEqual(snap['received_at'], 100.0)
-        self.assertEqual([i['level'] for i in snap['items']], ['WARN', 'STALE'])
+    def test_snapshot_merges_publishers_and_drops_old_items(self):
+        store = {}
+        merge_diagnostics(store, [SimpleNamespace(name='jetrover/battery', level=b'\x01', message='10.30 V'),
+                                  SimpleNamespace(name='jetrover/nav2', level=3, message='Nav2 not running')], 100.0)
+        merge_diagnostics(store, [SimpleNamespace(name='ekf_filter_node: status', level=b'\x00', message='ok')], 101.0)
+        snap = diagnostics_snapshot(store, 102.0)          # both publishers kept / 두 발행자 모두 유지
+        self.assertEqual(snap['received_at'], 101.0)
+        self.assertEqual([(i['name'], i['level']) for i in snap['items']],
+                         [('ekf_filter_node: status', 'OK'), ('jetrover/battery', 'WARN'), ('jetrover/nav2', 'STALE')])
+        snap = diagnostics_snapshot(store, 105.5)          # jetrover items 5.5 s old -> dropped / 5초 지나 제외
+        self.assertEqual([i['name'] for i in snap['items']], ['ekf_filter_node: status'])
+        self.assertIsNone(diagnostics_snapshot(store, 200.0))
 
     def test_freshness(self):
         data = {'diagnostics': {'received_at': 98.0, 'items': [item('a', 'OK'), item('b', 'BOGUS')]}}
@@ -31,21 +38,26 @@ class DiagnosticsEventsTests(unittest.TestCase):
 
     def test_events_on_enter_and_recovery_only(self):
         t = DiagnosticsTracker()
-        ev = t.update({'items': [item('imu', 'OK'), item('nav2', 'STALE'), item('lidar', 'ERROR', 'never received')]})
-        self.assertEqual(ev, [('error', 'diagnostics', 'lidar ERROR: never received')])
-        self.assertEqual(t.update({'items': [item('imu', 'OK'), item('lidar', 'ERROR')]}), [])   # no repeat / 반복 없음
-        ev = t.update({'items': [item('imu', 'WARN', 'slow'), item('lidar', 'OK', '14 Hz')]})
-        self.assertEqual(ev, [('warning', 'diagnostics', 'imu WARN: slow'),
-                              ('info', 'diagnostics', 'lidar recovered (ERROR -> OK): 14 Hz')])
-        self.assertEqual(t.update({'items': [item('nav2', 'OK')]}), [])        # STALE -> OK is quiet / 조용히
+        ev = t.update({'items': [item('jetrover/imu', 'OK'), item('jetrover/nav2', 'STALE'), item('jetrover/lidar', 'ERROR', 'never received')]})
+        self.assertEqual(ev, [('error', 'diagnostics', 'jetrover/lidar ERROR: never received')])
+        self.assertEqual(t.update({'items': [item('jetrover/imu', 'OK'), item('jetrover/lidar', 'ERROR')]}), [])   # no repeat / 반복 없음
+        ev = t.update({'items': [item('jetrover/imu', 'WARN', 'slow'), item('jetrover/lidar', 'OK', '14 Hz')]})
+        self.assertEqual(ev, [('warning', 'diagnostics', 'jetrover/imu WARN: slow'),
+                              ('info', 'diagnostics', 'jetrover/lidar recovered (ERROR -> OK): 14 Hz')])
+        self.assertEqual(t.update({'items': [item('jetrover/nav2', 'OK')]}), [])        # STALE -> OK is quiet / 조용히
+
+    def test_only_jetrover_items_become_events(self):
+        t = DiagnosticsTracker()
+        ev = t.update({'items': [item('ekf_filter_node: status', 'ERROR'), item('jetrover/battery', 'ERROR', 'low')]})
+        self.assertEqual(ev, [('error', 'diagnostics', 'jetrover/battery ERROR: low')])
 
     def test_node_silent_is_one_event(self):
         t = DiagnosticsTracker()
         self.assertEqual(t.update(None), [])                                  # never seen / 처음부터 없음
-        t.update({'items': [item('imu', 'OK')]})
+        t.update({'items': [item('jetrover/imu', 'OK')]})
         self.assertEqual(t.update(None), [('warning', 'diagnostics', 'diagnostics node silent (no /diagnostics for 5 s)')])
         self.assertEqual(t.update(None), [])
-        self.assertEqual(t.update({'items': [item('imu', 'OK')]}), [('info', 'diagnostics', 'diagnostics node back')])
+        self.assertEqual(t.update({'items': [item('jetrover/imu', 'OK')]}), [('info', 'diagnostics', 'diagnostics node back')])
 
 
 if __name__ == '__main__':
