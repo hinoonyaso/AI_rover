@@ -74,6 +74,36 @@
        /grasp_attach/<model>/attach after closing and .../detach on release. It does not test the squeezing force.
        한글: sim 전용 집기 부착. 손가락이 큐브를 쥐지 못하고 파고들어 옮기는 중 떨어졌다(071). 닫은 뒤 attach,
        놓을 때 detach 토픽을 보낸다. 쥐는 힘 자체는 시험하지 않는다. 실기 URDF와 무관. -->
+  <!-- Finger friction for the bare-physics grasp A/B (2026-12-15, troubleshooting/071): a lifted cube crept out of the
+       fingers over ~30 s with the default mu 1. DART uses the smaller mu of the two surfaces, so the cube needs the same
+       value (test world copy). 0 = leave the default (no surface element).
+       한글: 맨손 파지 A/B용 손가락 마찰. 기본 mu 1에서 들린 큐브가 30초쯤 걸쳐 미끄러져 떨어졌다. DART는 두 면 중
+       작은 마찰을 쓰므로 큐브에도 같은 값을 줘야 한다(시험 월드 사본). 0이면 기존과 같음. -->
+  <xacro:arg name="finger_mu" default="0"/>
+  <xacro:macro name="finger_friction" params="link mu">
+    <gazebo reference="${link}">
+      <collision>
+        <surface>
+          <friction>
+            <ode>
+              <mu>${mu}</mu>
+              <mu2>${mu}</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+    </gazebo>
+  </xacro:macro>
+  <xacro:property name="finger_mu_v" value="$(arg finger_mu)"/>
+  <xacro:if value="${float(finger_mu_v) > 0}">
+    <xacro:finger_friction link="l_link" mu="${finger_mu_v}"/>
+    <xacro:finger_friction link="r_link" mu="${finger_mu_v}"/>
+    <xacro:finger_friction link="l_in_link" mu="${finger_mu_v}"/>
+    <xacro:finger_friction link="l_out_link" mu="${finger_mu_v}"/>
+    <xacro:finger_friction link="r_in_link" mu="${finger_mu_v}"/>
+    <xacro:finger_friction link="r_out_link" mu="${finger_mu_v}"/>
+  </xacro:if>
+
   <xacro:arg name="grasp_attach" default="false"/>
   <xacro:macro name="grasp_attach" params="model">
     <gazebo>

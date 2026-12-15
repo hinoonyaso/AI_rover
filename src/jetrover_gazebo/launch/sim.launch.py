@@ -49,7 +49,8 @@ def setup(context):
     # and shot the cube out of the gripper. Assumed similar to the real servo torque (unmeasured).
     robot_description = ParameterValue(
         Command(['xacro ', xacro_file, ' sim_mode:=true gripper_effort:=',
-                 LaunchConfiguration('gripper_effort').perform(context), ' controllers_file:=',
+                 LaunchConfiguration('gripper_effort').perform(context),
+                 ' finger_mu:=', LaunchConfiguration('finger_mu').perform(context), ' controllers_file:=',
                  controllers, ' grasp_attach:=', LaunchConfiguration('grasp_attach').perform(context)]),
         value_type=str)
     sim_time = {'use_sim_time': True}
@@ -189,5 +190,9 @@ def generate_launch_description():
         # 한글: 집기 물리 비교용으로 노출(기본값 그대로 2).
         DeclareLaunchArgument('gripper_effort', default_value='2',
                               description='gripper joint effort limit N*m (sim)'),
+        # 2026-12-15 (071): finger surface friction for the bare-physics grasp A/B; 0 = default surface.
+        # 한글: 맨손 파지 A/B용 손가락 마찰. 0이면 기존 그대로.
+        DeclareLaunchArgument('finger_mu', default_value='0',
+                              description='finger collision friction mu (sim), 0 = default'),
         OpaqueFunction(function=setup),
     ])
