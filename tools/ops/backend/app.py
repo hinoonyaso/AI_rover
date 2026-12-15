@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import os
 import stat
 import sqlite3
+import subprocess
 import pymysql
 
 from mission_contract import ContractError
@@ -162,10 +163,31 @@ async def lifespan(app):
         # Level changes of /diagnostics -> robot_events (prd/diagnostics.md D4); the tracker lives only in memory.
         # 한글: 진단 상태 변화를 2초마다 확인해 robot_events에 남긴다.
         tracker = DiagnosticsTracker()
+        # Error snapshot rosbag (prd/mission-rosbag.md R2); JETINSPECT_SNAPSHOT_BAG=0 disables it.
+        # 한글: 진단 ERROR 진입 30초 뒤 오류 전후 rosbag을 남긴다.
+        snapshot = (snapshot_recorder.SnapshotRecorder(ROOT / 'bags', domain=int(os.environ.get('ROS_DOMAIN_ID', '25')))
+                    if snapshot_recorder.enabled() else None)
+        app.state.snapshot_recorder = snapshot
         while True:
             await asyncio.sleep(2)
             status = await asyncio.to_thread(ros_status)
             events = tracker.update(status.get('diagnostics') if status['status'] == 'monitoring' else None)
+            if snapshot is not None:
+                try:
+                    await asyncio.to_thread(snapshot.ensure_running)
+                    if any(severity == 'error' for severity, _, _ in events):
+                        snapshot.trigger()
+                    location = await asyncio.to_thread(snapshot.tick)
+                except (OSError, subprocess.SubprocessError):
+                    location = None
+                if location:
+                    events.append(('info', 'rosbag', f'error snapshot saved: {location}'))
+                    if app.state.mission_manager is not None:
+                        try:
+                            await asyncio.to_thread(app.state.mission_manager.add_recording, None, 'snapshot',
+                                                    f'local:{location}')
+                        except (ContractError, sqlite3.Error, pymysql.Error):
+                            pass
             if events:
                 await asyncio.to_thread(record_events, events)
 
@@ -184,6 +206,8 @@ async def lifespan(app):
         await asyncio.to_thread(gazebo.close)
     if app.state.mission_manager is not None:
         await asyncio.to_thread(app.state.mission_manager.close)
+    if getattr(app.state, 'snapshot_recorder', None) is not None:
+        await asyncio.to_thread(app.state.snapshot_recorder.stop)
     for pending in (task, diagnostics_task):
         pending.cancel()
         try:
@@ -219,6 +243,7 @@ app.include_router(memory_router)
 
 import battery_settings
 from diagnostics_events import DiagnosticsTracker, fresh_diagnostics
+import snapshot_recorder
 
 
 def ros_status():
