@@ -1,0 +1,12 @@
+# AprilTag places (prd/apriltag-alignment.md 10.4). Read by scripts/tag_align.py.
+# 한글: 태그 장소 표. tag_id·크기(검은 사각형 한 변, m)·정차 거리(태그면에서 base_footprint까지, m)·대략 접근 자세(지도 좌표).
+#       정차 자세는 태그를 보고 계산한다: 태그면 법선 방향으로 standoff_m 앞, 태그를 정면으로 봄.
+#       2026-12-16: 값은 Gazebo 작업대 태그(tools/sim/apriltag_fixture.py) 기준 — 실기 태그를 붙이면 실측으로 바꾼다.
+version: 1
+places:
+  workstation:
+    tag_id: 0
+    tag_size_m: 0.10
+    standoff_m: 0.40
+    lateral_m: 0.0                              # + = robot ends left of the tag centre / 태그 중심 기준 왼쪽(+)
+    approach: {x: 1.0, y: 1.25, yaw: 1.5708}    # Nav2 coarse goal, map frame / Nav2 대략 목표(지도)
