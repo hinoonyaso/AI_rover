@@ -626,21 +626,19 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [ ] VAD, STT, Intent Router, LLM 및 음성 기능 통합 — 미착수. Piper 외 STT 엔진은 설치 여부 재확인 필요.
 - 안전 명령 STOP / CANCEL / HOME은 LLM 없이 deterministic하게 처리한다.
 
-## 27. Diagnostics / Monitoring
+## 27. Diagnostics / Monitoring — PRD `prd/diagnostics.md`, 시험 `prd/diagnostics-test-plan.md` (2026-12-16 사용자 결정: 새 패키지 `jetrover_diagnostics`)
 - [x] STM32 heartbeat, 배터리 전압(`/battery_state`)
-- [ ] /diagnostics
-- [ ] IMU Hz, LiDAR Hz, Camera FPS
-- [ ] Battery
-- [ ] Jetson RAM, CPU, GPU, EMC, Temperature
-- [ ] Nav2 State, Mission State
-- [ ] Error alert
+- [ ] D1 `system_diagnostics.py` → /diagnostics: IMU Hz, LiDAR Hz, Camera FPS, Battery, Jetson RAM·CPU·GPU·Temperature(EMC 선택), Nav2 State + 단위시험
+- [ ] D2 실제 센서 확인(L2, 센서만)
+- [ ] D3 Nav2 상태 sim 확인
+- [ ] D4 대시보드 연결: 상태 변화 이벤트·화면 표시, Mission State는 대시보드 임무 기록에서, Error alert
 - 웹 관제와 연결한다.
 
-## 28. Logging / Rosbag
-- [ ] rosbag 자동 recording (Mission 시작/종료 시)
-- [ ] 오류 발생 전후 기록
-- [ ] DB에는 rosbag path만 저장
-- [ ] Log rotation, disk usage 관리
+## 28. Logging / Rosbag — PRD `prd/mission-rosbag.md`, 시험 `prd/mission-rosbag-test-plan.md` (2026-12-16 사용자 결정: 임무 전체 + 오류 60 s 스냅샷, 20 GB/14일)
+- [ ] R1 rosbag 자동 recording (Mission 시작/종료 시), DB에는 rosbag path만 저장
+- [ ] R2 오류 발생 전후 기록(snapshot mode)
+- [ ] R3 Log rotation, disk usage 관리
+- [ ] R4 임무 상세 화면에 경로·크기
 - 권장 토픽: /cmd_vel /odom /imu/data_raw /scan /tf /tf_static /detections /diagnostics
 
 ## 29. Deployment (개발: SSH + tmux)
