@@ -6,6 +6,7 @@ import RobotView from './RobotView.jsx';
 import Missions from './Missions.jsx';
 import Calibration from './Calibration.jsx';
 import SensorServices from './SensorServices.jsx';
+import Diagnostics from './Diagnostics.jsx';
 import {MonitoringSummary, ResourceTrend} from './MonitoringInsights.jsx';
 
 const timeLabel = value => {
@@ -56,6 +57,7 @@ export function Dashboard({data, statusError, events, history, now, receivedAt, 
       })}</div><p className="sensor-disclaimer"><span>ⓘ</span> 깊이 장애물 데이터는 카메라 영상과 별도로 확인합니다. 미수신 시 팔 자세와 센서 구성을 확인하세요. 수신만으로 장애물 검출을 보장하지 않습니다.</p></div>
       <div className="panel service-panel"><div className="panel-head"><div><h3>서비스 상태</h3><p>운영 환경 연결 상태</p></div><span className="panel-symbol" aria-hidden="true">↗</span></div>
       <div className="service-list"><div className="service-row"><span>운영 데이터베이스</span><b className={!statusError && data?.database === 'connected' ? 'pill online' : 'pill neutral'}>{!data ? '확인 중' : statusError ? '상태 미확인' : data.database === 'connected' ? '연결됨' : '연결 안 됨'}</b></div><div className="service-row"><span>ROS 센서 모니터</span><b className={monitoring ? 'pill online' : 'pill neutral'}>{!data ? '확인 중' : monitoring ? '수신 중' : '미확인'}</b></div><div className="service-row"><span>실제 임무</span><b className="pill neutral">미연결</b></div></div><div className="service-note"><b>관제 전용</b><p>센서와 카메라는 읽기 전용이며 로봇 제어는 연결되어 있지 않습니다.</p></div></div></section>
+    <Diagnostics robot={robot}/>
     <div className="section-title records-heading"><div><span className="section-kicker">03 / RECORDS</span><h2>기록 및 이력</h2></div><span className="section-note">SYSTEM LOGS</span></div>
     <div className="records-grid"><section className="panel history-panel"><div className="panel-head"><div><h3>시스템 지표 이력</h3><p>최근 최대 120개 기록</p></div><span className="panel-symbol" aria-hidden="true">↗</span></div>
       {historyState ? <p className="empty-state" role="status">{historyState}</p> : !history.data.samples.length ? <p className="empty-state">표시할 지표 기록이 없습니다.</p> : <div className="table-wrap"><table><thead><tr><th>기록 시각 (DB)</th><th>CPU</th><th>메모리</th><th>저장 공간</th><th>온도</th></tr></thead><tbody>{history.data.samples.map((sample, index) => <tr key={`${sample.recorded_at}-${index}`}><td>{sample.recorded_at?.replace('T', ' ')}</td><td>{sample.cpu_percent}%</td><td>{sample.memory_percent}%</td><td>{sample.disk_percent}%</td><td>{sample.temperature_c == null ? '—' : `${sample.temperature_c}°C`}</td></tr>)}</tbody></table></div>}

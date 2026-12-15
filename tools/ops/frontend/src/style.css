@@ -26,3 +26,10 @@
 .accel-poses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}.accel-poses button{text-align:left}@media(max-width:450px){.accel-poses{grid-template-columns:1fr}}
 
 .calibration-catalog,.calibration-history{margin-bottom:14px}.calibration-catalog-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px;margin-top:18px}.calibration-catalog-item{padding:12px;border:1px solid #e4eae3;border-radius:7px}.calibration-catalog-item>div{display:flex;align-items:center;justify-content:space-between;gap:6px}.calibration-catalog-item b{font-size:12px}.calibration-catalog-item small,.calibration-catalog-item p{display:block;font-size:11px;color:#718076}.calibration-catalog-item small{margin-top:9px}.calibration-catalog-item a{font-size:11px;color:#246b45}.calibration-history .event-list{max-height:220px;overflow:auto}
+
+/* Diagnostics panel (prd/diagnostics.md D4) / 진단 상태 패널 */
+.diagnostics-panel { margin-top: 16px; }
+.pill.diag-ok { background: #eaf6eb; color: #4d8b5b; }
+.pill.diag-warn { background: #fff6eb; color: #8c5230; }
+.pill.diag-error { background: #fff3ef; color: #a55a47; }
+.pill.diag-stale { background: #f2f4f1; color: #718178; }

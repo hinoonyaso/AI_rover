@@ -97,6 +97,21 @@ def record_start():
         pass
 
 
+def record_events(events):
+    """Store (severity, source, message) rows; DB errors are dropped like the metrics recorder.
+
+    한글: 이벤트를 저장한다. DB 오류는 지표 기록기처럼 무시한다.
+    """
+    try:
+        with engine.begin() as conn:
+            for severity, source, message in events:
+                conn.execute(text('INSERT INTO robot_events (severity, source, message) VALUES (:s, :o, :m)'),
+                             {'s': severity, 'o': source, 'm': message})
+        return True
+    except Exception:
+        return False
+
+
 @asynccontextmanager
 async def lifespan(app):
     """Run the low-rate recorder with the application lifecycle. / 앱 실행 중 저빈도 기록기를 유지한다."""
@@ -143,8 +158,20 @@ async def lifespan(app):
                     gazebo = None
                     app.state.gazebo_worker = None
 
+    async def diagnostics_events():
+        # Level changes of /diagnostics -> robot_events (prd/diagnostics.md D4); the tracker lives only in memory.
+        # 한글: 진단 상태 변화를 2초마다 확인해 robot_events에 남긴다.
+        tracker = DiagnosticsTracker()
+        while True:
+            await asyncio.sleep(2)
+            status = await asyncio.to_thread(ros_status)
+            events = tracker.update(status.get('diagnostics') if status['status'] == 'monitoring' else None)
+            if events:
+                await asyncio.to_thread(record_events, events)
+
     app.state.robot_status = ros_status
     task = asyncio.create_task(loop())
+    diagnostics_task = asyncio.create_task(diagnostics_events())
     simulation_task = asyncio.create_task(simulate())
     yield
     await asyncio.to_thread(shutdown_robot)
@@ -157,11 +184,12 @@ async def lifespan(app):
         await asyncio.to_thread(gazebo.close)
     if app.state.mission_manager is not None:
         await asyncio.to_thread(app.state.mission_manager.close)
-    task.cancel()
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
+    for pending in (task, diagnostics_task):
+        pending.cancel()
+        try:
+            await pending
+        except asyncio.CancelledError:
+            pass
     engine.dispose()
 
 
@@ -190,6 +218,7 @@ app.include_router(memory_router)
 
 
 import battery_settings
+from diagnostics_events import DiagnosticsTracker, fresh_diagnostics
 
 
 def ros_status():
@@ -225,10 +254,12 @@ def ros_status():
                 'battery_voltage': voltage if battery_age is not None else None,
                 'battery_display_calibrated_v': battery_settings.corrected(ROOT / 'calibration/battery-active.json', voltage) if battery_age is not None else None,
                 'battery_received_at': battery_at if battery_age is not None else None,
-                'battery_age_seconds': battery_age, 'streams': streams, 'mission': None}
+                'battery_age_seconds': battery_age, 'streams': streams, 'mission': None,
+                'diagnostics': fresh_diagnostics(data, now, snapshot_at)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {'status': 'monitor_unavailable', 'snapshot_at': None, 'snapshot_age_seconds': None, 'battery_voltage': None,
-                'battery_received_at': None, 'battery_age_seconds': None, 'streams': {}, 'mission': None}
+                'battery_received_at': None, 'battery_age_seconds': None, 'streams': {}, 'mission': None,
+                'diagnostics': None}
 
 
 @app.get('/api/status')

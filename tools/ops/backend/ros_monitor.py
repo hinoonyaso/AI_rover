@@ -24,6 +24,7 @@ from camera_info_status import camera_info_snapshot
 from arm_observation import arm_observation, valid_mapping
 from wheel_observation import wheel_feedback_snapshot
 from odom_observation import OdomTracker
+from diagnostics_events import diagnostics_snapshot
 
 
 class SensorMonitor(Node):
@@ -59,6 +60,9 @@ class SensorMonitor(Node):
         self.create_subscription(JointState, '/joint_states', self.arm_joint_received, 10)
         self.create_subscription(DiagnosticArray, '/arm/servo_stats', self.arm_stats_received, 10)
         self.create_subscription(DiagnosticArray, '/wheel/feedback', self.wheel_feedback_received, qos_profile_sensor_data)
+        # Robot health from jetrover_diagnostics (prd/diagnostics.md D4). 한글: 진단 노드의 /diagnostics.
+        self.diagnostics = None
+        self.create_subscription(DiagnosticArray, '/diagnostics', self.diagnostics_received, 10)
         for key, topic in (('raw','/odom_raw'), ('ekf','/odom')):
             self.create_subscription(Odometry, topic, lambda msg, key=key: self.odom[key].update(msg, time.time()), 10)
         self.create_timer(5.0, self.request_arm_mapping)
@@ -212,6 +216,10 @@ class SensorMonitor(Node):
                 continue
         self.arm_diagnostics, self.arm_diagnostics_at = ages, time.time()
 
+    def diagnostics_received(self, msg):
+        """Keep the latest /diagnostics array. / 최신 진단 결과를 보관한다."""
+        self.diagnostics = diagnostics_snapshot(msg.status, time.time())
+
     def battery_received(self, msg):
         """Record valid voltage with its observation time. / 유효 전압과 수신 시각을 기록한다."""
         self.battery = msg.voltage if math.isfinite(msg.voltage) and msg.voltage > 0 else None
@@ -235,6 +243,7 @@ class SensorMonitor(Node):
         output = {'timestamp': now, 'streams': streams, 'camera_info': self.camera_info, 'wheel_feedback': self.wheel_feedback, 'odometry': {key: tracker.value for key, tracker in self.odom.items()},
                   'arm': arm_observation(self.arm_mapping, self.arm_mapping_at, self.arm_joints, self.arm_joint_at,
                                          self.arm_diagnostics, self.arm_diagnostics_at, now, self.arm_offsets, confirmed),
+                  'diagnostics': self.diagnostics,
                   'battery_voltage': self.battery if 0 <= now - self.battery_time < 10 else None,
                   'battery_received_at': self.battery_time if self.battery is not None and 0 <= now - self.battery_time < 10 else None}
         directory = Path.home() / '.local/share/jetinspect-ops/run'

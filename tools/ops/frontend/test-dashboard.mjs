@@ -11,6 +11,15 @@ try {
   const data = {robot, database: 'connected', host: {timestamp: '2026-11-15T00:00:00Z', cpu_percent: 10, memory_percent: 20, memory_used_gb: 1, memory_total_gb: 8, disk_percent: 30, disk_free_gb: 5, temperature_c: 40}};
   const ok = {data: {database: 'connected', events: [], samples: []}, error: false};
   const render = overrides => renderToStaticMarkup(React.createElement(Dashboard, {data, statusError: false, events: ok, history: ok, now: 100000, receivedAt: 100000, ...overrides}));
+  // Diagnostics panel (prd/diagnostics.md D4) / 진단 상태 패널
+  assert.ok(render().includes('진단 노드 미수신'));
+  const diagRobot = {...robot, diagnostics: {age_seconds: 1.2, items: [
+    {name: 'jetrover/sensor/lidar', level: 'ERROR', message: 'never received'},
+    {name: 'jetrover/battery', level: 'OK', message: '12.50 V'}]}};
+  const diagHtml = render({data: {...data, robot: diagRobot}});
+  assert.ok(diagHtml.includes('sensor/lidar') && diagHtml.includes('pill diag-error') && diagHtml.includes('오류'));
+  assert.ok(diagHtml.includes('1.2초 전') && diagHtml.includes('pill diag-ok'));
+  assert.ok(!render({data: {...data, robot: {...diagRobot, status: 'monitor_unavailable'}}}).includes('pill diag-error'));
   const {default: Knowledge} = await vite.ssrLoadModule('/src/Knowledge.jsx');
   const operatorKnowledge = renderToStaticMarkup(React.createElement(Knowledge, {role: 'operator'}));
   const viewerKnowledge = renderToStaticMarkup(React.createElement(Knowledge, {role: 'viewer'}));
