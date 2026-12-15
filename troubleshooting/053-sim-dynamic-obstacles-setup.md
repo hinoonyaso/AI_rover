@@ -27,3 +27,13 @@
 ## 확인 방법
 `RUNCMD="python3 tools/sim/check_dyn_obstacles.py" PARAMS=tools/nav/ab_params/nav2_params_dyn_clr.yaml bash tools/sim/sim_avoid_run.sh`
 → D1/D3 속도 오차, 감지 비율, 경로 위 흔적 칸 수와 지워진 시간. 깊이 점은 광학 프레임이라 3D 변환이 필요하다(2D yaw만 쓰면 점이 로봇 앞에 몰려 보임 — 도구 오류로 0/8을 낸 적 있음).
+
+## 4. 떠난 사람·상자의 depth 흔적 진단 (2026-12-15, `tools/sim/stale_mark_probe.py`)
+- 방법: 로봇은 서 있고 사람·상자를 목표 자리에 4 s 놓았다가 치운 뒤 15 s 기다린다. local costmap VoxelGrid(`publish_voxel_map` 켠 사본 `tol05_voxpub.yaml`)를 해석해 남은 복셀과 지우기 광선의 최근접 거리를 잰다. 호스트 `Log/stale_mark_20261215/s2.out`.
+- 결과: 세 자리 모두 대부분 지워진다. 있을 때 18~106개 복셀 → 15 s 뒤 0~6개.
+  - 남은 복셀은 카메라에서 수평 0.38~0.67 m, 높이 z 0.125~0.225였다.
+  - 다시 마킹되지는 않았다. 마킹 광선이 23 cm 넘게 떨어져 있었다.
+  - 지우기 광선은 0.6~3.5 cm 옆을 지나갔다. 복셀 폭은 2.5 cm다.
+  - 남은 lethal 칸 일부는 LiDAR 레이어에서 나왔다.
+- **추정**: 지우기 점을 솎아서(`clearing_stride_factor` 2, 16픽셀마다) 광선이 약 1 m에서 3.6 cm 간격이 되고, 일부 복셀을 비껴간다.
+- 확인 중: `SIM_DEPTH_CLEAR_STRIDE=1`로 프로브와 가드 켠 D7 ×10을 배수 1과 2로 대조한다.
