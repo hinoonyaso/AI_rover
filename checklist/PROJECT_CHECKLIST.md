@@ -630,15 +630,15 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] STM32 heartbeat, 배터리 전압(`/battery_state`)
 - [x] D1 `system_diagnostics.py` → /diagnostics: IMU Hz, LiDAR Hz, Camera FPS(camera_info로 측정 — 영상 구독은 부하로 수신율이 낮게 나옴), Battery, Jetson RAM·CPU·GPU·Temperature(EMC 미포함), Nav2 State + 단위시험 11개. 첫 창 워밍업·WARN 히스테리시스 0.1
 - [~] D2 실제 센서 확인(L2, 센서만) — 2026-12-16 base 센서 모드·카메라: IMU 48.8 Hz·배터리 12.52 V·카메라 21.6 Hz OK, 카메라 끄면 4.0 s 뒤 ERROR·켜면 약 7 s 뒤 OK, 흔들림 없음. **LiDAR는 드라이버가 스캔 모드 진입 후 /scan을 안 내 감시기가 3회 재시작 후 포기**(진단은 ERROR로 맞게 표시) → LiDAR 항목 미확인
-- [ ] D3 Nav2 상태 sim 확인
-- [ ] D4 대시보드 연결: 상태 변화 이벤트·화면 표시, Mission State는 대시보드 임무 기록에서, Error alert
+- [x] D3 Nav2 상태 sim 확인 — 2026-12-16 호스트 sim: 노드 모두 active 뒤 nav2 OK(기동 후 49.7 s), Nav2 종료 후 STALE. sim LiDAR·카메라는 RTF 때문에 수신율이 낮아 WARN(sim 한정, 실기 기준값 유지)
+- [~] D4 대시보드 연결: 상태 변화 이벤트·화면 표시, Mission State는 대시보드 임무 기록에서, Error alert — ros_monitor가 여러 발행자의 /diagnostics를 이름별로 합치고 `jetrover/` 항목만 WARN/ERROR/복귀 이벤트로 기록, 진단 패널 추가. 단위시험·격리 monitor(domain 185) 병합·test_ops 11·렌더 시험·vite 빌드 통과. **운영 대시보드 배포(서비스 재시작·dist 빌드)는 사용자 확인 대기**
 - 웹 관제와 연결한다.
 
 ## 28. Logging / Rosbag — PRD `prd/mission-rosbag.md`, 시험 `prd/mission-rosbag-test-plan.md` (2026-12-16 사용자 결정: 임무 전체 + 오류 60 s 스냅샷, 20 GB/14일)
-- [ ] R1 rosbag 자동 recording (Mission 시작/종료 시), DB에는 rosbag path만 저장
-- [ ] R2 오류 발생 전후 기록(snapshot mode)
-- [ ] R3 Log rotation, disk usage 관리
-- [ ] R4 임무 상세 화면에 경로·크기
+- [~] R1 rosbag 자동 recording (Mission 시작/종료 시), DB에는 rosbag path만 저장 — 호스트 세션이 Gazebo 진입 직전 MCAP 기록 시작, finally에서 결과와 무관하게 SIGINT 종료, `MISSION_INFO bag=` → `mission_recordings`. sim: 성공(navigate_demo) 24 s·5,086개, 취소 4.3 s·441개, 지점 실패가 섞인 순회(inspect_tour unreachable, blocked_t 실패) 293 s·61,550개 — 모두 metadata·`ros2 bag info` 정상. **임무 전체가 failed로 끝나는 경우는 sim에서 재현 못 함**(종료 경로는 같은 finally)
+- [~] R2 오류 발생 전후 기록(snapshot mode) — 대시보드가 rosbag2 snapshot 모드(캐시 64 MiB) 녹화기를 상시 두고 진단 ERROR 30 s 뒤 1회 저장. 격리 시험(domain 185, 가짜 IMU): 이전 68.5 s·이후 31.7 s, 중복 0 → 통과. 실제 주행 데이터율에서 버퍼 길이는 추정(미측정), 배포 대기
+- [x] R3 Log rotation, disk usage 관리 — `bag_recorder.select_deletions`: 14일 초과 먼저, 그다음 20 GB 초과분을 오래된 순으로 삭제(직속 하위만, 진행 중 bag 보호), 여유 10 GB 미만이면 녹화 안 함. 단위시험 6개
+- [~] R4 임무 상세 화면에 경로·크기 — `mission_recordings` 테이블 + GET /api/missions/{id}/recordings + 임무 상세 "rosbag 기록" 목록. 경로만 표시(bag이 호스트에 있어 크기는 미표시), 배포 대기
 - 권장 토픽: /cmd_vel /odom /imu/data_raw /scan /tf /tf_static /detections /diagnostics
 
 ## 29. Deployment (개발: SSH + tmux)
