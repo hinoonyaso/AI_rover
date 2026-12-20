@@ -58,6 +58,9 @@ def main():
     ap.add_argument('--out', default=None, help='JSON lines file')
     args = ap.parse_args()
 
+    # TERM (sim_avoid_run cleanup, outer timeout) -> SystemExit so the finally block stops the detector.
+    # 한글: TERM을 받으면 finally에서 검출기를 끄도록 SystemExit으로 바꾼다(새 세션이라 그룹 정리에 안 걸림).
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     rng = random.Random(args.seed)
     place = load_places(ROOT / 'src/jetrover_navigation/config/tag_places.yaml')[args.place]
     tx, ty, tz, tyaw = args.tag
