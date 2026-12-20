@@ -310,9 +310,18 @@ def main():
             rig.wait(rr, 5)
             rig.spin(2.5)
         elif args.attach:
-            gz_attach(args.colour, 'detach')
+            # Sent three times: one detach was lost in F5 trial 2 (2026-12-20) and the cube went back up with the
+            # arm. Detaching twice is harmless. / 떼기 한 번이 유실돼 큐브가 다시 딸려 올라갔다 → 세 번 보낸다.
+            for _ in range(3):
+                gz_attach(args.colour, 'detach')
+                time.sleep(0.5)
         step(rig.go('open gripper', 'gripper', ns['gripper_open']), 'open')
         step(rig.go('retreat', 'arm', poses['above']), 'retreat')
+        if args.attach:
+            # Sim truth check: the cube must stay on the floor after the retreat. / 물러난 뒤 큐브가 바닥에 있어야 한다
+            cube = gz_pose('-m', GZ_CUBE[args.colour], '-p')
+            step(cube is None or cube[0][2] < 0.05,
+                 f'place check: cube still in the gripper (z {cube[0][2]:.3f} m)' if cube else 'place check')
         step(rig.go('look_floor', 'arm', ns['look_floor']), 'look_floor')
         if args.stow:
             step(rig.go('stow (home)', 'arm', ns['home']), 'stow')

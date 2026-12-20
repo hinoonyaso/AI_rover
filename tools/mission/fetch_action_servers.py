@@ -58,6 +58,7 @@ FAIL_CODES = (
     (r'^grasp', 'grasp_failed'),
     (r'^look_floor$|^look again$', 'look_pose_failed'),
     (r'^stow$', 'stow_failed'),
+    (r'^place check', 'still_held'),
     (r'.', 'motion_failed'),
 )
 
