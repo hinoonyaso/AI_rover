@@ -38,6 +38,8 @@ class CommandTests(unittest.TestCase):
         self.assertNotIn('--stow', F.skill_command('detect', 'green'))
         self.assertEqual(F.fail_reason('stow'), 'stow_failed')
         self.assertEqual(F.fail_reason('place check: cube still in the gripper (z 0.267 m)'), 'still_held')
+        self.assertEqual(F.fail_reason('place check: cube 0.410 m from the place spot'), 'place_missed')
+        self.assertEqual(F.fail_reason('carry check: cube not in the gripper'), 'dropped_in_transit')
 
     def test_rejects(self):
         for args, code in ((('jump', 'red'), 'unknown_skill'), (('detect', 'pink'), 'unknown_colour'),

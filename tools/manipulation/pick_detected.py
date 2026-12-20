@@ -302,6 +302,13 @@ def main():
         px, py = args.place_at
         step(px >= args.min_x, f'place target too close to the body: x {px:.3f} m < {args.min_x} m')
         poses = grasp_poses(px, py, None)
+        if args.attach:
+            # Sim: the cube fell off during the carry in F5 trial 5 (2026-12-20); do not "place" an empty gripper.
+            # 한글: 운반 중 큐브가 떨어진 일이 있어(F5 5회), 빈 그리퍼로 놓기를 하지 않는다.
+            held = cube_in_gripper(args.colour)
+            step(held is not None and float(np.linalg.norm(held)) < 0.16,
+                 'carry check: cube not in the gripper' + (f' ({np.linalg.norm(held):.2f} m from link5)'
+                                                            if held is not None else ''))
         step(rig.go('above place', 'arm', poses['above']), 'above place')
         step(rig.go('place', 'arm', poses['grasp']), 'place')
         if args.gripper == 'real':
@@ -319,9 +326,15 @@ def main():
         step(rig.go('retreat', 'arm', poses['above']), 'retreat')
         if args.attach:
             # Sim truth check: the cube must stay on the floor after the retreat. / 물러난 뒤 큐브가 바닥에 있어야 한다
+            # Sim truth: on the floor AND within 6 cm of the intended spot (a cube dropped earlier is on the floor too).
+            # 한글: 바닥에 있고 놓으려던 지점 6 cm 안이어야 한다(먼저 떨어진 큐브도 바닥에 있다).
             cube = gz_pose('-m', GZ_CUBE[args.colour], '-p')
-            step(cube is None or cube[0][2] < 0.05,
-                 f'place check: cube still in the gripper (z {cube[0][2]:.3f} m)' if cube else 'place check')
+            robot = gz_pose('-m', 'jetrover', '-p')
+            step(cube is not None and robot is not None, 'place check: no Gazebo pose')
+            want = robot[0] + robot[1] @ np.array([px, py, 0.0])
+            off = float(np.hypot(*(cube[0][:2] - want[:2])))
+            step(cube[0][2] < 0.05, f'place check: cube still in the gripper (z {cube[0][2]:.3f} m)')
+            step(off < 0.06, f'place check: cube {off:.3f} m from the place spot')
         step(rig.go('look_floor', 'arm', ns['look_floor']), 'look_floor')
         if args.stow:
             step(rig.go('stow (home)', 'arm', ns['home']), 'stow')
