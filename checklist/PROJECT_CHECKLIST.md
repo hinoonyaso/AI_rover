@@ -511,6 +511,14 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] BehaviorTree.CPP — `jetrover_mission`(BT.CPP 4.10, 위 B1~B3) (2026-12-20 정리)
 - [x] Mission Manager — `mission_bt_runner` + 대시보드 임무 관리자(`mission_simulator.py`/MySQL, B6·B7) (2026-12-20 정리)
 - [~] Navigate / Detect / Grasp Action wrapper — NavigateToStation·InspectStation 완료(B2), Detect·Grasp BT 노드는 아직(FetchObject 단계) (2026-12-20 정리)
+  - FetchObject Gazebo: PRD `prd/fetch-object.md`, 시험 계획 `prd/fetch-object-test-plan.md`(2026-12-20 사용자 결정: 색 큐브를 사용자 지점에 내려놓기)
+    - [ ] F1 인터페이스(`AlignToTag`·`FetchSkill` action), 트리 `fetch_object.xml`, BT 노드, gtest
+    - [ ] F2 스킬 서버(`align_action_server.py`·`fetch_skill_server.py`), 단위 시험
+    - [ ] F3 sim 동시 기동(Nav2 + MoveIt + 태그 + 큐브), RTF 측정
+    - [ ] F4 단계별 1회씩
+    - [ ] F5 끝단 5회 중 4회 이상 성공
+    - [ ] F6 취소·비상 중단
+    - [ ] F7 대시보드 `fetch_object` 임무
 - [x] Retry, Timeout, Fallback, Recovery, Cancel — B3 gtest: 주행 실패 1회 재시도 후 기록·다음 지점, nav2_timeout, stdin cancel/pause/resume, B6 취소 시험 (2026-12-20 정리)
 - [x] Emergency abort — AbortRequested 노드 + `/mission/abort`, B6 비상 중단 시험(대시보드에는 failed·emergency_abort로 전달) (2026-12-20 정리)
 
