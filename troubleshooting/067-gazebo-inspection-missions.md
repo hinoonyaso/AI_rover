@@ -49,6 +49,11 @@
   대시보드와 연결되므로 내부 RMW를 바꿔도 된다. 단 여러 도구의 Fast DDS 전제 확인 코드를 바꿔야 함).
 - 남은 위험: BT의 액션 목표 요청 응답이 유실되면 그 지점은 주행 시간 초과 → 1회 재시도로 흡수된다(점검 액션은 실패로 기록).
 
+- 2026-12-20 `sim_avoid_run.sh`(Fast DDS 그대로, 시험 전용) FetchObject 시험에서 하루 3번(`fetch_f5b_navfail`, `fetch_f6d_navfail`,
+  `fetch_f6f_abort_navfail`): lifecycle_manager가 `Failed to bring up all requested nodes. Aborting bringup.`을 낸 뒤에도 준비 확인이
+  `ros2 lifecycle get` 5 s 시간 초과를 40번 반복해 최대 약 19분 기다렸다(11분째에 수동 종료).
+  → 로그에 `Aborting bringup`이 나오면 바로 재시작하고, 실패한 시도의 로그는 `av_nav_attemptN.log`로 남긴다.
+
 ### Cyclone DDS 비교 (2026-12-08~09, 호스트)
 - 사용자가 호스트에 `ros-jazzy-rmw-cyclonedds-cpp` 2.2.4를 설치했다. `gazebo_nav_trial.require_simulation`은 Cyclone을 **LOCALHOST 검색 + 설정 파일 없음** 조건에서만 허용하도록 바꿨다(단위시험). `session_repeat.sh`에는 `DDS=cyclone` 옵션과 회차별 재기동·응답 유실 집계를 추가했다.
 - 실제 사용 확인: 세션 진행 중 `/proc/<pid>/maps`를 봤다. Nav2 전 노드(container 아님, 개별 프로세스), ros_gz 브리지, EKF, Gazebo(ruby), 파이썬 도구가 모두 `librmw_cyclonedds_cpp`를 쓰고 Fast DDS는 0개였다.

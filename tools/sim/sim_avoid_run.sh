@@ -75,6 +75,9 @@ BR=$!
 # Wait until Nav2 is really up; one startup race left the global costmap without a map. Restart once if needed.
 nav2_ready() {
   for i in $(seq 40); do
+    # lifecycle_manager gave up (Fast DDS lost reply, troubleshooting/067): restart now instead of up to ~19 min of
+    # 5 s lifecycle timeouts (2026-12-20 fetch F6 waited 11 min). / 기동 포기가 로그에 나오면 바로 재시작.
+    grep -q "Aborting bringup" $LOGDIR/av_nav.log 2>/dev/null && return 1
     ok=1
     for n in map_server amcl planner_server controller_server bt_navigator; do
       st=$(timeout 5 ros2 lifecycle get /$n 2>/dev/null | head -1)
@@ -91,6 +94,7 @@ for attempt in 1 2; do
   N=$!
   if nav2_ready; then echo "Nav2 ready (attempt $attempt)"; break; fi
   echo "Nav2 not ready after attempt $attempt"; kill -INT -- -$N 2>/dev/null; sleep 8; kill -KILL -- -$N 2>/dev/null; N=""
+  mv $LOGDIR/av_nav.log $LOGDIR/av_nav_attempt$attempt.log 2>/dev/null
 done
 if [ -z "$N" ]; then
   echo "Nav2 failed to start"; exit 1
