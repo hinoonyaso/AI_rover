@@ -149,18 +149,73 @@ def arm_link_pose():
         return None
 
 
+ARM_JOINTS = ('joint1', 'joint2', 'joint3', 'joint4', 'joint5')
+
+
+class JointWatch:
+    """Arm /joint_states history (monotonic s, rad[5]) in a background rclpy thread.
+    The gz CLI takes ~2 s per call, too slow for a 1 s motion check (F6, 2026-12-20).
+    한글: /joint_states로 팔 관절 이력 기록 — gz CLI는 한 번에 약 2 s라 1 s 단위 확인에 못 쓴다."""
+
+    def __init__(self):
+        import rclpy
+        from rclpy.executors import SingleThreadedExecutor
+        from sensor_msgs.msg import JointState
+        self.hist, self.lock = [], threading.Lock()
+        rclpy.init()
+        self.node = rclpy.create_node('fetch_trials_joint_watch')
+        self.node.create_subscription(JointState, '/joint_states', self._cb, 50)
+        self.ex = SingleThreadedExecutor()
+        self.ex.add_node(self.node)
+        threading.Thread(target=self.ex.spin, daemon=True).start()
+
+    def _cb(self, msg):
+        pos = dict(zip(msg.name, msg.position))
+        if all(j in pos for j in ARM_JOINTS):
+            with self.lock:
+                self.hist.append((time.monotonic(), [pos[j] for j in ARM_JOINTS]))
+                del self.hist[:-3000]
+
+    def window(self, t0, t1):
+        with self.lock:
+            return [(t, q) for t, q in self.hist if t0 <= t <= t1]
+
+    def travel_deg(self, t0, t1):
+        """Largest joint change (deg) between t0 and t1, or None without samples. / 구간 최대 관절 변화."""
+        w = self.window(t0, t1)
+        if len(w) < 2:
+            return None
+        return round(max(math.degrees(max(q[i] for _, q in w) - min(q[i] for _, q in w)) for i in range(5)), 2)
+
+    def last_move_s(self, t_stop, t_end, eps_deg=0.3):
+        """s after t_stop of the last sample still > eps from the final pose. / 마지막으로 움직인 시각."""
+        w = self.window(t_stop, t_end)
+        if len(w) < 2:
+            return None
+        final = w[-1][1]
+        moving = [t for t, q in w if max(abs(math.degrees(a - b)) for a, b in zip(q, final)) > eps_deg]
+        return round((moving[-1] - t_stop) if moving else 0.0, 2)
+
+    def close(self):
+        import rclpy
+        self.ex.shutdown()
+        self.node.destroy_node()
+        rclpy.shutdown()
+
+
+JOINTS = None   # set in main when --cancel-at/--abort-at is used / 정지 시험일 때만 띄움
+
+
 def moving_before_stop(delay):
-    """Wait `delay` s, return link5 travel (mm) in its last 1 s, so a 0 s settle is not a robot that never moved.
-    한글: 지연 뒤 직전 1 s 동안 link5 이동량(mm) — 원래 안 움직이던 로봇을 '즉시 정지'로 오인하지 않게."""
-    time.sleep(max(0.0, delay - 1.0))
-    a = arm_link_pose()
-    time.sleep(min(1.0, delay))
-    b = arm_link_pose()
-    return round(1000 * math.dist(a, b), 1) if a and b else None
+    """Wait `delay` s; return the arm joint travel (deg) in its last 1 s, so a 0 s settle is not a robot that
+    never moved. 한글: 지연 뒤 직전 1 s 관절 이동(°) — 원래 안 움직이던 팔을 '즉시 정지'로 오인하지 않게."""
+    time.sleep(delay)
+    now = time.monotonic()
+    return JOINTS.travel_deg(now - 1.0, now) if JOINTS else None
 
 
 def settle_time(t_stop, period=0.3, window=6.0, eps=0.003):
-    """Seconds after t_stop until the base and arm stop moving (> eps m). / 정지까지 걸린 시간."""
+    """Seconds after t_stop until the base and arm stop moving (> eps m; arm also from /joint_states). / 정지까지 걸린 시간."""
     samples = []
     while time.monotonic() - t_stop < window:
         base = model_pose('jetrover')
@@ -172,7 +227,8 @@ def settle_time(t_stop, period=0.3, window=6.0, eps=0.003):
         moved = math.dist(b0, b1) > eps or (l0 and l1 and math.dist(l0, l1) > eps)
         if moved:
             last_move = t1
-    return round(last_move, 2)
+    arm = JOINTS.last_move_s(t_stop, time.monotonic()) if JOINTS else None
+    return round(max(last_move, arm or 0.0), 2)
 
 
 def main():
@@ -195,6 +251,9 @@ def main():
     ap.add_argument('--success-cm', type=float, default=10.0)
     ap.add_argument('--out', default=None)
     args = ap.parse_args()
+    global JOINTS
+    if args.cancel_at or args.abort_at:
+        JOINTS = JointWatch()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     logdir = os.environ.get('LOGDIR', '/tmp')
     layout = yaml.safe_load(open(args.layout))['fetch']
@@ -337,12 +396,12 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
             stages.append([round(time.monotonic() - t0, 1), value])
             if args.cancel_at and value.startswith(args.cancel_at) and not stop:
                 moving = moving_before_stop(args.stop_delay)  # let the step really start moving / 실제로 움직이기 시작하게
-                stop = {'kind': 'cancel', 'stage': value, 't': time.monotonic(), 'moving_mm': moving}
+                stop = {'kind': 'cancel', 'stage': value, 't': time.monotonic(), 'arm_deg_1s': moving}
                 proc.stdin.write('cancel\n')
                 proc.stdin.flush()
             if args.abort_at and value.startswith(args.abort_at) and not stop:
                 moving = moving_before_stop(args.stop_delay)
-                stop = {'kind': 'abort', 'stage': value, 't': time.monotonic(), 'moving_mm': moving}
+                stop = {'kind': 'abort', 'stage': value, 't': time.monotonic(), 'arm_deg_1s': moving}
                 subprocess.Popen(['ros2', 'topic', 'pub', '--once', '/mission/abort', 'std_msgs/msg/Bool',
                                   '{data: true}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         proc.wait(30)
@@ -356,7 +415,7 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
            'wall_s': round(time.monotonic() - t0, 1), 'stages': stages, 'result': result}
     if stop:
         row['stop'] = {'kind': stop['kind'], 'stage': stop['stage'], 'settle_s': settle_time(stop['t']),
-                       'moving_mm': stop['moving_mm']}
+                       'arm_deg_1s': stop['arm_deg_1s']}
         # the abort latch stays set in this runner only; a new runner starts clear / 비상 중단은 실행기마다 새로
     time.sleep(1.0)
     cube = model_pose(GZ_CUBE[args.colour])
