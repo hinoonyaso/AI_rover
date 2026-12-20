@@ -215,12 +215,23 @@ class JointWatch:
 JOINTS = None   # set in main when --cancel-at/--abort-at is used / 정지 시험일 때만 띄움
 
 
-def moving_before_stop(delay):
-    """Wait `delay` s; return the arm joint travel (deg) in its last 1 s, so a 0 s settle is not a robot that
-    never moved. 한글: 지연 뒤 직전 1 s 관절 이동(°) — 원래 안 움직이던 팔을 '즉시 정지'로 오인하지 않게."""
+def moving_before_stop(delay, wait_s=90.0, min_deg=1.0):
+    """Wait `delay` s, then (with /joint_states) until the arm is really moving (> min_deg in 0.5 s, max wait_s);
+    return the arm joint travel (deg) in the last 1 s, so a 0 s settle is not an arm that never moved.
+    F6 2026-12-20: a fixed delay kept landing while MoveIt was still planning (arm still).
+    한글: 지연 뒤 팔이 실제로 움직이기 시작할 때까지 기다렸다가 직전 1 s 관절 이동(°)을 돌려준다
+    (고정 지연은 MoveIt 계획 중이라 팔이 서 있을 때 걸렸다)."""
     time.sleep(delay)
+    if not JOINTS:
+        return None
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < wait_s:
+        now = time.monotonic()
+        if (JOINTS.travel_deg(now - 0.5, now) or 0.0) > min_deg:
+            break
+        time.sleep(0.1)
     now = time.monotonic()
-    return JOINTS.travel_deg(now - 1.0, now) if JOINTS else None
+    return JOINTS.travel_deg(now - 1.0, now)
 
 
 def settle_time(t_stop, period=0.3, window=6.0, eps=0.003):
@@ -256,7 +267,7 @@ def main():
     ap.add_argument('--cancel-at', default=None)
     ap.add_argument('--abort-at', default=None)
     ap.add_argument('--stop-delay', type=float, default=3.0,
-                    help='s after the stage starts before cancel/abort (the pick arm moves ~11-17 s in)')
+                    help='s after the stage starts; then waits until the arm moves (needs /joint_states)')
     ap.add_argument('--success-cm', type=float, default=10.0)
     ap.add_argument('--out', default=None)
     args = ap.parse_args()
