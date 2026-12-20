@@ -168,7 +168,10 @@ def settle_time(t_stop, period=0.3, window=6.0, eps=0.003):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--trials', type=int, default=5)
-    ap.add_argument('--colour', default='red', choices=tuple(GZ_CUBE))
+    # green by default (2026-12-20): in the mesh world a dark red-brown wall texture passes the widened red range
+    # (3201 px blob vs the cube's 1726 px) and cube_detector takes the largest blob; green and blue had 0 px.
+    # 한글: 메쉬 월드의 적갈색 벽이 넓힌 빨강 범위에 걸려(벽 3201 px > 큐브 1726 px) 초록을 기본으로 한다.
+    ap.add_argument('--colour', default='green', choices=tuple(GZ_CUBE))
     ap.add_argument('--layout', default=str(LAYOUT))
     ap.add_argument('--seed', type=int, default=20)
     ap.add_argument('--cube-jitter', type=float, default=0.02, help='+- m on the cube spot')
