@@ -326,15 +326,15 @@ def main():
         step(rig.go('retreat', 'arm', poses['above']), 'retreat')
         if args.attach:
             # Sim truth check: the cube must stay on the floor after the retreat. / 물러난 뒤 큐브가 바닥에 있어야 한다
-            # Sim truth: on the floor AND within 6 cm of the intended spot (a cube dropped earlier is on the floor too).
-            # 한글: 바닥에 있고 놓으려던 지점 6 cm 안이어야 한다(먼저 떨어진 큐브도 바닥에 있다).
+            # Sim truth: on the floor AND within 10 cm (test plan F5) of the intended spot (a cube dropped earlier is on the floor too).
+            # 한글: 바닥에 있고 놓으려던 지점 10 cm(시험 계획 F5) 안이어야 한다(먼저 떨어진 큐브도 바닥에 있다).
             cube = gz_pose('-m', GZ_CUBE[args.colour], '-p')
             robot = gz_pose('-m', 'jetrover', '-p')
             step(cube is not None and robot is not None, 'place check: no Gazebo pose')
             want = robot[0] + robot[1] @ np.array([px, py, 0.0])
             off = float(np.hypot(*(cube[0][:2] - want[:2])))
             step(cube[0][2] < 0.05, f'place check: cube still in the gripper (z {cube[0][2]:.3f} m)')
-            step(off < 0.06, f'place check: cube {off:.3f} m from the place spot')
+            step(off < 0.10, f'place check: cube {off:.3f} m from the place spot')
         step(rig.go('look_floor', 'arm', ns['look_floor']), 'look_floor')
         if args.stow:
             step(rig.go('stow (home)', 'arm', ns['home']), 'stow')
