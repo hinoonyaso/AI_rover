@@ -35,6 +35,16 @@ from tag_align_trials import clear_costmaps, set_initial_pose  # noqa: E402
 
 GZ_CUBE = {'red': 'object_1', 'green': 'object_2', 'blue': 'object_3'}
 LAYOUT = Path(__file__).resolve().parent / 'fetch_sim_places.yaml'
+# Saves one /depth_cam/color/image_raw frame (taken after detect-only, i.e. in look_floor). / 컬러 영상 한 장 저장
+SAVE_FRAME = '''
+import sys, rclpy, numpy as np, cv2
+from sensor_msgs.msg import Image
+rclpy.init(); n = rclpy.create_node('fetch_frame'); got = []
+n.create_subscription(Image, '/depth_cam/color/image_raw', lambda m: got.append(m), 1)
+while not got: rclpy.spin_once(n, timeout_sec=0.5)
+m = got[0]; a = np.frombuffer(m.data, np.uint8).reshape(m.height, m.width, -1)
+cv2.imwrite(sys.argv[1], cv2.cvtColor(a[:, :, :3], cv2.COLOR_RGB2BGR) if m.encoding.lower().startswith('rgb') else a)
+'''
 
 
 def drop_target(user, ahead):
@@ -250,6 +260,9 @@ def check_only(args, desk_stop, rng, layout):
                           '--gripper', 'sim', '--attach', '--detect-only'], capture_output=True, text=True,
                          timeout=180, cwd=str(ROOT))
     line = next((ln for ln in det.stdout.splitlines() if ln.startswith('DETECTED ')), None)
+    # One colour frame in the look_floor pose detect-only left the arm in. / 관찰 자세 영상 한 장
+    subprocess.run([sys.executable, '-c', SAVE_FRAME, os.path.join(os.environ.get('LOGDIR', '/tmp'), 'fetch_view.png')],
+                   capture_output=True, timeout=60)
     robot, cube = model_pose('jetrover'), model_pose(GZ_CUBE[args.colour])
     report = {'tag_seen': bool(tag_seen) and tag_seen != '[]', 'cube': json.loads(line[9:]) if line else None,
               'detect_rc': det.returncode, 'rtf': rtf(),

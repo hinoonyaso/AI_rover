@@ -36,8 +36,8 @@ class FetchTrialTests(unittest.TestCase):
         # desk stop pose = tag + standoff along the face normal / 정차점 = 태그 + 법선 방향 standoff
         sx = tag['x'] + place['standoff_m'] * math.cos(tag['yaw'])
         sy = tag['y'] + place['standoff_m'] * math.sin(tag['yaw'])
-        self.assertAlmostEqual(sx, 0.5, places=3)
-        self.assertAlmostEqual(sy, 1.30, places=3)
+        self.assertAlmostEqual(sx, 0.7, places=3)
+        self.assertAlmostEqual(sy, 1.20, places=3)
         desk = layout['fetch']['stations']['desk']
         self.assertEqual((desk['x'], desk['y']), (place['approach']['x'], place['approach']['y']))
 

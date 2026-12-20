@@ -4,6 +4,10 @@
 #   (in-place rotation needs 0.25 m), user (0.4, 0.6) 0.62 m. The original workstation approach (1.0, 1.30) is
 #   ~0.16 m from the box corner (1.045, 1.11): the 10.5 tail trials got stuck there after a RotationShim turn.
 #   한글: 지도 여유로 고름 — 작업대 정차점 0.44 m·접근점 0.55 m, 사용자 지점 0.62 m(제자리 회전에 0.25 m 필요).
+#   2026-12-20 F4: the first desk (tag 0.5, 1.70) put a red patch of the room mesh at world ~(0.36, 1.66) in the
+#   look_floor view; cube_detector takes the largest red blob and reported it (0.357, +0.146) instead of the cube
+#   (0.241, -0.009) -> IK failed. Moved to tag (0.7, 1.60): stop (0.70, 1.20) 0.36 m, approach (0.70, 1.05) 0.34 m.
+#   한글: 첫 자리는 메쉬의 빨간 부분이 관찰 시야에 들어와 큐브 대신 검출됨 → 태그 (0.7, 1.60)으로 옮김.
 version: 1
 places:                      # tag_align.py format / tag_align.py 형식
   fetch_desk:
@@ -11,12 +15,12 @@ places:                      # tag_align.py format / tag_align.py 형식
     tag_size_m: 0.10
     standoff_m: 0.40
     lateral_m: 0.0
-    approach: {x: 0.5, y: 1.15, yaw: 1.5708}
+    approach: {x: 0.7, y: 1.05, yaw: 1.5708}
 fetch:
-  tag: {x: 0.5, y: 1.70, z: 0.08, yaw: -1.5708}     # tag centre and face normal / 태그 중심·법선
+  tag: {x: 0.7, y: 1.60, z: 0.08, yaw: -1.5708}     # tag centre and face normal / 태그 중심·법선
   stations:                                          # mission_bt_runner --station / 지점
-    desk: {x: 0.5, y: 1.15, yaw: 1.5708}
+    desk: {x: 0.7, y: 1.05, yaw: 1.5708}
     user: {x: 0.4, y: 0.6, yaw: 3.1416}
-  cube_ahead_m: 0.24          # cube centre ahead of the desk stop pose (0.5, 1.30) / 정차점 앞 큐브 거리
+  cube_ahead_m: 0.27          # cube centre ahead of the desk stop pose (0.7, 1.20), as in the sim pick tests / 정차점 앞 큐브 거리
   drop_ahead_m: 0.22          # place_at x in base_footprint / 내려놓는 위치(로봇 앞)
   start: {x: 1.02, y: 0.37, yaw: 1.449}              # dashboard start point A / 출발점
