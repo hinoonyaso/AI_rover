@@ -46,7 +46,7 @@
   - `AlignToTag`
   - `DetectObject`, `PickObject`, `VerifyGrasp`, `PlaceObject`: 모두 `FetchSkill`을 쓰고 skill 값만 다르다.
   - 노드마다 `on_stage("fetch_<단계>")`를 출력한다. C단계(BT 현재 노드 표시)에서 이 값을 쓴다.
-- **Python 액션 서버** (`tools/mission/`):
+- **Python 액션 서버** (`tools/mission/fetch_action_servers.py` 한 파일에 두 액션, 2026-12-20 구현 시 합침):
   - `align_action_server.py`
     - `tag_align.py`의 정렬 함수를 불러 쓴다. 필요하면 함수로 분리하되 동작은 바꾸지 않는다.
     - 대략 접근(Nav2)은 BT가 이미 했으므로 정렬 단계만 실행한다(`--skip-nav`에 해당).

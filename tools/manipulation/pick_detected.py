@@ -12,6 +12,7 @@ down) the fingertips 0.12 m above the floor, then at --tip-z -> MoveIt moves -> 
 still seen on the floor = FAIL. --place puts it back down and opens. Exit 1 on a failure.
 """
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -166,6 +167,18 @@ def main():
     ap.add_argument('--from-here', action='store_true',
                     help='skip look_floor before detecting (after cube_servo.py arrived above the cube)')
     ap.add_argument('--scale', type=float, default=0.3)
+    # FetchObject steps (prd/fetch-object.md F2): the skill server runs one step per process. Without these
+    # flags the script does the whole pick as before. 한글: FetchObject 단계별 실행용(없으면 기존 동작 그대로).
+    ap.add_argument('--detect-only', action='store_true',
+                    help='look and print DETECTED {json} (base_footprint), no arm motion after look_floor')
+    ap.add_argument('--target', type=float, nargs=3, default=None, metavar=('X', 'Y', 'Z'),
+                    help='use this cube position (base_footprint) instead of detecting')
+    ap.add_argument('--target-yaw', type=float, default=None, help='cube yaw (rad) for --target')
+    ap.add_argument('--no-check', action='store_true', help='skip the look-again lift check (FetchObject verify step)')
+    ap.add_argument('--verify-only', action='store_true',
+                    help='only the lift check: look_floor, cube still on the floor = FAIL, else VERIFIED')
+    ap.add_argument('--place-at', type=float, nargs=2, default=None, metavar=('X', 'Y'),
+                    help='put the held cube down at (X, Y) base_footprint, open, retreat, look_floor')
     args = ap.parse_args()
     sim = args.gripper == 'sim'
     if args.floor_z is None:
@@ -205,12 +218,108 @@ def main():
             print(f'  joints now {now}', flush=True)
             sys.exit(1)
 
-    if not args.from_here:
+    chain = load_chain(urdf_path())
+
+    def grasp_poses(x, y, cube_yaw):
+        """IK above + at the grasp for the fingertip at (x, y); exits on failure. / 위·집기 IK(실패 시 종료)."""
+        poses = {}
+        # 손목을 돌릴수록 손가락이 카메라 장착부에 닿는다(Gazebo MoveIt: |joint5| 0.55 이상에서 거부, 2026-10-18).
+        # 큐브 면에 완전히 맞춘 방향에서 시작해 |joint5| <= --max-wrist가 될 때까지 기본 방향 쪽으로 줄인다.
+        # 남는 어긋남이 있어도 3 cm 큐브는 손가락 간격 안에 들어가고 닫히면서 면에 맞춰진다(19°에서 폭 3.8 cm < 5 cm).
+        # Turning the wrist further makes a finger hit the camera mount (MoveIt rejects beyond |j5| ~0.55): start from
+        # the full alignment and shrink the turn towards the default axis until |joint5| <= --max-wrist. The leftover
+        # misalignment is fine for a 3 cm cube (3.8 cm wide at 19 deg < 5 cm opening) and the pads square it up.
+        default_axis = float(np.arctan2(y, x) + np.pi / 2)
+        desired = None if cube_yaw is None else grip_axis_for_cube(np.array([x, y]), cube_yaw)
+        delta = 0.0 if desired is None else float((desired - default_axis + np.pi / 2) % np.pi - np.pi / 2)
+        fractions = (1.0, 0.75, 0.5, 0.25, 0.0) if desired is not None else (None,)
+        for frac in fractions:
+            axis = None if frac is None else default_axis + frac * delta
+            q = np.array([ns['home'][j] for j in T.ARM])     # IK 시작값 = 홈 자세 / IK seed: the home pose
+            trial, ok = {}, True
+            for key, zz in (('above', 0.12), ('grasp', args.tip_z)):
+                q, err, tilt = solve(chain, np.array([x, y, args.floor_z + zz]), q, tool=TOOL_M, grip_axis=axis)
+                # 위에서 잡으려면 그리퍼가 거의 아래를 봐야 한다 — 기본 15° 넘게 기울면 닿지 않는 자리로 본다(약 0.28 m 너머).
+                # From above the gripper must point nearly down: > 15 deg tilt = out of reach (beyond ~0.30 m).
+                if not (err < args.max_ik_err_mm / 1000 and tilt < args.max_tilt):
+                    step(frac == fractions[-1], f'IK {key} (err {err * 1000:.1f} mm, tilt {tilt:.1f} deg)')
+                    ok = False
+                    break
+                if axis is not None:
+                    axis_err = (np.degrees(grip_axis_yaw(chain, q) - axis) + 90) % 180 - 90
+                    if abs(axis_err) >= 10.0:
+                        step(frac == fractions[-1], f'IK {key} wrist alignment error {axis_err:.1f} deg')
+                        ok = False
+                        break
+                if abs(q[4]) > args.max_wrist and frac != fractions[-1]:
+                    ok = False
+                    break
+                trial[key] = dict(zip(T.ARM, q.tolist()))
+            if ok:
+                poses = trial
+                if desired is not None:
+                    print(f'  wrist: {frac:.0%} of the turn to the cube faces '
+                          f'(left over {abs(np.degrees((1 - frac) * delta)):.0f} deg), joint5 {q[4]:+.2f}', flush=True)
+                for key in ('above', 'grasp'):
+                    print(f'  IK {key}: {np.round([poses[key][j] for j in T.ARM], 3).tolist()}', flush=True)
+                break
+        step(bool(poses), 'IK: no wrist angle within --max-wrist reaches the cube')
+        return poses
+
+    def floor_check():
+        """Look again: the cube seen at floor height = FAIL. / 다시 보기: 바닥에 있으면 실패."""
+        step(rig.go('look again', 'arm', ns['look_floor']), 'look again')
+        # 5 s 동안 본다: 시뮬레이션이 느리면 2 s에 2건만 와서 기준(3건)을 못 넘고 거짓 성공이 났다(2026-10-18).
+        # Watch for 5 s: a slow simulation gave only 2 detections in 2 s and a false PICKED.
+        pts.clear()
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 5.0:
+            rig.spin(0.1)
+        # 몸체 앞끝(0.15 m) 근처 검출은 그리퍼에 든 큐브다: 실기 look_floor에서 든 큐브가 (0.137, −0.058)
+        # 바닥 높이로 잡혀 성공을 실패로 판정했다(2026-10-18, 너무 가까워 깊이가 바닥 쪽으로 섞임 추정).
+        # Detections near the body front are the cube in the gripper (seen at (0.137, -0.058) at floor
+        # height on the robot: too close for depth, presumably mixed with the floor behind it).
+        # 0.18 -> 0.16 (2026-12-14): a cube pushed back to x 0.177 m by the fingers was dropped by 0.18 and gave a false
+        # PICKED (Gazebo b_noscene). The held cube on the robot was at 0.137, still excluded.
+        # 한글: 손가락에 밀려 x 0.177 m에 놓인 큐브를 0.18 기준이 빼서 거짓 PICKED(Gazebo). 실기 든 큐브 0.137은 계속 제외.
+        left = [p for p in pts if p[2] < 0.06 and p[0] > 0.16]
+        where = np.round(np.median(np.array(left), axis=0)[:2], 3).tolist() if left else None
+        step(len(left) < 2, f'lift check: cube still on the floor at {where} ({len(left)}/{len(pts)})')
+        return len(pts)
+
+    if args.verify_only:
+        n_seen = floor_check()
+        print(f'VERIFIED {args.colour} (not on the floor in 5 s; {n_seen} detections in total)', flush=True)
+        return
+    if args.place_at is not None:
+        px, py = args.place_at
+        step(px >= args.min_x, f'place target too close to the body: x {px:.3f} m < {args.min_x} m')
+        poses = grasp_poses(px, py, None)
+        step(rig.go('above place', 'arm', poses['above']), 'above place')
+        step(rig.go('place', 'arm', poses['grasp']), 'place')
+        if args.gripper == 'real':
+            from jetrover_interfaces.srv import Release
+            rr = rig.release.call_async(Release.Request())
+            rig.wait(rr, 5)
+            rig.spin(2.5)
+        elif args.attach:
+            gz_attach(args.colour, 'detach')
+        step(rig.go('open gripper', 'gripper', ns['gripper_open']), 'open')
+        step(rig.go('retreat', 'arm', poses['above']), 'retreat')
+        step(rig.go('look_floor', 'arm', ns['look_floor']), 'look_floor')
+        print(f'PLACED {args.colour} at ({px:.3f}, {py:.3f})', flush=True)
+        return
+    if not args.from_here and args.target is None:
         step(rig.go('look_floor', 'arm', ns['look_floor']), 'look_floor')
     pts.clear()
     yaws.clear()
+    if args.target is not None:
+        x, y, z = args.target
+        pts.extend([tuple(args.target)] * 3)
+        if args.target_yaw is not None:
+            yaws.extend([args.target_yaw] * 3)
     t0 = time.monotonic()
-    while len(pts) < args.samples and time.monotonic() - t0 < 10.0:
+    while len(pts) < args.samples and time.monotonic() - t0 < 10.0 and args.target is None:
         rig.spin(0.1)
     step(len(pts) >= 3, f'detect {args.colour} ({len(pts)} detections)')
     x, y, z = np.median(np.array(pts), axis=0)
@@ -225,6 +334,11 @@ def main():
     elif not args.no_yaw:
         print(f'  cube yaw not available ({len(yaws)} samples): wrist stays perpendicular to the bearing',
               flush=True)
+    if args.detect_only:
+        print('DETECTED ' + json.dumps({'frame': 'base_footprint', 'x': round(float(x), 4), 'y': round(float(y), 4),
+                                         'z': round(float(z), 4), 'n': len(pts),
+                                         'yaw': None if cube_yaw is None else round(cube_yaw, 4)}), flush=True)
+        return
     if any(args.offset):
         extra_dx = 0.0
         if not sim:
@@ -237,49 +351,7 @@ def main():
               f'({x:.3f}, {y:.3f})', flush=True)
 
     step(x >= args.min_x, f'cube too close to the body: grasp target x {x:.3f} m < {args.min_x} m (move it back)')
-    chain = load_chain(urdf_path())
-    poses = {}
-    # 손목을 돌릴수록 손가락이 카메라 장착부에 닿는다(Gazebo MoveIt: |joint5| 0.55 이상에서 거부, 2026-10-18).
-    # 큐브 면에 완전히 맞춘 방향에서 시작해 |joint5| <= --max-wrist가 될 때까지 기본 방향 쪽으로 줄인다.
-    # 남는 어긋남이 있어도 3 cm 큐브는 손가락 간격 안에 들어가고 닫히면서 면에 맞춰진다(19°에서 폭 3.8 cm < 5 cm).
-    # Turning the wrist further makes a finger hit the camera mount (MoveIt rejects beyond |j5| ~0.55): start from
-    # the full alignment and shrink the turn towards the default axis until |joint5| <= --max-wrist. The leftover
-    # misalignment is fine for a 3 cm cube (3.8 cm wide at 19 deg < 5 cm opening) and the pads square it up.
-    default_axis = float(np.arctan2(y, x) + np.pi / 2)
-    desired = None if cube_yaw is None else grip_axis_for_cube(np.array([x, y]), cube_yaw)
-    delta = 0.0 if desired is None else float((desired - default_axis + np.pi / 2) % np.pi - np.pi / 2)
-    fractions = (1.0, 0.75, 0.5, 0.25, 0.0) if desired is not None else (None,)
-    for frac in fractions:
-        axis = None if frac is None else default_axis + frac * delta
-        q = np.array([ns['home'][j] for j in T.ARM])     # IK 시작값 = 홈 자세 / IK seed: the home pose
-        trial, ok = {}, True
-        for key, zz in (('above', 0.12), ('grasp', args.tip_z)):
-            q, err, tilt = solve(chain, np.array([x, y, args.floor_z + zz]), q, tool=TOOL_M, grip_axis=axis)
-            # 위에서 잡으려면 그리퍼가 거의 아래를 봐야 한다 — 기본 15° 넘게 기울면 닿지 않는 자리로 본다(약 0.28 m 너머).
-            # From above the gripper must point nearly down: > 15 deg tilt = out of reach (beyond ~0.30 m).
-            if not (err < args.max_ik_err_mm / 1000 and tilt < args.max_tilt):
-                step(frac == fractions[-1], f'IK {key} (err {err * 1000:.1f} mm, tilt {tilt:.1f} deg)')
-                ok = False
-                break
-            if axis is not None:
-                axis_err = (np.degrees(grip_axis_yaw(chain, q) - axis) + 90) % 180 - 90
-                if abs(axis_err) >= 10.0:
-                    step(frac == fractions[-1], f'IK {key} wrist alignment error {axis_err:.1f} deg')
-                    ok = False
-                    break
-            if abs(q[4]) > args.max_wrist and frac != fractions[-1]:
-                ok = False
-                break
-            trial[key] = dict(zip(T.ARM, q.tolist()))
-        if ok:
-            poses = trial
-            if desired is not None:
-                print(f'  wrist: {frac:.0%} of the turn to the cube faces '
-                      f'(left over {abs(np.degrees((1 - frac) * delta)):.0f} deg), joint5 {q[4]:+.2f}', flush=True)
-            for key in ('above', 'grasp'):
-                print(f'  IK {key}: {np.round([poses[key][j] for j in T.ARM], 3).tolist()}', flush=True)
-            break
-    step(bool(poses), 'IK: no wrist angle within --max-wrist reaches the cube')
+    poses = grasp_poses(x, y, cube_yaw)
 
     step(rig.go('open gripper', 'gripper', ns['gripper_open']), 'open')
     step(rig.go('above cube', 'arm', poses['above']), 'above')
@@ -318,24 +390,11 @@ def main():
     # 그리퍼에 든 큐브는 높이가 높아 걸리지 않는다.
     # Check the pick by looking again: the cube seen at floor height anywhere = FAIL (a pushed-away
     # cube 6 cm off was missed by a 3 cm radius); the gripper angle cannot tell (0.309 when empty).
-    step(rig.go('look again', 'arm', ns['look_floor']), 'look again')
-    # 5 s 동안 본다: 시뮬레이션이 느리면 2 s에 2건만 와서 기준(3건)을 못 넘고 거짓 성공이 났다(2026-10-18).
-    # Watch for 5 s: a slow simulation gave only 2 detections in 2 s and a false PICKED.
-    pts.clear()
-    t0 = time.monotonic()
-    while time.monotonic() - t0 < 5.0:
-        rig.spin(0.1)
-    # 몸체 앞끝(0.15 m) 근처 검출은 그리퍼에 든 큐브다: 실기 look_floor에서 든 큐브가 (0.137, −0.058)
-    # 바닥 높이로 잡혀 성공을 실패로 판정했다(2026-10-18, 너무 가까워 깊이가 바닥 쪽으로 섞임 추정).
-    # Detections near the body front are the cube in the gripper (seen at (0.137, -0.058) at floor
-    # height on the robot: too close for depth, presumably mixed with the floor behind it).
-    # 0.18 -> 0.16 (2026-12-14): a cube pushed back to x 0.177 m by the fingers was dropped by 0.18 and gave a false
-    # PICKED (Gazebo b_noscene). The held cube on the robot was at 0.137, still excluded.
-    # 한글: 손가락에 밀려 x 0.177 m에 놓인 큐브를 0.18 기준이 빼서 거짓 PICKED(Gazebo). 실기 든 큐브 0.137은 계속 제외.
-    left = [p for p in pts if p[2] < 0.06 and p[0] > 0.16]
-    where = np.round(np.median(np.array(left), axis=0)[:2], 3).tolist() if left else None
-    step(len(left) < 2, f'lift check: cube still on the floor at {where} ({len(left)}/{len(pts)})')
-    print(f'PICKED {args.colour} (not on the floor in 5 s; {len(pts)} detections in total)', flush=True)
+    if args.no_check:
+        print(f'PICKED {args.colour} (unchecked: --no-check)', flush=True)
+    else:
+        n_seen = floor_check()
+        print(f'PICKED {args.colour} (not on the floor in 5 s; {n_seen} detections in total)', flush=True)
     if args.place:
         step(rig.go('place', 'arm', poses['grasp']), 'place')
         if args.gripper == 'real':
