@@ -259,3 +259,16 @@ def list_detections(engine, limit=50, label=None, before_id=None):
     nxt = rows[limit - 1]['id'] if len(rows) > limit else None
     return rows[:limit], nxt
 
+
+
+# ---- P6 change heads for the WebSocket push / 변경 감지 ----
+
+def heads(engine):
+    """Small fingerprint of the ops tables; the dashboard refreshes when it changes. / 변경 감지용 요약."""
+    with engine.connect() as conn:
+        alert = conn.execute(text('SELECT COUNT(*), MAX(id), MAX(COALESCE(updated_at, raised_at)), MAX(acknowledged_at), '
+                                  'SUM(CASE WHEN cleared_at IS NULL THEN 1 ELSE 0 END) FROM alerts')).first()
+        event = conn.execute(text('SELECT MAX(id) FROM robot_events')).scalar()
+        detection = conn.execute(text('SELECT MAX(id) FROM detections')).scalar()
+    return {'alerts': [alert[0], alert[1], str(alert[2]), str(alert[3])], 'open_alerts': int(alert[4] or 0),
+            'event': event, 'detection': detection}

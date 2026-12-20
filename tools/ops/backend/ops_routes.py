@@ -5,16 +5,18 @@ POST /api/alerts/{id}/ack                      -> acknowledge (operator only, en
 GET  /api/memory/events?q=&severity=&source=&since=&until=&limit=&before=  -> robot_events search
 GET  /api/locations                            -> places mirrored from semantic_map.yaml
 GET  /api/detections?label=&limit=&before=     -> detection summaries newest first
+WS   /api/ws                                   -> {"type": "ops", "heads": ...} on change (checked every 2 s)
 The engine comes from app.state.ops_engine (set by app.py lifespan) so tests can pass SQLite.
 한글: 경보·이벤트 이력·장소·검출 조회 API. 엔진은 app.state.ops_engine으로 받아 시험에서 SQLite를 쓴다.
 """
+import asyncio
 import re
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 
 import ops_store
-from access_control import session_user
+from access_control import session_role, session_user, websocket_role
 
 router = APIRouter()
 SEVERITIES = ('info', 'warning', 'error')
@@ -85,3 +87,37 @@ def detections(request: Request, label: str | None = Query(default=None, max_len
                limit: int = Query(default=50, ge=1, le=200), before: int | None = Query(default=None, ge=1)):
     rows, nxt = guarded(lambda: ops_store.list_detections(engine(request), limit, label, before))
     return {'detections': [public(r) for r in rows], 'next_before': nxt}
+
+
+PUSH_PERIOD_S = 2.0
+
+
+@router.websocket('/api/ws')
+async def ops_socket(websocket: WebSocket):
+    """Push a change fingerprint; the browser re-fetches the panels (polling stays as the fallback, P6).
+
+    The session is re-checked every period, so logout or expiry closes the socket.
+    한글: 변경 요약을 밀어 주고 브라우저가 패널을 다시 읽는다. 세션은 주기마다 다시 확인한다(로그아웃·만료 시 닫음).
+    """
+    if not websocket_role(websocket):
+        await websocket.close(code=4401)
+        return
+    await websocket.accept()
+    last = None
+    try:
+        while True:
+            if not session_role(websocket):
+                await websocket.close(code=4401)
+                return
+            engine = getattr(websocket.app.state, 'ops_engine', None)
+            try:
+                current = await asyncio.to_thread(ops_store.heads, engine) if engine is not None else None
+            except Exception:  # noqa: BLE001 - report outage, keep the socket / 저장소 장애는 알리고 연결 유지
+                current = 'unavailable'
+            if current != last:
+                await websocket.send_json({'type': 'ops', 'heads': current if isinstance(current, dict) else None,
+                                           'available': isinstance(current, dict)})
+                last = current
+            await asyncio.sleep(PUSH_PERIOD_S)
+    except (WebSocketDisconnect, RuntimeError):
+        return

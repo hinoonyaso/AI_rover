@@ -46,6 +46,22 @@ def session_user(request):
         return entry[2]
 
 
+def websocket_role(websocket):
+    """Role for a WebSocket handshake, or None. The HTTP middleware does not see WebSockets, so the same checks
+    run here: allowed host/peer (ws->http, wss->https), same origin always (cross-site WebSocket hijacking), session.
+
+    한글: HTTP 미들웨어는 WebSocket을 거치지 않으므로 접속 주소·출처(항상)·세션을 여기서 같은 규칙으로 검사한다.
+    """
+    from types import SimpleNamespace
+    scheme = {'ws': 'http', 'wss': 'https'}.get(websocket.url.scheme)
+    if scheme is None:
+        return None
+    shim = SimpleNamespace(headers=websocket.headers, client=websocket.client, url=SimpleNamespace(scheme=scheme))
+    if not request_allowed(shim) or not same_origin(shim):
+        return None
+    return session_role(websocket)
+
+
 async def access_guard(request, call_next):
     """Enforce loopback, authentication, and operator-only writes.
 

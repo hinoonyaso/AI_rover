@@ -164,6 +164,53 @@ class EventAnswerTests(unittest.TestCase):
         self.assertNotIn('관련 이벤트', plain['answer'])
 
 
+class OpsSocketTests(unittest.TestCase):
+    def setUp(self):
+        from fastapi.testclient import TestClient
+        import ops_routes
+        ops_routes.PUSH_PERIOD_S = 0.05
+        self.app = FastAPI()
+        self.app.include_router(router)
+        self.app.state.ops_engine = engine()
+        self.client = TestClient(self.app, base_url='http://127.0.0.1:8765', client=('127.0.0.1', 50000))
+        self.env = patch.dict(os.environ, {'JETINSPECT_LAN_IP': '', 'JETINSPECT_LAN_CIDR': ''})
+        self.env.start()
+        with auth.lock:
+            auth.sessions['ws-viewer'] = ('viewer', time.monotonic() + 120, 'lee')
+
+    def tearDown(self):
+        with auth.lock:
+            auth.sessions.pop('ws-viewer', None)
+        self.env.stop()
+
+    def connect(self, cookie='ws-viewer', origin='http://127.0.0.1:8765'):
+        headers = {'origin': origin, 'host': '127.0.0.1:8765'}
+        if cookie:
+            headers['cookie'] = 'jetinspect_session=' + cookie
+        return self.client.websocket_connect('/api/ws', headers=headers)
+
+    def test_rejects_without_session_or_with_foreign_origin(self):
+        from starlette.websockets import WebSocketDisconnect
+        for kwargs in ({'cookie': None}, {'origin': 'http://evil.example'}, {'origin': ''}):
+            with self.assertRaises(WebSocketDisconnect, msg=str(kwargs)):
+                with self.connect(**kwargs) as ws:
+                    ws.receive_json()
+
+    def test_pushes_on_change_and_closes_on_logout(self):
+        from starlette.websockets import WebSocketDisconnect
+        with self.connect() as ws:
+            first = ws.receive_json()
+            self.assertTrue(first['available'])
+            self.assertEqual(first['heads']['open_alerts'], 0)
+            S.apply_transitions(self.app.state.ops_engine, [('jetinspect/lidar', 'ERROR', 'no /scan')])
+            second = ws.receive_json()
+            self.assertEqual(second['heads']['open_alerts'], 1)
+            with auth.lock:
+                auth.sessions.pop('ws-viewer', None)
+            with self.assertRaises(WebSocketDisconnect):
+                ws.receive_json()
+
+
 class DetectionSummaryTests(unittest.TestCase):
     def test_summarize_and_fresh(self):
         self.assertEqual(D.summarize([('person', 0.5), ('person', 0.9), ('cup', 0.4), ('', 0.9)]),

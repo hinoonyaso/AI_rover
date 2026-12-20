@@ -97,14 +97,31 @@ export function EventSearch() {
 }
 
 export default function OpsRecords({role}) {
-  // Polling every 5 s (P6 WebSocket pushes are an optimisation on top of this). / 5초 조회
+  // /api/ws pushes a change fingerprint (P6); while it is down, poll every 5 s and reconnect after 3 s.
+  // 한글: 변경 알림(WebSocket)이 오면 다시 읽고, 끊겨 있는 동안은 5초 조회 후 3초 뒤 재연결한다.
   const [refreshKey, setRefreshKey] = useState(0);
+  const [live, setLive] = useState(false);
   useEffect(() => {
+    let socket = null;
+    let retry = null;
+    let closed = false;
+    const connect = () => {
+      if (closed || typeof WebSocket === 'undefined') return;
+      socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`);
+      socket.onopen = () => setLive(true);
+      socket.onmessage = () => setRefreshKey(value => value + 1);
+      socket.onclose = () => { setLive(false); if (!closed) retry = setTimeout(connect, 3000); };
+    };
+    connect();
+    return () => { closed = true; clearTimeout(retry); if (socket) socket.close(); };
+  }, []);
+  useEffect(() => {
+    if (live) return undefined;
     const id = setInterval(() => setRefreshKey(value => value + 1), 5000);
     return () => clearInterval(id);
-  }, []);
+  }, [live]);
   return <>
-    <div className="section-title"><div><span className="section-kicker">03 / ALERTS</span><h2>경보 · 검출 · 이력</h2></div><span className="section-note">OPS DATA</span></div>
+    <div className="section-title"><div><span className="section-kicker">03 / ALERTS</span><h2>경보 · 검출 · 이력</h2></div><span className="section-note">OPS DATA · {live ? '실시간 알림' : '5초 조회'}</span></div>
     <div className="records-grid"><AlertsPanel role={role} refreshKey={refreshKey}/><DetectionsPanel refreshKey={refreshKey}/></div>
     <EventSearch/>
   </>;

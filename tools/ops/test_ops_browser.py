@@ -90,6 +90,13 @@ def main():
             has('검색어: lidar', '20건 표시', 'no /scan #24')
             click("//button[normalize-space(.)='더 보기']")
             has('25건 표시', 'no /scan #0')
+            # No session on the test server -> /api/ws is refused -> 5 s polling still shows new alerts (P6 fallback).
+            # 한글: 시험 서버엔 세션이 없어 WebSocket이 거부된다 → 5초 조회로도 새 경보가 보여야 한다.
+            has('5초 조회')
+            e = create_engine('sqlite:///' + str(Path(tmp) / 'ops.db'))
+            ops_store.apply_transitions(e, [('jetinspect/camera', 'WARN', 'camera slow 9 Hz')])
+            e.dispose()
+            has('camera slow 9 Hz', seconds=12)
             assert 'camera ok' not in content().split('오류·이벤트 이력 검색')[1]
             print('Firefox: alert ack, detections and event search with paging passed')
         finally:
