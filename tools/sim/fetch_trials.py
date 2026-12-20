@@ -165,6 +165,11 @@ class JointWatch:
         rclpy.init()
         self.node = rclpy.create_node('fetch_trials_joint_watch')
         self.node.create_subscription(JointState, '/joint_states', self._cb, 50)
+        # Abort from an already running node, like the dashboard; `ros2 topic pub` alone takes 1-3 s to start.
+        # 한글: 대시보드처럼 이미 떠 있는 노드로 중단 발행 — `ros2 topic pub`은 뜨는 데만 1~3 s.
+        from std_msgs.msg import Bool
+        self.abort_pub = self.node.create_publisher(Bool, '/mission/abort', 10)
+        self._bool = Bool
         self.ex = SingleThreadedExecutor()
         self.ex.add_node(self.node)
         threading.Thread(target=self.ex.spin, daemon=True).start()
@@ -204,6 +209,9 @@ class JointWatch:
                 out.append([round(t - t_ref, 2)] + [round(math.degrees(v), 1) for v in q])
                 nxt = t + step
         return out
+
+    def abort(self):
+        self.abort_pub.publish(self._bool(data=True))
 
     def close(self):
         import rclpy
@@ -416,14 +424,15 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
             stages.append([round(time.monotonic() - t0, 1), value])
             if args.cancel_at and value.startswith(args.cancel_at) and not stop:
                 moving = moving_before_stop(args.stop_delay)  # let the step really start moving / 실제로 움직이기 시작하게
-                stop = {'kind': 'cancel', 'stage': value, 't': time.monotonic(), 'arm_deg_1s': moving}
+                stop = {'kind': 'cancel', 'stage': value, 't': time.monotonic(), 'arm_deg_1s': moving,
+                        'wall': time.time()}
                 proc.stdin.write('cancel\n')
                 proc.stdin.flush()
             if args.abort_at and value.startswith(args.abort_at) and not stop:
                 moving = moving_before_stop(args.stop_delay)
-                stop = {'kind': 'abort', 'stage': value, 't': time.monotonic(), 'arm_deg_1s': moving}
-                subprocess.Popen(['ros2', 'topic', 'pub', '--once', '/mission/abort', 'std_msgs/msg/Bool',
-                                  '{data: true}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                stop = {'kind': 'abort', 'stage': value, 't': time.monotonic(), 'arm_deg_1s': moving,
+                        'wall': time.time()}
+                JOINTS.abort()
         proc.wait(30)
     finally:
         timer.cancel()
@@ -435,7 +444,7 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
            'wall_s': round(time.monotonic() - t0, 1), 'stages': stages, 'result': result}
     if stop:
         row['stop'] = {'kind': stop['kind'], 'stage': stop['stage'], 'settle_s': settle_time(stop['t']),
-                       'arm_deg_1s': stop['arm_deg_1s']}
+                       'arm_deg_1s': stop['arm_deg_1s'], 'wall': round(stop['wall'], 3)}
         if JOINTS:   # whole pick stage around the stop, to see when the arm really moves / 정지 앞뒤 관절 궤적
             row['stop']['arm_trace'] = JOINTS.trace(stop['t'], stop['t'] - 40.0, stop['t'] + 8.0)
         # the abort latch stays set in this runner only; a new runner starts clear / 비상 중단은 실행기마다 새로
