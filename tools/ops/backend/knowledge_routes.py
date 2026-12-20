@@ -3,9 +3,10 @@ import threading
 import uuid
 from pathlib import Path
 from knowledge_archive import export_index
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field, StrictBool
 import knowledge_exaone
+import knowledge_meta
 from knowledge_followup import contextual_query
 from fastapi.responses import JSONResponse
 from knowledge import Knowledge
@@ -77,9 +78,45 @@ def answer(q: str = Query(min_length=2, max_length=300), mode: str = Query(defau
         _answer_lock.release()
 
 
+def sync_meta(engine, store):
+    """Mirror the active index into documents/document_chunks (checklist 21). / 활성 색인을 메타 표에 반영."""
+    generation, points = store.points()
+    if engine is None or generation is None:
+        return None
+    knowledge_meta.ensure_schema(engine)
+    return {'generation': generation, **knowledge_meta.sync(engine, generation, points)}
+
+
+@router.get('/meta-check')
+def meta_check(request: Request):
+    """Compare the DB metadata tables with the Qdrant index. / DB 메타 표와 Qdrant 색인 비교."""
+    engine = getattr(request.app.state, 'ops_engine', None)
+    if engine is None:
+        return JSONResponse({'error': 'database unavailable'}, status_code=503)
+    try:
+        generation, points = manager().points()
+        if generation is None:
+            return JSONResponse({'error': '활성 색인이 없습니다'}, status_code=503)
+        knowledge_meta.ensure_schema(engine)
+        return knowledge_meta.check(engine, generation, points)
+    except Exception as exc:
+        return failure(exc)
+
+
+@router.post('/meta-sync')
+def meta_sync(request: Request):
+    """Operator: rewrite the metadata tables from the active index. / 운영자: 활성 색인으로 메타 표를 다시 쓴다."""
+    try:
+        result = sync_meta(getattr(request.app.state, 'ops_engine', None), manager())
+        return result if result else JSONResponse({'error': 'database or index unavailable'}, status_code=503)
+    except Exception as exc:
+        return failure(exc)
+
+
 @router.post('/rebuild')
-def rebuild():
+def rebuild(request: Request):
     """Start operator-requested indexing. / 운영자가 요청한 색인을 시작한다."""
+    engine = getattr(request.app.state, 'ops_engine', None)
     try:
         store = manager()
     except Exception as exc:
@@ -91,6 +128,11 @@ def rebuild():
     def run():
         try:
             store.rebuild()
+            # The new generation is active; mirror it (a DB failure keeps the index). / 새 세대를 메타 표에 반영
+            try:
+                store.state['meta'] = sync_meta(engine, store)
+            except Exception as exc:
+                store.state['meta'] = {'error': str(exc)[:200]}
         except Exception as exc:
             store.state['running'] = False
             store.state['error'] = str(exc)[:300]

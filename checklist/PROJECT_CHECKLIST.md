@@ -579,8 +579,8 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 **신뢰수준: 계획.** SQLite 단일DB안(직전 결정)은 폐기. 초기 개발은 MySQL + SQLAlchemy로 빠르게 가고,
 최종 단계에서 PostgreSQL로 이전 + RAG용 별도 VectorDB를 붙인다(제품 미정 — 24번 섹션).
 - [x] MySQL로 초기 스키마 구현: missions·mission_events·robot_events·system_metrics **구현**(`jetinspect-mysql` 서비스). 2026-12-20 alerts·detections·locations 추가(`ops_store.py`, 시작 시 없으면 생성·DB가 늦으면 재시도). 임시 MySQL DB에서 DDL·전이·확인·장소·검출 확인 후 삭제, SQLite 단위시험 9 + API 13. 운영 DB에는 서비스 재시작 때 생성됨(사용자 확인 대기)
-- [~] locations, documents, document_chunks — locations는 2026-12-20 `semantic_map.yaml`에서 60초마다 동기화(원본은 yaml, 해시가 같으면 쓰지 않음, `/api/locations`). documents·document_chunks는 Qdrant에 있어 MySQL 표는 만들지 않음(24번)
-- [ ] (최종 단계) PostgreSQL로 마이그레이션
+- [~] locations, documents, document_chunks — locations는 2026-12-20 `semantic_map.yaml`에서 60초마다 동기화(원본은 yaml, 해시가 같으면 쓰지 않음, `/api/locations`). 2026-12-20 documents·document_chunks 메타 표 추가(`backend/knowledge_meta.py`): 벡터는 Qdrant, 표에는 문서별 해시·청크 수·색인 세대와 청크별 점 id·위치·본문 해시. 재색인 성공 뒤 자동 동기화, `POST /api/knowledge/meta-sync`(운영자), `GET /api/knowledge/meta-check`(누락·변경·세대 불일치 개수). 시험: SQLite·MySQL(임시 DB) 각 12/12, API 2/2, 실제 색인 백업 복원본 9문서·195청크 동기화 후 일치. 운영 MySQL 반영은 대시보드 재시작 뒤
+- [~] (최종 단계) PostgreSQL로 마이그레이션 — 2026-12-20 호환 코드: `ops_store`·`knowledge_meta` DDL에 PostgreSQL 분기(BIGSERIAL, DOUBLE PRECISION, 새 행 id는 RETURNING), `test_ops_store.py`가 `OPS_TEST_DB=sqlite|mysql|postgresql`로 같은 시험을 돌림. PostgreSQL 시험은 sudo apt 설치 대기(`setup/ENVIRONMENT_SETUP.md` 2026-12-20). 임무 저장소(`mission_mysql.py`, pymysql 직접 사용)는 아직 MySQL 전용. 운영 전환은 나중(사용자 결정 3)
 
 ## 22. Semantic Map (desk, charger, door, delivery_station, storage) — PRD `prd/semantic-map-memory.md`(2026-12-04 초안, 가정 5개 사용자 확인 필요), 시험 `prd/semantic-map-memory-test-plan.md`. 로봇 동작 없음
 - [x] 장소 이름, x, y, yaw, type, description — 아래 S1~S3 (2026-12-20 정리)

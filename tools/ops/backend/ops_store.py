@@ -1,6 +1,7 @@
 """Operations data store: alerts, locations, detections and event search (prd/ops-data-completion.md P1-P5).
 
-Works on MySQL (operation) and SQLite (tests) through SQLAlchemy; only the DDL differs. No ROS here.
+Works on MySQL (operation), SQLite (tests) and PostgreSQL (compatibility, plan F) through SQLAlchemy; only the DDL
+and the new-row id differ. No ROS here.
 한글: 운영 데이터 저장소 — 경보·장소·검출 테이블과 이벤트 검색. MySQL(운영)과 SQLite(시험) 공용, DDL만 다르다.
 """
 import hashlib
@@ -17,20 +18,23 @@ MAX_LIMIT = 200
 def _ddl(dialect):
     if dialect == 'sqlite':
         pk, ts, now = 'INTEGER PRIMARY KEY AUTOINCREMENT', 'TIMESTAMP', 'CURRENT_TIMESTAMP'
+    elif dialect == 'postgresql':   # plan F decision 3 (not in operation yet) / PostgreSQL 호환(운영 전환 전)
+        pk, ts, now = 'BIGSERIAL PRIMARY KEY', 'TIMESTAMP(3)', 'CURRENT_TIMESTAMP(3)'
     else:
         pk, ts, now = 'BIGINT AUTO_INCREMENT PRIMARY KEY', 'TIMESTAMP(3)', 'CURRENT_TIMESTAMP(3)'
+    real = 'DOUBLE PRECISION' if dialect == 'postgresql' else 'DOUBLE'   # PostgreSQL has no DOUBLE / DOUBLE 없음
     return [
         f'''CREATE TABLE IF NOT EXISTS alerts (
             id {pk}, raised_at {ts} NOT NULL DEFAULT {now}, updated_at {ts} NULL, cleared_at {ts} NULL,
             name VARCHAR(128) NOT NULL, severity VARCHAR(16) NOT NULL, message TEXT NOT NULL,
             acknowledged_by VARCHAR(64) NULL, acknowledged_at {ts} NULL)''',
         f'''CREATE TABLE IF NOT EXISTS locations (
-            name VARCHAR(64) PRIMARY KEY, x DOUBLE NOT NULL, y DOUBLE NOT NULL, yaw DOUBLE NOT NULL,
+            name VARCHAR(64) PRIMARY KEY, x {real} NOT NULL, y {real} NOT NULL, yaw {real} NOT NULL,
             type VARCHAR(32) NOT NULL, description TEXT NOT NULL, source_hash VARCHAR(64) NOT NULL,
             synced_at {ts} NOT NULL DEFAULT {now})''',
         f'''CREATE TABLE IF NOT EXISTS detections (
             id {pk}, recorded_at {ts} NOT NULL DEFAULT {now}, source VARCHAR(32) NOT NULL,
-            label VARCHAR(64) NOT NULL, count INTEGER NOT NULL, max_score DOUBLE NOT NULL,
+            label VARCHAR(64) NOT NULL, count INTEGER NOT NULL, max_score {real} NOT NULL,
             mission_id VARCHAR(64) NULL)''',
     ]
 
@@ -64,9 +68,12 @@ def apply_transitions(engine, transitions):
             if level in ALERT_LEVELS:
                 severity = ALERT_LEVELS[level]
                 if row is None:
-                    res = conn.execute(text('INSERT INTO alerts (name, severity, message) VALUES (:n, :s, :m)'),
+                    # PostgreSQL drivers have no lastrowid: ask for the id. / PostgreSQL은 lastrowid가 없어 RETURNING
+                    pg = engine.dialect.name == 'postgresql'
+                    res = conn.execute(text('INSERT INTO alerts (name, severity, message) VALUES (:n, :s, :m)'
+                                            + (' RETURNING id' if pg else '')),
                                        {'n': name, 's': severity, 'm': message})
-                    touched.append(res.lastrowid)
+                    touched.append(res.scalar() if pg else res.lastrowid)
                 else:
                     if SEVERITY_RANK[severity] < SEVERITY_RANK.get(row['severity'], 0):
                         severity = row['severity']

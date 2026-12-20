@@ -1,24 +1,67 @@
-"""Unit tests for backend/ops_store.py on SQLite (prd/ops-data-completion.md P1-P5).
+"""Unit tests for backend/ops_store.py and knowledge_meta.py (prd/ops-data-completion.md P1-P5, plan F).
 
-한글: 경보·이벤트 검색·장소·검출 저장소 시험(SQLite).
+The same tests run on three databases (plan F: "the same test passes on MySQL, SQLite and PostgreSQL"):
+  OPS_TEST_DB=sqlite (default)  in-memory
+  OPS_TEST_DB=mysql             a scratch database on the ops MySQL socket, dropped afterwards
+  OPS_TEST_DB=postgresql        OPS_TEST_PG_URL (a disposable database; its tables are dropped and recreated)
+한글: 경보·이벤트 검색·장소·검출 저장소와 지식 메타 표 시험. 같은 시험을 SQLite·MySQL·PostgreSQL에서 돌린다.
 """
+import os
 import sys
 from pathlib import Path
 import unittest
+from uuid import uuid4
 
 from sqlalchemy import create_engine, text
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'backend'))
 from diagnostics_events import DiagnosticsTracker  # noqa: E402
+import knowledge_meta as K  # noqa: E402
 import ops_store as S  # noqa: E402
+
+BACKEND = os.environ.get('OPS_TEST_DB', 'sqlite')
+SOCKET = Path.home() / '.local/share/jetinspect-ops/mysql-run/mysql.sock'
+SCRATCH = {}
+TABLES = ('alerts', 'locations', 'detections', 'robot_events', 'document_chunks', 'documents')
+EVENTS_DDL = {
+    'sqlite': 'id INTEGER PRIMARY KEY AUTOINCREMENT, recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    'mysql': 'id BIGINT AUTO_INCREMENT PRIMARY KEY, recorded_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)',
+    'postgresql': 'id BIGSERIAL PRIMARY KEY, recorded_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)'}
+
+
+def setUpModule():
+    if BACKEND == 'mysql':
+        import pymysql
+        SCRATCH['db'] = 'jetinspect_test_' + uuid4().hex[:12]
+        SCRATCH['admin'] = pymysql.connect(user='root', unix_socket=str(SOCKET), autocommit=True)
+        with SCRATCH['admin'].cursor() as cur:
+            cur.execute(f"CREATE DATABASE `{SCRATCH['db']}` CHARACTER SET utf8mb4")
+        SCRATCH['url'] = f"mysql+pymysql://root@localhost/{SCRATCH['db']}?unix_socket={SOCKET}"
+    elif BACKEND == 'postgresql':
+        SCRATCH['url'] = os.environ['OPS_TEST_PG_URL']
+
+
+def tearDownModule():
+    if BACKEND == 'mysql':
+        with SCRATCH['admin'].cursor() as cur:
+            cur.execute(f"DROP DATABASE `{SCRATCH['db']}`")
+        SCRATCH['admin'].close()
 
 
 def engine():
-    e = create_engine('sqlite:///:memory:')
+    if BACKEND == 'sqlite':
+        e = create_engine('sqlite:///:memory:')
+    else:
+        e = SCRATCH.get('engine') or create_engine(SCRATCH['url'])
+        SCRATCH['engine'] = e
+        with e.begin() as c:   # fresh tables per test / 시험마다 새 표
+            for table in TABLES:
+                c.execute(text(f'DROP TABLE IF EXISTS {table}'))
     S.ensure_schema(e)
+    K.ensure_schema(e)
     with e.begin() as c:
-        c.execute(text('CREATE TABLE robot_events (id INTEGER PRIMARY KEY AUTOINCREMENT, '
-                       'recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, severity TEXT, source TEXT, message TEXT)'))
+        c.execute(text(f'CREATE TABLE robot_events ({EVENTS_DDL[e.dialect.name]}, '
+                       'severity VARCHAR(16), source VARCHAR(64), message TEXT)'))
     return e
 
 
@@ -127,6 +170,43 @@ class Detections(unittest.TestCase):
         self.assertEqual([r['label'] for r in rows], ['0', 'bottle'])
         self.assertEqual(len(S.list_detections(e, label='bottle')[0]), 1)
 
+
+
+def point(pid, source, offset, body, doc_sha='d' * 64):
+    return (pid, {'source': source, 'classification': '기록', 'modified': 1.5, 'offset': offset, 'text': body,
+                  'sha256': doc_sha})
+
+
+class KnowledgeMeta(unittest.TestCase):
+    def setUp(self):
+        self.e = engine()
+        self.points = [point('p1', 'a.md', 0, 'alpha'), point('p2', 'a.md', 320, 'beta'), point('p3', 'b.md', 0, 'gamma')]
+
+    def test_sync_then_check_matches(self):
+        self.assertEqual(K.sync(self.e, 'knowledge_g1', self.points), {'documents': 2, 'chunks': 3})
+        result = K.check(self.e, 'knowledge_g1', self.points)
+        self.assertTrue(result['ok'], result)
+        with self.e.connect() as c:
+            docs = {r[0]: r[1] for r in c.execute(text('SELECT source, chunk_count FROM documents'))}
+        self.assertEqual(docs, {'a.md': 2, 'b.md': 1})
+
+    def test_check_finds_each_difference(self):
+        K.sync(self.e, 'knowledge_g1', self.points)
+        changed = [point('p1', 'a.md', 0, 'ALPHA'), self.points[1], point('p4', 'c.md', 0, 'delta')]
+        result = K.check(self.e, 'knowledge_g1', changed)
+        self.assertFalse(result['ok'])
+        self.assertEqual((result['missing_in_db'], result['missing_in_index'], result['changed']), (1, 1, 1))
+        self.assertEqual(result['examples']['changed'], ['p1'])
+        self.assertEqual(sorted(result['examples']['documents']), ['b.md', 'c.md'])   # a.md: same hash and count
+        # A new generation in the index with the same chunks is still a mismatch. / 세대가 다르면 불일치
+        self.assertFalse(K.check(self.e, 'knowledge_g2', self.points)['ok'])
+
+    def test_resync_replaces_rows(self):
+        K.sync(self.e, 'knowledge_g1', self.points)
+        K.sync(self.e, 'knowledge_g2', self.points[:1])
+        self.assertTrue(K.check(self.e, 'knowledge_g2', self.points[:1])['ok'])
+        with self.e.connect() as c:
+            self.assertEqual(c.execute(text('SELECT COUNT(*) FROM document_chunks')).scalar(), 1)
 
 if __name__ == '__main__':
     unittest.main()

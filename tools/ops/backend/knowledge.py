@@ -238,6 +238,18 @@ class Knowledge:
         finally:
             self.lock.release()
 
+    def points(self):
+        """(active generation, [(point id, payload)]) of every indexed chunk, for knowledge_meta. / 전체 청크 목록."""
+        name = self.active()
+        if not name:
+            return None, []
+        out, offset = [], None
+        while True:
+            rows, offset = self.client.scroll(name, limit=256, offset=offset, with_vectors=False, with_payload=True)
+            out += [(str(x.id), x.payload) for x in rows]
+            if offset is None:
+                return name, out
+
     def browse(self, offset=None):
         """Read one page of indexed chunks. / 색인된 청크 한 페이지를 읽는다."""
         name = self.active()
