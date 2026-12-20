@@ -106,3 +106,4 @@
 - [072 기존 Firefox 임무 시험 Gazebo 단계 실패](072-mission-browser-test-gazebo-step.md) — `test_mission_browser.py`가 Gazebo 단계에서 실패. 원인은 시험 코드: 대기 조건이 안내문 문구로 바로 통과한 경쟁 상태와, a6524d2 단계 이름 변경('경광등 점검'→'점검 중') 미반영. 시험 수정, 3/3 통과. 해결.
 - [073 태그 정렬 sim 출발점 5·10회 Nav2 시간 초과](073-tag-trial-nav2-stuck-near-goal.md) — 10회: 시험 도구가 벽과 겹친 출발점(FootprintStop 계속 정지) → 겹침 검사로 해결. 5회: 목표 옆에서 RotationShim이 로봇을 돌려 상자 옆에 갇힘(대조 실험 3/3로 확정) → 설정 수정은 승인 대기.
 - [074 Gazebo FetchObject 빨간 큐브 대신 메시 붉은 면 검출](074-sim-red-cube-mesh-false-detection.md) — 넓힌 빨강 HSV 범위(채도 하한 80)에 방 메시 적갈색 벽이 들어가 가장 큰 blob으로 선택됨(벽 3201 px vs 큐브 1726 px). sim 시험은 초록 큐브로 우회, 범위 변경은 하지 않음.
+- [075 Gazebo FetchObject 큐브를 든 뒤 출발 못함](075-fetch-carry-depth-gate-stop.md) — 확인 단계가 팔을 look_floor에 둔 채 끝나 depth 홈 자세 게이트가 발행을 멈추고 collision_monitor가 정지(360 s 무이동). 주행 전 팔을 홈으로(`--stow`). 해결.

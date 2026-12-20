@@ -558,9 +558,9 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [ ] 장비 사용 가능 시 구동 없이 실제 센서 L2 대조 및 결과 기록.
 - [x] Dashboard, Robot online/offline — 센서·ros_monitor 신선도(미확인/오래됨) 표시 (2026-12-20 정리)
 - [~] Battery, STM32 heartbeat — 배터리·나이 표시, STM32 생존은 IMU 신선도·진단 패널(배포 대기)로 간접 (2026-12-20 정리)
-- [~] Map, Robot pose, Global path — 지도·로봇 자세·장소 표시(Gazebo TF), 전역 경로는 없음 (2026-12-20 정리)
-- [~] Camera, Detection — 카메라 영상·비교 화면 있음, YOLO 검출 표시는 없음 (2026-12-20 정리)
-- [~] Current Mission, BT current node — 임무 단계(MISSION_STAGE) 표시, BT 노드 이름은 없음 (2026-12-20 정리)
+- [~] Map, Robot pose, Global path — 지도·로봇 자세·장소 표시(Gazebo TF). 2026-12-20 전역 경로 추가: 호스트 세션의 `tools/mission/mission_view_relay.py`가 `/plan`을 60점 이하로 줄여 `MISSION_PATH` 줄로 보내고(순회는 `MISSION_POSE`도), worker가 `gazebo-live.json`에 저장 → `GET /api/gazebo/live` → 로봇 관제 지도에 주황 점선. 단위(중계 4·worker 3)·Firefox(`test_live_view_browser.py`) 통과. Gazebo 임무 화면 확인은 대시보드 반영(승인 필요) 뒤
+- [~] Camera, Detection — 카메라 영상·비교 화면. 2026-12-20 YOLO 상자 겹쳐 그리기 추가: ROS 모니터가 `/detections` 상자(최대 30개, 영상 픽셀)와 컬러 영상 크기를 상태 파일에 넣고, 화면은 같은 viewBox의 SVG로 미리보기 위에 그림(최근 3초 검출, 영상과 시점이 다를 수 있음 표시). 단위·Firefox(상자 위치가 표시 영상과 2.5 px 안) 통과. 실기 YOLO 화면 확인은 남음
+- [~] Current Mission, BT current node — 임무 단계(MISSION_STAGE) 표시. 2026-12-20 BT 노드 추가: `ActiveNodeLogger`(BT.CPP StatusChangeLogger)가 액션 노드가 RUNNING이 될 때 `MISSION_BT_NODE <이름>`을 출력(순회·FetchObject 공통), worker 저장 → 임무 상세 "BT 노드"와 로봇 관제 지도 설명에 표시. gtest 23/23, Firefox 통과. Gazebo 임무 화면 확인은 대시보드 반영 뒤
 - [~] CPU/GPU/RAM, Temperature — 시스템 지표·온도 이력 + 진단 패널(27 D4, 배포 대기) (2026-12-20 정리)
 - [x] Errors, Mission history — 운영 이벤트·임무 이력(키셋 페이지) (2026-12-20 정리)
 - [~] Emergency stop / mission cancel — Gazebo 임무 취소·비상 중단 있음, 실기 정지 API 없음 (2026-12-20 정리)
