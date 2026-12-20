@@ -262,3 +262,19 @@ API: `GET /api/voice/robot`(상태·최근 20건), `POST /api/voice/robot/{start
 - **호스트 준비**: `cd ~/AI_rover && git pull && colcon build --symlink-install --packages-up-to jetrover_gazebo jetrover_navigation jetrover_bringup`. Jetson과 커밋이 다르면 동작이 달라질 수 있다(세션 시작 시 `MISSION_INFO host_commit=...`를 기록).
 - 설정: `JETINSPECT_GAZEBO_HOST`(기본 `sang@172.30.1.50`, `local`이면 예전처럼 Jetson에서 실행), `JETINSPECT_GAZEBO_ROOT`(기본 `~/AI_rover`).
 - 2026-11-23 확인: 실제 작업자 코드로 Jetson → SSH → 호스트 `return_to_start` 일시정지·재개 포함 성공(143초), 위치 파일 갱신, 종료 후 호스트 Gazebo 잔여 0.
+
+## 운영 데이터: 경보·검출·장소·이벤트 이력 (2026-12-20, `prd/ops-data-completion.md`)
+- 테이블 `alerts`·`detections`·`locations`는 `backend/ops_store.py`가 대시보드 시작 때 없으면 만든다. DB가 늦게 뜨면 진단 주기(2초)마다 다시 시도한다.
+- **경보**: 진단 항목이 WARN/ERROR가 되면 열리고, 같은 이름이면 갱신된다(심각도는 올라가기만 한다). 정상으로 돌아오면 닫힌다. 진단 노드가 5초 넘게 조용해도 경보가 열린다.
+  - 운영자는 화면이나 `POST /api/alerts/{id}/ack`로 확인 처리할 수 있다. 확인은 기록만 남기고 로봇을 제어하지 않는다.
+- **검출**: `ros_monitor`가 `/detections`(YOLO)와 `/apriltag/detections`를 라벨별 개수·최고 점수로 요약한다.
+  - 대시보드는 요약이 바뀔 때 라벨마다 5초에 한 번까지 기록한다. 바뀌지 않으면 1분에 한 번 기록한다.
+- **장소**: `semantic_map.yaml`이 원본이다. 60초마다 `locations`로 맞추고, 내용 해시가 같으면 쓰지 않는다.
+- **이벤트 이력**: `GET /api/memory/events?q=라이다 오류&severity=error`. 한국어 장치 이름도 찾는다(라이다→lidar 등). 기억 질문 `/api/memory/ask`와 음성의 장치 오류 질문도 이 기록으로 답한다.
+- **WebSocket** `/api/ws`: 변경 요약만 밀어 주고 화면이 다시 읽는다. 끊기면 5초 폴링으로 돌아간다.
+  - 연결할 때 접속 주소·출처·세션을 검사한다. HTTP 미들웨어는 WebSocket을 거치지 않으므로 핸들러가 직접 검사한다.
+  - `websockets` 패키지가 필요하다(requirements.txt).
+- 시험: `test_ops_store.py`, `test_ops_routes.py`(API·WebSocket·기억 질의), `test_ops_failure_recovery.py`(장애·복구).
+  Firefox 시험 `test_ops_browser.py`는 임시 폴더에 빌드하므로 배포된 `frontend/dist`를 건드리지 않는다.
+  모두 운영 venv의 python으로 실행한다.
+- RAG 오프라인 평가: `evaluation/evaluate_rag_offline.py`. 운영 색인을 열지 않고 최신 백업을 복원해 잰다. 결과는 `docs/benchmarks/rag_eval_20261220.md`.

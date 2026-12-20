@@ -103,3 +103,4 @@
 - [069 Jetson 재부팅(SSH 끊김) — SVD 메모리 폭주](069-jetson-oom-reboot-svd.md) — `svd` 기본 full_matrices로 N×N 행렬 약 7 GB → OOM 후 재부팅 2회; full_matrices=False, 분석은 `tools/diagnostics/memcap.sh`로.
 - [070 mission_bt_runner 종료 멈춤](070-mission-bt-runner-exit-deadlock.md) — detach한 `std::getline(cin)` 스레드가 stdio 잠금을 쥐어 결과 출력 후 exit 데드락; poll 읽기 + join으로 해결.
 - [071 Gazebo 집기: 든 큐브가 옮기는 중 떨어짐](071-sim-grasp-slips-after-lift.md) — 큐브가 덜 들린 채 "다시 보기" 중 낙하, 손가락이 명령값까지 닫힘(mimic 침투 추정), 10-18 코드도 1/3; sim DetachableJoint 부착으로 우회(7/7, 쥐는 힘은 미시험).
+- [072 기존 Firefox 임무 시험 Gazebo 단계 실패](072-mission-browser-test-gazebo-step.md) — `test_mission_browser.py` 81번 줄 `GAZEBO` 배지 없음, 12-20 변경과 무관(변경 전 서버도 실패), 앞 대기 조건이 안내문 문구로 항상 통과(추정). 미해결.

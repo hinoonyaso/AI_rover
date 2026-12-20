@@ -503,7 +503,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] 모의 전용 요청 검증과 상태 전이 순수 로직 구현 및 L0 시험 (`tools/ops/backend/mission_contract.py`, `tools/ops/test_mission_contract.py`, 2026-11-15). 실제 모드 거부, 취소 경쟁과 종결 불변성 확인. DB 중복 처리·API·실제 ROS 계약은 이후 작업.
   - [x] 중복 요청, 임무/이력 스키마·API 계약 및 실패·복구 규칙 구체화: `prd/mission-management-contract.md` (2026-11-15, 설계 대조). 해당 DB·API·동시성 검증은 미구현이며 다음 작업에서 수행.
   - [x] 격리 DB 기반 모의 임무 관리자와 원자적 상태·이력 저장, 단일 실행 및 재시작 복구: `/tmp` SQLite 전용 `tools/ops/backend/mission_simulator.py`, 격리 시험 7건(2026-11-15). 명시적 단계 진행 시제품이며 MySQL·서비스·API 연결은 이후 작업.
-  - [~] 모의 임무 생성·실행·취소, 현재 단계와 이력 API 및 대시보드 연결: 임시 SQLite 시제품·API·화면 구현, 격리 API 시험과 Firefox 조작 확인(2026-11-15). MySQL 영속화 및 페이지네이션 미구현.
+  - [x] 모의 임무 생성·실행·취소, 현재 단계와 이력 API 및 대시보드 연결: 임시 SQLite 시제품·API·화면 구현, 격리 API 시험과 Firefox 조작 확인(2026-11-15). MySQL 영속화와 키셋 페이지 조회는 2026-11-17 완료(19번 웹 관제 보완). 2026-12-20 정리: 기존 Firefox 임무 시험은 Gazebo 단계에서 실패(변경과 무관, troubleshooting/072, 미해결).
   - [x] 격리 SQLite 모의 장애·동시성·취소·재시작 및 Firefox UI 검증과 문서화 (2026-11-15): 관련 단위/ASGI 23건 통과, Firefox 격리 생성·성공·이력·취소 2회 통과. MySQL 및 실기 검증은 별도.
   - [~] 실제 임무 시나리오·권한·안전 게이트 확정 후 BT/ROS 어댑터와 시뮬레이션: 대시보드 API→격리 Gazebo 주행 연결 및 시작점 반복 2/2 성공(2026-11-16, `docs/benchmarks/sim/mission_dashboard_gazebo_20261116.md`);  주행 단계 후보의 격리 가짜 Action 시험(2026-11-15) 및 Gazebo/Nav2 직접 목표 시험(2026-11-16): 첫 목표는 90초 취소, 목표 부근 재시도 29.4초 성공(`docs/benchmarks/sim/mission_navigation_20261116.md`). 실제 임무/권한·안전 게이트, BT·관리자 연동, 반복 성능 및 실기는 미구현·미검증.
   - [ ] 별도 승인과 안전 준비 후 L2~L5 실기 및 통합 검증.
@@ -520,9 +520,9 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 관제 대시보드 백엔드로 운영 중(아래). 상세: `prd/jetinspect-m.md` 17절, `prd/jetinspect-m-pipelines.md` 18절.
 - [x] FastAPI project — `tools/ops/backend/app.py`(관제 대시보드 서비스 `jetinspect-dashboard`, 로그인·권한 포함) (2026-11-28 갱신)
 - [~] /api/status·/api/missions(생성·취소·일시정지·재개·이벤트)·/api/events·/api/metrics 구현(모의·Gazebo만). **실기 `/api/navigation/goal`·`/api/robot/stop` 없음** — 실기 임무 모드 자체가 없음(`mission_contract.py`는 simulation·gazebo만) (2026-11-28 갱신)
-- [ ] WebSocket — 없음, 대시보드는 폴링 (2026-11-28 확인)
+- [x] WebSocket — `/api/ws`(2026-12-20, `ops_routes.py`): 경보·이벤트·검출 변경 요약을 2초 주기로 확인해 바뀌면 푸시. 연결 시 접속 주소·출처(항상)·세션을 검사하고 주기마다 세션을 재확인(로그아웃·만료 시 닫음). 화면은 푸시 때 다시 읽고, 끊기면 5초 폴링 + 3초 뒤 재연결. 시험: 거부 3종·변경 푸시·로그아웃 닫힘(`test_ops_routes.py`), Firefox 폴링 대체(`test_ops_browser.py`). 운영 반영(서비스 재시작·dist)은 사용자 확인 대기
 - [~] ROS2 bridge — `ros_monitor.py`(읽기 전용 센서 구독). 실기 Nav2/팔 Action Client 없음, Gazebo는 SSH 작업자(`gazebo_worker.py`) (2026-11-28 갱신)
-- [~] Diagnostics aggregation — `ros_monitor`가 여러 발행자의 /diagnostics를 이름별로 병합, 대시보드 진단 패널·이벤트(27 D4). 운영 배포 대기 (2026-12-20 정리)
+- [x] Diagnostics aggregation — `ros_monitor`가 여러 발행자의 /diagnostics를 이름별로 병합, 대시보드 진단 패널·이벤트(27 D4). 2026-12-20 운영 배포·실데이터 8항목 확인
 - FastAPI가 직접 PWM이나 motor packet을 보내지는 않는다.
 
 ## 19. React 관제 UI (React + TypeScript + Vite)
@@ -543,9 +543,9 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
     - 2026-11-17 후속: 목록·DB 임무/이력을 키셋 커서로 변경하고 새 기록 추가 중 페이지 안정성 확인. Gazebo 재기동 시 시계 역행으로 위치 갱신이 지연되는 문제를 수정하고 새 Gazebo 2회 주행·시계 역행 후 위치 갱신 확인. 관제 47건·관측기 4건·Firefox 모의 임무 시험 통과. 추가 점검 시험의 카메라 표본 부족 1회와 과거 주행 시간 초과 원인은 미확정.
   - [x] API·화면·ROS 스냅샷 데이터 계약과 오류·신선도 기준 정리: `tools/ops/DATA_CONTRACT.md` (2026-11-15, L0 문서 대조).
   - [~] 운영 상태와 센서별 데이터·시간·미확인 상태 표시: API 및 화면 구현, 가상 스냅샷과 React 렌더링 시험·UI 빌드 통과(2026-11-15). 실제 브라우저 상호작용 미검증.
-  - [~] 서버·ROS 모니터·DB 장애와 복구 및 빈 기록 구분: 화면 구현 및 가상 렌더링·API DB 실패 시험 통과(2026-11-15). 브라우저 상호작용과 격리된 서비스 중단·복구 통합 시험 미실시.
+  - [x] 서버·ROS 모니터·DB 장애와 복구 및 빈 기록 구분: 화면 구현 및 가상 렌더링·API DB 실패 시험 통과(2026-11-15). 2026-12-20 `test_ops_failure_recovery.py`(실제 app 모듈, 임시 SQLite·임시 상태 경로): DB 중단 시 status `unavailable`·운영 API 503·기록 루프 계속, 늦게 뜬 DB는 다음 주기에 스키마 재시도, 상태 파일 오래됨·깨짐 시 `monitor_unavailable`, 복구 후 정상. Firefox(`test_ops_browser.py`): DB 중단 시 오류 문구 → 복구, 서버 재시작 후 화면 자동 복구.
   - [~] 기존 시스템 지표 이력과 운영 이벤트 표시: 화면 및 가상 이력 렌더링 구현·시험 완료(2026-11-15). 브라우저 상호작용 미검증, DB 기록 시각 시간대 미확인.
-  - [~] 하드웨어 없는 검증 및 README 기록: API 단위 시험 4건, React 서버 렌더링, UI 빌드, 서비스 적용 및 localhost API 확인(2026-11-15). 브라우저 및 서비스 장애 통합 시험 미실시.
+  - [x] 하드웨어 없는 검증 및 README 기록: API 단위 시험 4건, React 서버 렌더링, UI 빌드, 서비스 적용 및 localhost API 확인(2026-11-15). 2026-12-20 브라우저(경보 확인·검출·이벤트 검색·더 보기·폴링 대체·DB 중단·서버 재시작)와 서비스 장애 통합 시험 통과, `tools/ops/README.md` 운영 데이터 절.
   - [ ] 장비 사용 가능 시 구동 없이 실제 센서 L2 대조 및 결과 기록.
 - [x] Dashboard, Robot online/offline — 센서·ros_monitor 신선도(미확인/오래됨) 표시 (2026-12-20 정리)
 - [~] Battery, STM32 heartbeat — 배터리·나이 표시, STM32 생존은 IMU 신선도·진단 패널(배포 대기)로 간접 (2026-12-20 정리)
@@ -569,8 +569,8 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 ## 21. Database (초기 MySQL → 최종 PostgreSQL + VectorDB — 2026-09-28 확정, `prd/jetinspect-m.md` 17절)
 **신뢰수준: 계획.** SQLite 단일DB안(직전 결정)은 폐기. 초기 개발은 MySQL + SQLAlchemy로 빠르게 가고,
 최종 단계에서 PostgreSQL로 이전 + RAG용 별도 VectorDB를 붙인다(제품 미정 — 24번 섹션).
-- [~] MySQL로 초기 스키마 구현: missions·mission_events·robot_events·system_metrics **구현**(`jetinspect-mysql` 서비스). detections·alerts 없음 (2026-11-28 갱신)
-- [ ] locations, documents, document_chunks — 없음(문서 청크는 Qdrant에 있음, 24번) (2026-11-28 확인)
+- [x] MySQL로 초기 스키마 구현: missions·mission_events·robot_events·system_metrics **구현**(`jetinspect-mysql` 서비스). 2026-12-20 alerts·detections·locations 추가(`ops_store.py`, 시작 시 없으면 생성·DB가 늦으면 재시도). 임시 MySQL DB에서 DDL·전이·확인·장소·검출 확인 후 삭제, SQLite 단위시험 9 + API 13. 운영 DB에는 서비스 재시작 때 생성됨(사용자 확인 대기)
+- [~] locations, documents, document_chunks — locations는 2026-12-20 `semantic_map.yaml`에서 60초마다 동기화(원본은 yaml, 해시가 같으면 쓰지 않음, `/api/locations`). documents·document_chunks는 Qdrant에 있어 MySQL 표는 만들지 않음(24번)
 - [ ] (최종 단계) PostgreSQL로 마이그레이션
 
 ## 22. Semantic Map (desk, charger, door, delivery_station, storage) — PRD `prd/semantic-map-memory.md`(2026-12-04 초안, 가정 5개 사용자 확인 필요), 시험 `prd/semantic-map-memory-test-plan.md`. 로봇 동작 없음
@@ -597,15 +597,15 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] Document loader, Chunker, Embedding — `tools/ops/backend/knowledge.py`, 허용목록 9개 문서/195청크, 다국어 임베딩 (2026-11-28 갱신)
 - [x] (2026-11-28 갱신: **Qdrant 로컬로 구현·운영 중**, pgvector 통합은 PostgreSQL 이전 때 재검토) **VectorDB 제품 조사·결정** — PostgreSQL `pgvector` 확장으로 21번 DB 안에 통합할지, Qdrant/Milvus/Chroma 등 독립 VectorDB로 분리할지 미정(계획)
 - [x] Metadata, Retrieval — 출처·신뢰 메타데이터, 조사 제거 검색(troubleshooting/064) (2026-11-28 갱신)
-- [ ] Reranking 필요 여부 검토
+- [x] Reranking 필요 여부 검토 — 2026-12-20 188문항(`docs/benchmarks/rag_eval_20261220.md`): hit@1/3/5 100/137/138, MRR 0.856, top-5 안이지만 1위 아님 27.5 %(PRD 기준 20 % 초과). 하지만 답변 두 경로 모두 상위 3문단을 쓰고 hit@3 99.3 %이므로 **도입하지 않는 것을 권장**(교차 인코더 내려받기·CPU 비용 대비 이득 작음). 대신 같은 문서 안 문단 고르기·없는 장치 질문 거부를 개선 후보로. 채택은 사용자 결정
 - [x] RAG API — `/api/knowledge/search|answer|ask`, EXAONE 우선·로컬 대체(`knowledge_routes.py`) (2026-11-28 갱신)
 - [~] 관제 UI 질의 화면(`Knowledge.jsx`, 단발 질의·출처 표시). 대화형 Chat(이전 문맥 유지)은 없음 (2026-11-28 갱신)
 
 ## 25. Robot Memory — PRD `prd/semantic-map-memory.md`(2026-12-04 초안), 로봇 동작 없음
-- [~] Mission memory, Detection memory, Object-location memory — 임무·점검 결과·통로 물체 위치는 M1로 기록, YOLO 검출 기억은 없음 (2026-12-20 정리)
+- [~] Mission memory, Detection memory, Object-location memory — 임무·점검 결과·통로 물체 위치는 M1로 기록. 2026-12-20 검출 요약 `detections` 테이블(YOLO `/detections`·AprilTag `/apriltag/detections`, 라벨별 개수·최고 점수, 바뀔 때·라벨마다 5초에 한 번·같으면 1분에 한 번, `/api/detections`). 실카메라 검출 기록은 운영 반영 후 확인, 검출을 기억 질의로 답하는 것은 아직
   - [x] M1 기억 저장소(`robot_memory` 테이블, MySQL·SQLite 같은 코드) + 임무 종료 시 같은 트랜잭션에서 자동 기록(지점 점검·경광등·통로 물체 위치·실패·임무 결과), 출처(gazebo/simulation/real), 최근 5,000개 보관 — 2026-12-04 단위시험 4 + MySQL 1(`tools/ops/backend/robot_memory.py`)
-- [ ] Error history, Robot event history (M1의 실패 기록 + 기존 robot_events 조회)
-- [~] 자연어 검색 — M2 규칙 기반 `/api/memory/ask`(고정 질문 20개). 임베딩/LLM 기반 검색은 아직 (2026-12-20 정리)
+- [x] Error history, Robot event history — 2026-12-20 `GET /api/memory/events`(검색어·심각도·출처·기간·커서), 경보 이력 `/api/alerts`(열림·해제·확인자). `/api/memory/ask`·음성: 장치+증상('라이다 오류 언제 났어?')·경보·진단 질문은 robot_events 경보·오류로 답함(임무 실패는 기존 기억). 원인·방법 질문은 문서(RAG)로 감
+- [~] 자연어 검색 — M2 규칙 기반 `/api/memory/ask`(고정 질문 20개). 2026-12-20 한국어 키워드 검색 추가: 조사·불용어·증상 낱말 제거, 장치 이름 대응(라이다→lidar 등), 기억에 답이 없으면 관련 이벤트 3건을 키워드(OR)로 덧붙임. 임베딩/LLM 기반 검색은 아직
   - [x] M2 구조화 조회 `/api/memory` + 규칙 기반 자연어 `/api/memory/ask`(`memory_routes.py`, 기록 근거 id 인용, 출처 표시) — 2026-12-04 고정 질문 20개 20/20(장소만 있고 점검 지점이 없으면 다른 지점 결과로 답하던 문제 수정), 기록 없으면 값을 지어내지 않음
   - [x] M3 대시보드 기억 화면(임무 페이지 '로봇 기억': 최근 30건·질문) + 음성 `memory_query`("게이지 마지막 점검 결과", "물체 어디 있었어" — 장소 질문·지식 질문과 구분) — 2026-12-04 단위·화면 시험 통과
 
@@ -677,7 +677,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
     - [~] I8 실영상 확인(인쇄물) — 2026-12-06 준비: `tools/perception/make_inspection_printouts.py`(A4 PDF 4장: 게이지 3.2·7.5 bar 지름 15 cm, 밸브 열림·닫힘 폭 20 cm, 합성 시험 비율로 그려 확대, 5 cm 눈금자), `tools/perception/inspection_live_check.py`(컬러 영상 → 판정기, `--roi`·`--image`·주석 영상). PDF를 카메라 해상도로 래스터화한 영상(거리 ±20 %)에서 4/4 × 3 정답(게이지 3.19·7.52). 남은 것: 인쇄 후 홈 자세 카메라 앞 약 45 cm 실영상 판정(로봇 동작 없음)
 - [~] 웹 관제: 실제 IMU·LiDAR·카메라·배터리 대조, 센서 중단, 카메라 복구, DB/서버 재시작, 다른 PC HTTPS 로그인 및 1분 동시 부하 시험 완료(2026-11-19). 4개 인증 세션 5분 부하와 DB 중단 중 API 표시·복구 완료. 팔 홈 복귀 후 깊이 점 수신 약 7.4Hz. LiDAR 재시작 3회 중 1회 드라이버 시리얼 응답 대기 무한 정체 재현, 일부 응답만 수신한 원인 및 수정은 미완료. 팔 관절 매핑 요청 정체 수정 및 실제 서비스 재시작 후 복구 확인. 운영 서버 원격 장시간 부하 미시험.
   - [x] LiDAR 드라이버 시작 정체 자동 복구(2026-11-22): `tools/lidar/lidar_watchdog.py` + 서비스 적용, 실기 정체 1회 자동 복구·재시작 5회 복구·정상 종료 확인. 근본 원인(응답 1바이트 부족)은 미확정.
-- [~] RAG·Vector DB: 독립 질문 17건에서 문단 근거 4/12·무관 거부 5/5, 195청크 백업·별도 복원·17질문 결과 일치, 동일 근거 로컬/EXAONE 2건 비교 및 EXAONE 동의 기반 선택 연결 검증(2026-11-19). 문단 희소 어휘 순위·영어 LiDAR 실시간 유보를 개선하고 별도 질문 및 생성 2건과 실센서 동시 부하 94.6초 검증. 최종 별도 근거 8/10 유지, 추가 관련 문단 포함 조정 질문은 8/12, 별도 질문은 6/8; 추가 60문항 평가와 실시간 이동·충전량/무일치 유보 보완, 실제 센서·DB·HTTPS와 로컬 생성 10분 시험 완료(3회 완료, 종료 시 1회 중단). 최종 별도 문단 8/10·유보 5/6, 더 큰 외부 블라인드 평가·수 시간 생성 부하·운영 색인 복구 절차 검증은 남음.
+- [~] RAG·Vector DB: 독립 질문 17건에서 문단 근거 4/12·무관 거부 5/5, 195청크 백업·별도 복원·17질문 결과 일치, 동일 근거 로컬/EXAONE 2건 비교 및 EXAONE 동의 기반 선택 연결 검증(2026-11-19). 문단 희소 어휘 순위·영어 LiDAR 실시간 유보를 개선하고 별도 질문 및 생성 2건과 실센서 동시 부하 94.6초 검증. 최종 별도 근거 8/10 유지, 추가 관련 문단 포함 조정 질문은 8/12, 별도 질문은 6/8; 추가 60문항 평가와 실시간 이동·충전량/무일치 유보 보완, 실제 센서·DB·HTTPS와 로컬 생성 10분 시험 완료(3회 완료, 종료 시 1회 중단). 최종 별도 문단 8/10·유보 5/6, 더 큰 외부 블라인드 평가·수 시간 생성 부하는 남음. 2026-12-20 오프라인 평가(`docs/benchmarks/rag_eval_20261220.md`, 188문항, 백업 복원본 사용): 무관 거부 45/50, 출처 일치 112/113, 핵심어 모두 88/113(재현율 0.79), **백업 복원본과 운영 사본 결과 188/188 일치**(복구 절차 확인). LLM 생성 모드 정확도는 여유 메모리 부족(1.5 GB < 3 GB)으로 미측정.
   - [x] EXAONE 우선 답변 전환(2026-11-22, 사용자 결정): `/api/knowledge/ask`, 근거 있을 때만 전송·실패 시 로컬 대체, 대시보드 기본 버튼·로봇 음성 연결. 조사 붙은 질문 유보 버그 수정([064](../troubleshooting/064-rag-korean-particle-abstain.md)), 평가 세트 정답 44/60·유보 28/31 유지.
 - [~] 음성·LLM: 브라우저 상시 청취·VAD·전사 기반 호출어, 제한된 명령·상태/RAG/모의 임무 연결과 확인 절차 구현 및 검증 진행 (`prd/inspection-web-voice-rag-plan.md`).
   - [~] 호출어를 R818 내장 "Hello Hiwonder"로 전환(2026-11-22): 보드 키워드 `hello hi wonder`·문턱 500으로 설정, 깨우기 이벤트·각도 수신 확인(원래 중국어 小幻小幻, 백업 보관). 오탐/미탐 측정·각도 보정·웹 음성 관제 연결은 남음([063](../troubleshooting/063-voice-wake-recognition.md)). 브라우저 경로의 리샘플 앨리어싱·`제트 로버` 띄어쓰기 수정 완료.
