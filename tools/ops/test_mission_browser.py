@@ -77,8 +77,10 @@ def main():
             gazebo_option = wait_for(lambda: element("//option[@value='gazebo']"))
             call(base + '/element/' + gazebo_option + '/click', 'POST', {})
             click('임무 생성')
-            wait_for(lambda: 'Gazebo 실행' in content())
-            assert 'GAZEBO' in content()
+            # Wait for the new mission's ID: 'Gazebo 실행' is also in the static notice (troubleshooting/072).
+            # 한글: 'Gazebo 실행'은 안내문에도 있어 바로 통과하므로 새 임무 ID가 보일 때까지 기다린다(072).
+            third = wait_for(lambda: (items[0] if len(items := call('http://127.0.0.1:18765/api/missions')['missions']) == 3 else None))
+            wait_for(lambda: third['id'] in content() and 'GAZEBO' in content())
             inspection_option = wait_for(lambda: element("//option[@value='gazebo_inspection']"))
             call(base + '/element/' + inspection_option + '/click', 'POST', {})
             click('임무 생성')
@@ -91,7 +93,7 @@ def main():
             # 한글: 브라우저 전용 임시 DB에만 결과를 넣으며 Gazebo와 실기 로봇은 실행하지 않는다.
             with sqlite3.connect(Path(tmp) / 'missions.db') as db:
                 db.execute("UPDATE missions SET state='running', stage='gazebo_inspection' WHERE id=?", (inspection['id'],))
-            wait_for(lambda: '현재 단계\n경광등 점검' in content())
+            wait_for(lambda: '현재 단계\n점검 중' in content())  # shared label since a6524d2 / a6524d2부터 공용 이름
             with sqlite3.connect(Path(tmp) / 'missions.db') as db:
                 db.execute("UPDATE missions SET state='succeeded', reason='inspection_observed', result=? WHERE id=?",
                            (json.dumps({'source': 'gazebo', 'simulated': True, 'colors': colors}), inspection['id']))

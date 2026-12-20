@@ -503,7 +503,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] 모의 전용 요청 검증과 상태 전이 순수 로직 구현 및 L0 시험 (`tools/ops/backend/mission_contract.py`, `tools/ops/test_mission_contract.py`, 2026-11-15). 실제 모드 거부, 취소 경쟁과 종결 불변성 확인. DB 중복 처리·API·실제 ROS 계약은 이후 작업.
   - [x] 중복 요청, 임무/이력 스키마·API 계약 및 실패·복구 규칙 구체화: `prd/mission-management-contract.md` (2026-11-15, 설계 대조). 해당 DB·API·동시성 검증은 미구현이며 다음 작업에서 수행.
   - [x] 격리 DB 기반 모의 임무 관리자와 원자적 상태·이력 저장, 단일 실행 및 재시작 복구: `/tmp` SQLite 전용 `tools/ops/backend/mission_simulator.py`, 격리 시험 7건(2026-11-15). 명시적 단계 진행 시제품이며 MySQL·서비스·API 연결은 이후 작업.
-  - [x] 모의 임무 생성·실행·취소, 현재 단계와 이력 API 및 대시보드 연결: 임시 SQLite 시제품·API·화면 구현, 격리 API 시험과 Firefox 조작 확인(2026-11-15). MySQL 영속화와 키셋 페이지 조회는 2026-11-17 완료(19번 웹 관제 보완). 2026-12-20 정리: 기존 Firefox 임무 시험은 Gazebo 단계에서 실패(변경과 무관, troubleshooting/072, 미해결).
+  - [x] 모의 임무 생성·실행·취소, 현재 단계와 이력 API 및 대시보드 연결: 임시 SQLite 시제품·API·화면 구현, 격리 API 시험과 Firefox 조작 확인(2026-11-15). MySQL 영속화와 키셋 페이지 조회는 2026-11-17 완료(19번 웹 관제 보완). 2026-12-20 정리: 기존 Firefox 임무 시험의 Gazebo 단계 실패는 시험 코드가 낡은 탓이었다. 대기 조건 경쟁과 a6524d2 단계 이름 변경을 고쳐 3/3 통과(troubleshooting/072, 해결).
   - [x] 격리 SQLite 모의 장애·동시성·취소·재시작 및 Firefox UI 검증과 문서화 (2026-11-15): 관련 단위/ASGI 23건 통과, Firefox 격리 생성·성공·이력·취소 2회 통과. MySQL 및 실기 검증은 별도.
   - [~] 실제 임무 시나리오·권한·안전 게이트 확정 후 BT/ROS 어댑터와 시뮬레이션: 대시보드 API→격리 Gazebo 주행 연결 및 시작점 반복 2/2 성공(2026-11-16, `docs/benchmarks/sim/mission_dashboard_gazebo_20261116.md`);  주행 단계 후보의 격리 가짜 Action 시험(2026-11-15) 및 Gazebo/Nav2 직접 목표 시험(2026-11-16): 첫 목표는 90초 취소, 목표 부근 재시도 29.4초 성공(`docs/benchmarks/sim/mission_navigation_20261116.md`). 실제 임무/권한·안전 게이트, BT·관리자 연동, 반복 성능 및 실기는 미구현·미검증.
   - [ ] 별도 승인과 안전 준비 후 L2~L5 실기 및 통합 검증.
