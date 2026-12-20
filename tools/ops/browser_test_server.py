@@ -14,6 +14,7 @@ from mission_simulator import SimulationManager
 from gazebo_worker import GazeboWorker
 from inspection_video_routes import router as inspection_video_router
 from voice_routes import router as voice_router
+from ops_routes import router as ops_router
 
 
 class TestGazeboWorker(GazeboWorker):
@@ -36,6 +37,14 @@ async def lifespan(app):
     """Own an isolated mock database for the server lifetime. / 서버 생명주기 동안 격리 모의 DB를 소유한다."""
     app.state.mission_manager = SimulationManager(Path(os.environ['MISSION_BROWSER_TEST_DB']))
     app.state.mission_allowed_port = 18765
+    # Ops data on a disposable SQLite file (test_ops_browser.py). / 운영 데이터는 임시 SQLite 파일로.
+    app.state.ops_engine = None
+    if os.environ.get('OPS_BROWSER_TEST_DB'):
+        from sqlalchemy import create_engine
+        import ops_store
+        app.state.ops_engine = create_engine('sqlite:///' + os.environ['OPS_BROWSER_TEST_DB'],
+                                             connect_args={'check_same_thread': False})
+        ops_store.ensure_schema(app.state.ops_engine)
     gazebo = TestGazeboWorker(app.state.mission_manager, auto_start=os.environ.get('MISSION_TEST_AUTO_GAZEBO') == '1')
     async def advance():
         while True:
@@ -77,4 +86,7 @@ def test_knowledge_answer(q: str):
 app.include_router(router)
 app.include_router(inspection_video_router)
 app.include_router(voice_router)
-app.mount('/', StaticFiles(directory=Path(__file__).parent / 'frontend/dist', html=True), name='dashboard')
+app.include_router(ops_router)
+# BROWSER_TEST_DIST: a scratch build, so tests never touch the deployed frontend/dist. / 배포 dist를 건드리지 않는 시험 빌드
+app.mount('/', StaticFiles(directory=os.environ.get('BROWSER_TEST_DIST') or Path(__file__).parent / 'frontend/dist', html=True),
+          name='dashboard')

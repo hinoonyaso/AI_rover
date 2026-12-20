@@ -388,6 +388,11 @@ DATABASE_TABLES = {
     'robot_events': ('id', 'recorded_at', 'severity', 'source', 'message'),
     'missions': ('id', 'mode', 'kind', 'state', 'stage', 'created_at', 'finished_at', 'result', 'reason'),
     'mission_events': ('mission_id', 'version', 'previous_state', 'state', 'stage', 'recorded_at', 'source', 'reason'),
+    # ops_store tables (prd/ops-data-completion.md); locations has no id and is served by /api/locations.
+    # 한글: 운영 데이터 테이블. locations는 id가 없어 /api/locations로만 본다.
+    'alerts': ('id', 'raised_at', 'updated_at', 'cleared_at', 'name', 'severity', 'message', 'acknowledged_by',
+               'acknowledged_at'),
+    'detections': ('id', 'recorded_at', 'source', 'label', 'count', 'max_score', 'mission_id'),
 }
 
 

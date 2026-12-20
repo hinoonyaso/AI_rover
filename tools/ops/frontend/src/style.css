@@ -33,3 +33,10 @@
 .pill.diag-warn { background: #fff6eb; color: #8c5230; }
 .pill.diag-error { background: #fff3ef; color: #a55a47; }
 .pill.diag-stale { background: #f2f4f1; color: #718178; }
+/* ops data panels (prd/ops-data-completion.md) / 경보·검출·이벤트 검색 */
+.alerts-panel .event-list,.event-search-panel .event-list{max-height:300px;overflow:auto}
+.alert-row{align-items:flex-start}.alert-row>div{flex:1;min-width:0}.alert-row .db-button{flex-shrink:0}
+.event-search-panel{margin-top:14px}
+.event-search{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.event-search input{flex:1;min-width:180px;border:1px solid #dfe6de;border-radius:6px;padding:8px 10px;font:inherit;font-size:12px}
+.event-search select{border:1px solid #dfe6de;border-radius:6px;padding:8px;font:inherit;font-size:12px;background:#fff}
