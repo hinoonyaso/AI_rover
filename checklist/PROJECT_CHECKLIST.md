@@ -117,7 +117,7 @@ Hiwonder 공식 문서 저장소 + 사용자가 준 디컴파일 팩을 근거�
 - [~] 벤더에 없던 안전기능: MCU 자체 명령 timeout, e-stop 래치, 저전압 차단, task-health watchdog (위 "MCU 자체 motor command timeout / task-health watchdog" 항목의 구현본, 실기 검증 전)
 - [~] 엔코더 피드백(FUNC 0x21 / `/rrc/wheel_rps`) — 위 3번 "wheel RPS feedback 추가" 항목의 펌웨어측 구현. 호스트가 이걸 읽는 쪽은 `jetrover_microros`의 `rrc_bridge`(micro-ROS 경로)만 있음, `jetrover_base`는 아직 FUNC 0x21을 안 읽음
 - [~] micro-ROS: `micro_ros/build_microros_lib.sh`(Jetson 네이티브 빌드, docker 불가), 펌웨어 노드 `app/src/comm_microros.c`, 호스트 패키지 `src/jetrover_microros`(브리지+launch). 상태는 `firmware/rrc_m4/micro_ros/README.md`
-- [ ] 브링업(별도 승인): L2 IMU/배터리/통신만(MOTOR_ENABLE=0) → 바퀴 띄운 모터 극성/엔코더 부호 확인 → PID 튜닝 → 바닥 주행. 확인할 "추정" 목록은 `firmware/rrc_m4/README.md`
+- [x] 브링업(별도 승인): L2 IMU/배터리/통신만(MOTOR_ENABLE=0) → 바퀴 띄운 모터 극성/엔코더 부호 확인 → PID 튜닝 → 바닥 주행. 확인할 "추정" 목록은 `firmware/rrc_m4/README.md` — 2026-10-10~11 완료: 모터 극성·엔코더 부호·3,996 카운트/회전·PID ±0.01 rps·바닥 주행(`docs/benchmarks/firmware_bringup_20261010.md`) (2026-12-20 정리)
 
 ## 2. IMU
 - [x] 0x07 packet decoding
@@ -152,12 +152,12 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [~] angular scale (`odom_angular_scale`): 명령 적분 60° → 자이로 +48.9° (81%, 눈대중 약 45°). EKF는 자이로 yaw를 쓰므로 `odom_raw`에만 영향
 - [~] 여러 속도 구간에서 오차 측정: EKF(명령 적분)는 0.05/0.1/0.2 m/s에서 일관(0.301/0.602/0.608 m). 실측(줄자)은 0.2 m/s 등 아직
 - [ ] 바닥 종류별 slip 측정
-- [ ] (가능하면) STM32 firmware에서 wheel RPS feedback 추가 → encoder 기반 wheel odometry 전환
+- [x] (가능하면) STM32 firmware에서 wheel RPS feedback 추가 → encoder 기반 wheel odometry 전환 — rrc_m4 0x21 + base_node `wheel_twist_source: auto`(E6 폐루프 차이 없음) (2026-12-20 정리)
   - **2026-10-06 구체화(계획)**: PRD `prd/encoder-odometry.md`, 시험 `prd/encoder-odometry-test-plan.md`(E0~E6). 선행: Nav2 baseline(`prd/nav2-baseline-test-plan.md`). 현재 순서/게이트는 `docs/ROADMAP.md`.
   - [x] E0 `mecanum_forward` C++(`jetrover_base`)↔Python(`jetrover_microros/rrc_bridge.py`) 교차검증 (L0): 골든 벡터 5건을 양쪽 단위시험이 공유(2026-10-06). 두 구현의 수식 일치도 대수적으로 확인
-  - [ ] E1 엔코더 부호·ticks/rev 실측 (L2, ST-Link·flash 승인 필요)
+  - [x] E1 엔코더 부호·ticks/rev 실측 (L2, ST-Link·flash 승인 필요) — 부호 확정·3,996 ticks/rev(2026-10-10 펌웨어 브링업) (2026-12-20 정리)
   - [x] E3 MCU 자체 정지 시험 (L3, 바퀴 띄움, 배터리 12.54 V, 2026-10-11, `rrc_m4_e3_test.py`): A 명령 timeout — 4바퀴 0.5 rps 중 명령만 끊으면 **1.04 s에 정지**(CMD_TIMEOUT_MS 1000), B NaN 속도 명령 3개 → rejected_cmds 0→3·바퀴 정지 유지, C e-stop — 주행 중 e-stop **0.86 s에 정지**, e-stop 중 명령이 계속 와도 0 rps 유지, 해제 후 다시 구동. **호스트 강제 종료**: base_node가 0.1 m/s로 구동 중 `kill -9`(정지 프레임 없음) → **1.30 s에 바퀴 정지**. 소유권 중재(게임패드 ↔ 호스트)는 호스트 단위 시험만(게임패드 동시 입력 실기는 안 함). 이전 시도가 `ros2 run` 래퍼만 죽여 base_node가 살아 있던 것을 확인 후 폐기하고 실제 PID로 재시험
-  - [ ] E2 바퀴 띄운 속도 응답 (L3) — 속도 PID 시험(troubleshooting/035~038)으로 사실상 완료, 표로 정리하지 않음
+  - [~] E2 바퀴 띄운 속도 응답 (L3) — 속도 PID 시험(troubleshooting/035~038)으로 사실상 완료, 표로 정리하지 않음
   - [ ] E4/E5 바닥 직선·회전에서 open-loop vs encoder odom 비교, EKF 공분산 근거 설정 (L4)
   - [x] E6 Nav2 Before/After 30회(v2, 2026-10-11): 결과는 위(엔코더 odom 항목)와 `docs/benchmarks/navigation/e6v2_20261011.md` — 폐루프에서 차이 없음
 
@@ -437,13 +437,13 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   `base.yaml`의 `arm_home_pose_rad`에 기록, `arm_move_home_on_start`(기본 false)를 켜면 기동 시 처진 자세에서 0.3rad/스텝으로 서서히 복귀 — 실기 2회 종단 검증함(토크 ON+hold 후 스텝 이동, "arm reached home pose" 로그 확인). 평소엔 꺼둠(그림 8.12/Safety Manager에서 실제로 쓸 때 켜는 걸로).
   **아직 안 한 것**: depth를 Nav2 costmap 관측 소스로 실제로 연결하는 것(8.12), MoveIt2/IK
 - [x] **URDF 실제 메쉬/조인트 반영 (2026-10-03)**: `jetrover_description`에 Hiwonder 공식 메쉬+xacro 통합 완료(4번 섹션 참고). `joint_limits.yaml`은 `~/AI_secretary_robot/src/control/jetrover_arm_moveit/config/joint_limits.yaml`에 이미 있음(가져오기는 아직 안 함). ID3은 pulse=5로 끝단 근접 — 안전 pulse 범위 확정은 아직
-- [ ] IK
+- [x] IK — 자체 URDF IK `tools/sim/arm_ik.py`(위치 + 그리퍼 축, 홈 자세 시작값)를 `tools/manipulation/pick_detected.py`가 써서 sim 집기·13 큐브에 사용. MoveIt kinematics 플러그인(TRAC-IK/pick_ik)은 Servo에서만 (2026-12-20 정리)
 - [~] MoveIt Setup Assistant (2026-10-06): `src/jetrover_manipulation/`에 SRDF/kinematics(TRAC-IK)/joint_limits/OMPL/controllers/launch(plan_only|real)를 Humble 참고 설정에서 Jazzy용으로 작성, SRDF-URDF 일치 검증·빌드까지. **MoveIt 설치 후 plan_only 계획 시험 통과(관절/위치 목표, 실행 없음). 5자유도라 TRAC-IK 대신 KDL position_only_ik 사용.** 충돌 매트릭스는 host Setup Assistant로 재생성해 합침(그리퍼 연동부는 수동 보존), host RViz 연동·충돌 검출 확인.
-- [ ] PlanningScene, Collision model
-- [ ] RRTConnect, Pose goal
+- [x] PlanningScene, Collision model — SRDF 충돌 행렬(Setup Assistant 병합), `pick_detected.py`가 바닥을 CollisionObject로 `apply_planning_scene`에 추가 (2026-12-20 정리)
+- [~] RRTConnect, Pose goal — RRTConnect가 기본 플래너(`ompl_planning.yaml`)로 관절 목표 계획: T7 실기 12/12, sim 집기. **MoveIt pose goal은 안 씀**(IK로 관절 목표를 만들어 보냄) (2026-12-20 정리)
 - [~] 실제 arm trajectory (2026-10-06): 실행 브리지 + base_node `arm/command_timed` 구현, 단위 7개·dry_run 종단 시험 통과. **실기 왕복 시험 통과**(joint1 ±0.10, joint2 ±0.15 rad, 4/4 SUCCESS, 배터리 9.97 V). RViz 큰 목표/그리퍼/충전 후 반복은 아직.
 - [x] Gripper (ID10으로 확인됨)
-- [ ] **팔 제어 경로 확정 + 접촉 파지 (로드맵 5단계, PRD `prd/arm-control-path.md`, TEST_PLAN `prd/arm-control-path-test-plan.md`, 2026-10-11 PRD 작성 — 구현 전)**
+- [x] **팔 제어 경로 확정 + 접촉 파지 (로드맵 5단계, PRD `prd/arm-control-path.md`, TEST_PLAN `prd/arm-control-path-test-plan.md`, 2026-10-11 PRD 작성 — 구현 전)**
   결정: 제어 경로 A 확정(`trajectory_bridge.py → arm/command_timed → base_node`), ros2_control은 MVP 이후 PoC. 접촉 파지는 base_node 통신 경로 + 취소·피드백 Action, 파지 중 ID 10 배타 제어, 접촉 감지 신뢰성 확인 전에는 3 cm 큐브 프로파일(+16)만 제한 사용(다른 물체로 일반화 금지). **측정 안 한 값은 "미정(측정 후)"이며 확정값이 아니다.** 순서: 폴링 벤치마크 → 접촉 감지 검증 → 파지 Action → MoveIt 실기 통합.
   - [x] T1 폴링 벤치마크 완료(2026-10-11, 읽기 전용, `docs/benchmarks/arm_poll_bench_20261011.md`): 5·12·20·30 Hz + 5 Hz 재측정을 로봇 정지·base_node 단독과 실운용 부하(로봇+카메라+Nav2)에서 60 s씩. IMU 50.5 Hz·base_node 루프 불변, 프레임 유실 0, 지연 3~5 ms, 서보 무응답 5~8 %가 모든 속도에서 비슷(성공률 92~95 %, 같은 5 Hz의 구간 간 잡음 약 3점) → **20 Hz를 기본값으로 채택**(서보당 갱신 0.3 s, 최대 공백 0.9 s). 팔이 움직이는 동안은 미측정(T7에서 확인). 구현: `arm/servo_stats`(서보 응답 프레임 실제 도착 시각 기준)·`arm/servo_stats_reset`·`arm_poll_hz` 실행 중 변경·`ServoStats` 단위시험 7개·벤치 판정 규칙 단위시험 10개. 원래 항목: `arm/servo_stats`(서보별 응답 시각·누락) + `arm_poll_bench.py`. 5·12·20(·30) Hz에서 서보별/그리퍼 응답 주기, 누락, IMU 수신률, 시리얼 부하, `cmd_vel` 지연 기록. (`arm_poll_hz`는 서보 하나씩 읽는 타이머 주기라 서보당 갱신 = 6/Hz. 12 Hz는 2026-10-06 실기에서 사용(manipulation README)했으나 정량 측정 없음. 읽기 전용이라 `arm_command_enabled:=false`·홈 이동 끔. `arm/servo_stats`는 서보 응답 프레임이 실제 도착한 시각 기준)
   - [ ] T2 그리퍼 우선 폴링 — **보류**(T1 결과로 20 Hz면 그리퍼 0.3 s 갱신·최대 공백 0.9 s; 접촉 감지에 필요한 주기는 T3에서 정함. 파지 상태 기계가 ID 10을 직접 읽는 방식도 후보, 그리퍼 단독 20~50 Hz는 미측정. 필요 없으면 만들지 않음)
@@ -454,7 +454,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] `cube3cm` 임시값 확정(2026-10-15): 창 [505, 545]·조임 +16·통신 두절 1.5 s·80 ℃ 유지, 유지 허용 ±3→±4, 제한 시간 30→20 s(빠른 접근 전제). HoldNotStable 때 실제 흔들림을 로그·피드백에 남김. L0 196/196, L1 22/22(기본값·확정값). 근거 `prd/arm-control-path.md` 7절
   - [x] 파지 속도: 빠른 접근(465까지 0.8 s + 멈춤 감시) — 실기 큐브 10/11, 닫기 중앙값 7.8 s(이전 19~21 s), 빈 닫기 12.7 s(이전 23 s). 큰 물체 막힘은 L0/L1만(`docs/benchmarks/arm_grasp_speed_20261015.md`, 2026-10-15)
   - [x] **T6 완료(2026-10-15): L2 2부(취소·배타 제어·이상) 실기 통과 — 닫는 중 취소 3/3(시작 위치 복귀), 조이는 중 취소 2/2(접촉 위치 유지), HOLDING 중 그리퍼 명령 20회 거부(대조: Idle에선 움직임), 타임아웃 2/2, 고온 시작 거부 2/2(`docs/benchmarks/arm_grasp_l2_faults_20261015.md`). 실기 미실시: HOLDING 중 고온·통신 두절(안전하게 못 일으킴, L1만), 지면 열기 경로(자세 기반 들어 올림 판정 미구현 → 항상 열지 않음). 남은 별도 항목: `GraspProfile` 임시값 확정, 닫기 속도(19~21 s vs 제한 30 s), 서보 범위 밖 읽기(troubleshooting/041).** 이하 2026-10-14 기록: c1 `GraspController` 어댑터(허용 판정 표 R6, 단위시험 10개) · c2 base_node 연결(`arm/grasp` Action, `arm/release` 서비스, `arm/grasp_state`/`arm/object_lifted` 토픽, ID 10 배타 제어·팔 가드·토크/홈 이동 거부·보정 재시도 중지, 파지 중 ID 10 직접 읽기 25 Hz와 온도 1 Hz, `jetrover_interfaces` 신설) · 온도 읽기 코덱 · c3 브리지 파지 중 목표 거부. **L1(가짜 RRC 장치 pty, `tools/stm32_diagnostics/grasp_l1_test.py`) 22/22**: 파지 성공(접촉 523), 알 수 없는 프로파일·두 번째 파지·HOLDING 중 그리퍼 명령 20개 거부(대조 시험으로 가드 때문임을 증명), HOLDING 중 팔 허용, 공중 고온에서 명령 0, Release 후 Idle, NoContact·Cancelled·TempHigh. **L1이 찾은 결함 2개를 고침**: ① 시작 전에 받아 둔 낡은 온도·위치로 Check를 통과(82 ℃인데 5 s 전 40 ℃ 값으로 시작) → `start()`에서 버리고 새 응답을 기다림(회귀 시험 추가), ② 제 시험이 스텝 제한(0.35 rad)을 가드 거부로 착각 → 대조 시험으로 교정. **시뮬레이션/가짜 장치 증거이며 하드웨어 증거가 아님.** 남은 것: L2 3 cm 큐브 파지(HOLDING 유지, 관절 1 흔들기, 취소·고온), `GraspProfile`의 임시값 확정, 파지 속도. **L2 1차 실기(2026-10-14, `docs/benchmarks/arm_grasp_l2_20261014.md`): 파지 5회 중 4회 성공**(실패 1회는 사용자가 큐브를 놓지 않아 빈 닫기 → `NoContact`, 의도된 동작), 접촉 525~526, 유지 변동 2~3 펄스, Release·Idle 복귀 매회 성공, 닫기 19~21 s(제한 30 s에 여유 10 s뿐), 그리퍼 온도 40→50 ℃. **2차: 파지 3/3 + 관절 1 ±10° 흔들기 중 그리퍼 변화 0~1 펄스, 큐브 유지**(HOLDING 중 팔 이동 허용이 실기에서 동작). 합계 8회 중 7회 성공. HOLDING 중 취소/고온 실기는 남음(가짜 장치 L1에서만 확인). 원래 항목: 전용 `arm/grasp` Action(기존 FJT 그리퍼는 유지, `GripperCommand`는 쓰지 않음) + 상태별 제어권(HOLDING에서만 팔 이동 허용, 성공 후에도 ID 10 소유권 유지, 명시적 Release로 반환) + 상황별 해제 정책(지면 근처만 자동 열기, 들어 올린 상태는 열지 않고 사용자 개입) + 피드백 보정과 비충돌 회귀
-  - [ ] T7 MoveIt 실기 통합: 관절 목표 10회 연속 성공(≤ 0.05 rad), 그리퍼 10/10, 시리얼/IMU 오류 0, 서보 온도 < 80 ℃
+  - [x] T7 MoveIt 실기 통합: 관절 목표 10회 연속 성공(≤ 0.05 rad), 그리퍼 10/10, 시리얼/IMU 오류 0, 서보 온도 < 80 ℃ — 위 "T7 완료(2026-10-15)" 줄과 같은 항목 (2026-12-20 정리)
 
 ## 15. Grasp (1차: Segmentation + Depth + Geometry + Rule-based)
 - [~] **카메라로 찾아 집기, Gazebo(2026-10-17~18)**: Gazebo MoveIt 연동(`arm_mode:=moveit`, moveit_t7 14/14) → 색 큐브 검출
@@ -472,7 +472,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [ ] (고도화) AnyGrasp / GraspNet 계열 비교 — 우선순위 낮음
 
 ## 16. MoveIt Servo / Visual Servoing (PRD `prd/moveit-servo.md` 승인 2026-11-28, TEST PLAN `prd/moveit-servo-test-plan.md`. Gazebo 먼저, 키보드 → 시각 서보, 제어 축 x·y·z·pitch)
-- [ ] S1 설치·설정·launch
+- [~] S1 설치·설정·launch — S1.1 완료, S1.2·S1.3은 [~](아래) (2026-12-20 정리)
   - [x] S1.1 호스트에 `ros-jazzy-moveit-servo` 설치(sudo, 사용자) + `setup/ENVIRONMENT_SETUP.md` 기록 — 2026-11-28 호스트·Jetson 모두 2.12.4. 호스트에 `pick_ik`도 필요(없으면 "No IK solver"로 안 움직임)
   - [~] S1.2 (작성·Jetson 단독 기동 확인, Gazebo 미검증) `jetrover_manipulation/config/servo.yaml`(planning frame base_link, 끝점 end_effector_link, 출력 `/arm_controller/joint_trajectory`, use_sim_time)
   - [~] S1.3 `servo.launch.py`(robot_description·SRDF·kinematics 공유) + 0 명령 정지 확인 — 0 명령 10 s 끝점 이동 0(2026-11-28 Gazebo). 홈 자세 코드 4(근접 감속) 원인 = 그리퍼 손가락 `r_link`↔카메라 받침 6.5 mm → `self_collision_proximity_threshold` 0.005로 해결(관절 조그 0.257/0.3 rad, troubleshooting/066). 실행 `tools/sim/servo_trial_run.sh`(호스트)
@@ -508,21 +508,21 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [~] 실제 임무 시나리오·권한·안전 게이트 확정 후 BT/ROS 어댑터와 시뮬레이션: 대시보드 API→격리 Gazebo 주행 연결 및 시작점 반복 2/2 성공(2026-11-16, `docs/benchmarks/sim/mission_dashboard_gazebo_20261116.md`);  주행 단계 후보의 격리 가짜 Action 시험(2026-11-15) 및 Gazebo/Nav2 직접 목표 시험(2026-11-16): 첫 목표는 90초 취소, 목표 부근 재시도 29.4초 성공(`docs/benchmarks/sim/mission_navigation_20261116.md`). 실제 임무/권한·안전 게이트, BT·관리자 연동, 반복 성능 및 실기는 미구현·미검증.
   - [ ] 별도 승인과 안전 준비 후 L2~L5 실기 및 통합 검증.
 목표: FetchObject = CheckRobotReady → NavigateToDesk → AlignToDesk → DetectObject → EstimatePose → Pick → VerifyGrasp → NavigateToUser → Deliver
-- [ ] BehaviorTree.CPP
-- [ ] Mission Manager
-- [ ] Navigate / Detect / Grasp Action wrapper
-- [ ] Retry, Timeout, Fallback, Recovery, Cancel
-- [ ] Emergency abort
+- [x] BehaviorTree.CPP — `jetrover_mission`(BT.CPP 4.10, 위 B1~B3) (2026-12-20 정리)
+- [x] Mission Manager — `mission_bt_runner` + 대시보드 임무 관리자(`mission_simulator.py`/MySQL, B6·B7) (2026-12-20 정리)
+- [~] Navigate / Detect / Grasp Action wrapper — NavigateToStation·InspectStation 완료(B2), Detect·Grasp BT 노드는 아직(FetchObject 단계) (2026-12-20 정리)
+- [x] Retry, Timeout, Fallback, Recovery, Cancel — B3 gtest: 주행 실패 1회 재시도 후 기록·다음 지점, nav2_timeout, stdin cancel/pause/resume, B6 취소 시험 (2026-12-20 정리)
+- [x] Emergency abort — AbortRequested 노드 + `/mission/abort`, B6 비상 중단 시험(대시보드에는 failed·emergency_abort로 전달) (2026-12-20 정리)
 
 - [~] 관제·기록·운영 개발 환경(2026-11-12 착수): `prd/operations-environment.md`, 시험 `prd/operations-environment-test-plan.md`. 읽기 전용 FastAPI/React, 사용자 MySQL, 지표/시작 이벤트 기록, ROS 센서 모니터, 백업·수동 rosbag·안정성 시험 도구, 부팅 사용자 서비스 구성. DB 중단·복구·백업 복원 및 격리 ROS 시험 통과, 1분 12표본 오류 0. 실기 센서/재부팅/장시간 부하 및 로봇 제어 연결 미검증. `tools/ops/README.md` 참조.
 
 ## 18. FastAPI Backend (React → REST/WebSocket → FastAPI → ROS2 Bridge → Robot)
-개발 순서(9단계, 전체 통합 이후)상 아직 착수 안 함. 상세: `prd/jetinspect-m.md` 17절, `prd/jetinspect-m-pipelines.md` 18절.
+관제 대시보드 백엔드로 운영 중(아래). 상세: `prd/jetinspect-m.md` 17절, `prd/jetinspect-m-pipelines.md` 18절.
 - [x] FastAPI project — `tools/ops/backend/app.py`(관제 대시보드 서비스 `jetinspect-dashboard`, 로그인·권한 포함) (2026-11-28 갱신)
 - [~] /api/status·/api/missions(생성·취소·일시정지·재개·이벤트)·/api/events·/api/metrics 구현(모의·Gazebo만). **실기 `/api/navigation/goal`·`/api/robot/stop` 없음** — 실기 임무 모드 자체가 없음(`mission_contract.py`는 simulation·gazebo만) (2026-11-28 갱신)
 - [ ] WebSocket — 없음, 대시보드는 폴링 (2026-11-28 확인)
 - [~] ROS2 bridge — `ros_monitor.py`(읽기 전용 센서 구독). 실기 Nav2/팔 Action Client 없음, Gazebo는 SSH 작업자(`gazebo_worker.py`) (2026-11-28 갱신)
-- [ ] Diagnostics aggregation
+- [~] Diagnostics aggregation — `ros_monitor`가 여러 발행자의 /diagnostics를 이름별로 병합, 대시보드 진단 패널·이벤트(27 D4). 운영 배포 대기 (2026-12-20 정리)
 - FastAPI가 직접 PWM이나 motor packet을 보내지는 않는다.
 
 ## 19. React 관제 UI (React + TypeScript + Vite)
@@ -547,14 +547,14 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [~] 기존 시스템 지표 이력과 운영 이벤트 표시: 화면 및 가상 이력 렌더링 구현·시험 완료(2026-11-15). 브라우저 상호작용 미검증, DB 기록 시각 시간대 미확인.
   - [~] 하드웨어 없는 검증 및 README 기록: API 단위 시험 4건, React 서버 렌더링, UI 빌드, 서비스 적용 및 localhost API 확인(2026-11-15). 브라우저 및 서비스 장애 통합 시험 미실시.
   - [ ] 장비 사용 가능 시 구동 없이 실제 센서 L2 대조 및 결과 기록.
-- [ ] Dashboard, Robot online/offline
-- [ ] Battery, STM32 heartbeat
-- [ ] Map, Robot pose, Global path
-- [ ] Camera, Detection
-- [ ] Current Mission, BT current node
-- [ ] CPU/GPU/RAM, Temperature
-- [ ] Errors, Mission history
-- [ ] Emergency stop / mission cancel
+- [x] Dashboard, Robot online/offline — 센서·ros_monitor 신선도(미확인/오래됨) 표시 (2026-12-20 정리)
+- [~] Battery, STM32 heartbeat — 배터리·나이 표시, STM32 생존은 IMU 신선도·진단 패널(배포 대기)로 간접 (2026-12-20 정리)
+- [~] Map, Robot pose, Global path — 지도·로봇 자세·장소 표시(Gazebo TF), 전역 경로는 없음 (2026-12-20 정리)
+- [~] Camera, Detection — 카메라 영상·비교 화면 있음, YOLO 검출 표시는 없음 (2026-12-20 정리)
+- [~] Current Mission, BT current node — 임무 단계(MISSION_STAGE) 표시, BT 노드 이름은 없음 (2026-12-20 정리)
+- [~] CPU/GPU/RAM, Temperature — 시스템 지표·온도 이력 + 진단 패널(27 D4, 배포 대기) (2026-12-20 정리)
+- [x] Errors, Mission history — 운영 이벤트·임무 이력(키셋 페이지) (2026-12-20 정리)
+- [~] Emergency stop / mission cancel — Gazebo 임무 취소·비상 중단 있음, 실기 정지 API 없음 (2026-12-20 정리)
 
 ## 20. Robot Screen UI (본체 HMI, Chromium kiosk mode)
 2026-10-10 확인: 본체 디스플레이는 **1024×600(DP-1), 터치 없음** → **출력 전용 화면**. 조작(Home/Cancel/Stop, Auto/Manual)은
@@ -574,7 +574,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [ ] (최종 단계) PostgreSQL로 마이그레이션
 
 ## 22. Semantic Map (desk, charger, door, delivery_station, storage) — PRD `prd/semantic-map-memory.md`(2026-12-04 초안, 가정 5개 사용자 확인 필요), 시험 `prd/semantic-map-memory-test-plan.md`. 로봇 동작 없음
-- [ ] 장소 이름, x, y, yaw, type, description
+- [x] 장소 이름, x, y, yaw, type, description — 아래 S1~S3 (2026-12-20 정리)
   - [x] S1 `semantic_map.yaml` + 검증(중복·종류·지도 안·LiDAR 여유 ≥ 0.40 m, 점검 지점은 등록 자세 참조) + 이름 해석(공백 뺀 질문 속 이름, 두 장소면 모호) — 2026-12-04 장소 6곳(여유 0.47~0.62 m), `tools/ops/backend/semantic_map.py`
   - [x] S2 API `/api/places`, `/api/places/resolve`(`places_routes.py`) + 대시보드 로봇 관제 지도에 장소 표시·목록(같은 자세는 표시 하나)
   - [x] S3 음성 "X 어디야" → `place_query`(복귀 의도보다 먼저, 이동 동사 있으면 제외) → 장소 안내. 단위시험 7(`tools/ops/test_semantic_map.py`)
@@ -602,10 +602,10 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [~] 관제 UI 질의 화면(`Knowledge.jsx`, 단발 질의·출처 표시). 대화형 Chat(이전 문맥 유지)은 없음 (2026-11-28 갱신)
 
 ## 25. Robot Memory — PRD `prd/semantic-map-memory.md`(2026-12-04 초안), 로봇 동작 없음
-- [ ] Mission memory, Detection memory, Object-location memory
+- [~] Mission memory, Detection memory, Object-location memory — 임무·점검 결과·통로 물체 위치는 M1로 기록, YOLO 검출 기억은 없음 (2026-12-20 정리)
   - [x] M1 기억 저장소(`robot_memory` 테이블, MySQL·SQLite 같은 코드) + 임무 종료 시 같은 트랜잭션에서 자동 기록(지점 점검·경광등·통로 물체 위치·실패·임무 결과), 출처(gazebo/simulation/real), 최근 5,000개 보관 — 2026-12-04 단위시험 4 + MySQL 1(`tools/ops/backend/robot_memory.py`)
 - [ ] Error history, Robot event history (M1의 실패 기록 + 기존 robot_events 조회)
-- [ ] 자연어 검색
+- [~] 자연어 검색 — M2 규칙 기반 `/api/memory/ask`(고정 질문 20개). 임베딩/LLM 기반 검색은 아직 (2026-12-20 정리)
   - [x] M2 구조화 조회 `/api/memory` + 규칙 기반 자연어 `/api/memory/ask`(`memory_routes.py`, 기록 근거 id 인용, 출처 표시) — 2026-12-04 고정 질문 20개 20/20(장소만 있고 점검 지점이 없으면 다른 지점 결과로 답하던 문제 수정), 기록 없으면 값을 지어내지 않음
   - [x] M3 대시보드 기억 화면(임무 페이지 '로봇 기억': 최근 30건·질문) + 음성 `memory_query`("게이지 마지막 점검 결과", "물체 어디 있었어" — 장소 질문·지식 질문과 구분) — 2026-12-04 단위·화면 시험 통과
 
@@ -646,8 +646,8 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] 포트폴리오 README 갱신(2026-11-18): 관제·Gazebo·RAG·로봇 구현과 검증 범위, 샘플 화면·기존 포인트클라우드 이미지 및 실행 안내 정리. 디지털 트윈 재구성 메쉬 시각화·실측 SLAM 이미지와 출처 추가.
 - [x] GitHub Actions 실패 복구(2026-11-18): Python 문법과 ROS C++ 서식 수정, 로컬 검사 및 GitHub `72acff4`의 세 작업 통과 (`troubleshooting/060-ci-python-and-uncrustify.md`).
 - [ ] systemd, 자동 ROS bringup
-- [ ] FastAPI 자동 실행, DB 자동 실행, React serving
-- [ ] watchdog/restart policy, log rotation
+- [x] FastAPI 자동 실행, DB 자동 실행, React serving — `jetinspect-dashboard`·`jetinspect-mysql`·`jetinspect-ros-monitor`·`jetrover-whisper` 사용자 서비스 enabled + linger, FastAPI가 빌드된 React 제공 (2026-12-20 정리)
+- [~] watchdog/restart policy, log rotation — 상시 서비스는 Restart=on-failure 5 s, LiDAR 감시기, rosbag 보존(28 R3). journald 용량 제한·센서 서비스 재시작 정책은 아직 (2026-12-20 정리)
 - [ ] boot 후 자동 로봇 준비
 - Docker: [ ] FastAPI container · [ ] PostgreSQL container · [ ] React build · [ ] ROS2 container 적용 여부 검토 (로봇 제어까지 Docker화는 후순위)
 
@@ -666,7 +666,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 
 - [~] 공통: 경광등 합성 테스트 4건, 웹 인증·임무·검색 격리 테스트 22건, 음성 전용 환경 테스트 9건 통과(2026-11-19). 실제 센서 및 통합 기준선은 남음.
 - [~] 설비 점검: 녹화 영상 수동 영역 관측·선택적 근거 이미지·출처별 정답 비교 도구와 가상 임무 실패 진단 저장/화면 표시 추가. 격리 ROS·DB·Firefox와 합성 영상 시험 통과(2026-11-19). 녹화 영상의 운영자 전용 대시보드 분석·영역 지정·임시 근거 이미지 표시 추가 및 합성 영상 API/Firefox 시험 통과. 실제 영상·녹화 영상 결과 이력 연결·실제/가상 분리 평가는 남음.
-  - [ ] **게이지·밸브·안전통로 확장** (PRD `prd/equipment-inspection.md` 승인 2026-12-03, TEST PLAN `prd/equipment-inspection-test-plan.md`. 로봇 동작 없음: Gazebo·합성만, 등록 영역 + 고전 CV, 통로는 깊이 바닥 평면)
+  - [~] **게이지·밸브·안전통로 확장** (PRD `prd/equipment-inspection.md` 승인 2026-12-03, TEST PLAN `prd/equipment-inspection-test-plan.md`. 로봇 동작 없음: Gazebo·합성만, 등록 영역 + 고전 CV, 통로는 깊이 바닥 평면)
     - [~] I1 점검 지점 등록 파일 `config/inspection_stations.yaml` + 스키마 검증(`inspection_stations.py`, 단위시험 5) — 2026-12-03, 영역·통로 좌표 I5에서 확정. 경광등 실제 사용처 이전은 I7에서
     - [x] I2 게이지 판독 `gauge_reader.py`: 원 검출 → 테두리 타원 원근 보정 → 바늘 각도 → 눈금 보정 → 값·정상범위 — 합성 600장 2 % 이내 97.0 %·최대 3.17 %, 단위시험 4(`docs/benchmarks/sim/inspection_gauge_20261203.md`)
     - [x] I3 밸브 상태 `valve_state.py`: 손잡이 색 분할(레버형 후보만, 모호하면 unknown) → 주성분 방향 → 배관과 각도 → OPEN/CLOSED/unknown — 합성 400장 판정 정확도 100 %(313장 오판 0), 부분 열림 판정 0, unknown 2.2 %, 단위시험 4(`docs/benchmarks/sim/inspection_valve_20261203.md`)
