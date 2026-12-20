@@ -40,7 +40,9 @@ TAG_ALIGN = ROOT / 'src/jetrover_navigation/scripts/tag_align.py'
 GZ_CUBE = {'red': 'object_1', 'green': 'object_2', 'blue': 'object_3'}
 COLOURS = tuple(GZ_CUBE)
 SKILLS = ('detect', 'pick', 'verify', 'place')
-DEFAULT_TIMEOUT_S = {'detect': 60.0, 'pick': 150.0, 'verify': 60.0, 'place': 150.0, 'align': 240.0}
+# Wall-clock limits. Gazebo with Nav2 + MoveIt runs at RTF 0.3-0.6, where one pick (open, above, down, close,
+# attach, lift) took > 120 s (F4 2026-12-20). / 벽시계 제한 — sim RTF 0.3~0.6에서 집기 한 번이 120 s를 넘었다.
+DEFAULT_TIMEOUT_S = {'detect': 150.0, 'pick': 360.0, 'verify': 150.0, 'place': 360.0, 'align': 300.0}
 DEFAULT_PLACE_AT = (0.22, 0.0)
 # Action servers whose goals are all canceled when a step is stopped. / 단계 중단 시 모든 목표를 취소할 액션
 ARM_ACTIONS = ('move_action',)

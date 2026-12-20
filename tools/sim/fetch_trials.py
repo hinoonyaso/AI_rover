@@ -287,7 +287,8 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
     clear_costmaps()
     time.sleep(3)
     argv = ['ros2', 'run', 'jetrover_mission', 'mission_bt_runner', '--mission', 'fetch', *station_arg('desk', desk),
-            *station_arg('user', user), '--place', 'fetch_desk', '--colour', args.colour, *sim]
+            *station_arg('user', user), '--place', 'fetch_desk', '--colour', args.colour,
+            '--skill-timeout', '400', '--align-timeout', '400', *sim]   # slow sim (RTF 0.3-0.6) / 느린 sim
     placed = model_pose(GZ_CUBE[args.colour])
     t0 = time.monotonic()
     # Gazebo truth every 2 s (robot x, y, yaw deg; cube x, y, z) for diagnosis. / 2 s마다 정답 위치 기록
