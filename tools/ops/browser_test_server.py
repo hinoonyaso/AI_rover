@@ -41,9 +41,10 @@ async def lifespan(app):
     app.state.ops_engine = None
     if os.environ.get('OPS_BROWSER_TEST_DB'):
         from sqlalchemy import create_engine
+        from sqlalchemy.pool import NullPool
         import ops_store
-        app.state.ops_engine = create_engine('sqlite:///' + os.environ['OPS_BROWSER_TEST_DB'],
-                                             connect_args={'check_same_thread': False})
+        # NullPool: an outage (unreadable file) shows on the next request. / 장애가 다음 요청에 바로 보이게
+        app.state.ops_engine = create_engine('sqlite:///' + os.environ['OPS_BROWSER_TEST_DB'], poolclass=NullPool)
         ops_store.ensure_schema(app.state.ops_engine)
     gazebo = TestGazeboWorker(app.state.mission_manager, auto_start=os.environ.get('MISSION_TEST_AUTO_GAZEBO') == '1')
     async def advance():

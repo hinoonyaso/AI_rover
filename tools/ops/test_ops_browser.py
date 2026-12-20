@@ -50,8 +50,10 @@ def main():
         seed(Path(tmp) / 'ops.db')
         env.update({'MISSION_BROWSER_TEST_DB': str(Path(tmp) / 'missions.db'), 'OPS_BROWSER_TEST_DB': str(Path(tmp) / 'ops.db'),
                     'BROWSER_TEST_DIST': str(dist), 'PYTHONPATH': str(ROOT / 'backend') + ':' + str(ROOT)})
-        server = subprocess.Popen([str(PYTHON), '-m', 'uvicorn', 'browser_test_server:app', '--host', '127.0.0.1',
-                                   '--port', str(PORT)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        def start_server():
+            return subprocess.Popen([str(PYTHON), '-m', 'uvicorn', 'browser_test_server:app', '--host', '127.0.0.1',
+                                     '--port', str(PORT)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server = start_server()
         driver = subprocess.Popen(['geckodriver', '--host', '127.0.0.1', '--port', str(DRIVER)],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         session = None
@@ -97,8 +99,22 @@ def main():
             ops_store.apply_transitions(e, [('jetinspect/camera', 'WARN', 'camera slow 9 Hz')])
             e.dispose()
             has('camera slow 9 Hz', seconds=12)
+            # P11 on screen: DB outage -> error text, recovery -> rows back; server restart -> page recovers itself.
+            # 한글: 화면에서 DB 중단·복구와 서버 재시작 후 자동 복구를 확인한다.
+            db = Path(tmp) / 'ops.db'
+            os.chmod(db, 0)
+            try:
+                has('경보를 가져오지 못했습니다.', '검출 기록을 가져오지 못했습니다.', seconds=12)
+            finally:
+                os.chmod(db, 0o600)
+            has('camera slow 9 Hz', 'person', seconds=12)
+            server.terminate()
+            server.wait(timeout=10)
+            has('경보를 가져오지 못했습니다.', seconds=12)
+            server = start_server()
+            has('camera slow 9 Hz', 'person', seconds=20)
             assert 'camera ok' not in content().split('오류·이벤트 이력 검색')[1]
-            print('Firefox: alert ack, detections and event search with paging passed')
+            print('Firefox: alert ack, detections, event search with paging, polling fallback, DB outage and server restart recovery passed')
         finally:
             if session:
                 try:
