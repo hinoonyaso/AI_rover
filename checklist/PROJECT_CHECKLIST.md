@@ -520,7 +520,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 관제 대시보드 백엔드로 운영 중(아래). 상세: `prd/jetinspect-m.md` 17절, `prd/jetinspect-m-pipelines.md` 18절.
 - [x] FastAPI project — `tools/ops/backend/app.py`(관제 대시보드 서비스 `jetinspect-dashboard`, 로그인·권한 포함) (2026-11-28 갱신)
 - [~] /api/status·/api/missions(생성·취소·일시정지·재개·이벤트)·/api/events·/api/metrics 구현(모의·Gazebo만). **실기 `/api/navigation/goal`·`/api/robot/stop` 없음** — 실기 임무 모드 자체가 없음(`mission_contract.py`는 simulation·gazebo만) (2026-11-28 갱신)
-- [x] WebSocket — `/api/ws`(2026-12-20, `ops_routes.py`): 경보·이벤트·검출 변경 요약을 2초 주기로 확인해 바뀌면 푸시. 연결 시 접속 주소·출처(항상)·세션을 검사하고 주기마다 세션을 재확인(로그아웃·만료 시 닫음). 화면은 푸시 때 다시 읽고, 끊기면 5초 폴링 + 3초 뒤 재연결. 시험: 거부 3종·변경 푸시·로그아웃 닫힘(`test_ops_routes.py`), Firefox 폴링 대체(`test_ops_browser.py`). 운영 반영(서비스 재시작·dist)은 사용자 확인 대기
+- [x] WebSocket — `/api/ws`(2026-12-20, `ops_routes.py`): 경보·이벤트·검출 변경 요약을 2초 주기로 확인해 바뀌면 푸시. 연결 시 접속 주소·출처(항상)·세션을 검사하고 주기마다 세션을 재확인(로그아웃·만료 시 닫음). 화면은 푸시 때 다시 읽고, 끊기면 5초 폴링 + 3초 뒤 재연결. 시험: 거부 3종·변경 푸시·로그아웃 닫힘(`test_ops_routes.py`), Firefox 폴링 대체(`test_ops_browser.py`). 운영 반영 완료(2026-12-20 19:12, 사용자 승인): dist 재빌드(이전 dist는 `~/.local/share/jetinspect-ops/dist-backup-20261220-191226`) + dashboard·ros-monitor 재시작. 운영 DB에 alerts·locations·detections가 생성됨: 위치 6건, 꺼 둔 LiDAR의 오류 경보 1건, 검출 0건(센서 전용 기동이라 YOLO 없음). 로그인하지 않은 접속은 `/api/alerts` 401, `/api/ws` 403으로 거부됨. 로그인한 상태의 실시간 알림 표시는 사용자가 브라우저에서 확인
 - [~] ROS2 bridge — `ros_monitor.py`(읽기 전용 센서 구독). 실기 Nav2/팔 Action Client 없음, Gazebo는 SSH 작업자(`gazebo_worker.py`) (2026-11-28 갱신)
 - [x] Diagnostics aggregation — `ros_monitor`가 여러 발행자의 /diagnostics를 이름별로 병합, 대시보드 진단 패널·이벤트(27 D4). 2026-12-20 운영 배포·실데이터 8항목 확인
 - FastAPI가 직접 PWM이나 motor packet을 보내지는 않는다.
