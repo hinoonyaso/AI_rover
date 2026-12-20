@@ -36,6 +36,16 @@ def session_role(request):
         return entry[0]
 
 
+def session_user(request):
+    """Return the username of an unexpired session, else None. / 유효한 세션의 사용자 이름."""
+    token = request.cookies.get('jetinspect_session', '')
+    with lock:
+        entry = sessions.get(token)
+        if not entry or len(entry) < 3 or entry[1] <= time.monotonic():
+            return None
+        return entry[2]
+
+
 async def access_guard(request, call_next):
     """Enforce loopback, authentication, and operator-only writes.
 

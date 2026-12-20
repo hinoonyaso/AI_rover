@@ -25,6 +25,11 @@ from arm_observation import arm_observation, valid_mapping
 from wheel_observation import wheel_feedback_snapshot
 from odom_observation import OdomTracker
 from diagnostics_events import diagnostics_snapshot, merge_diagnostics
+from detection_summary import fresh_detections, summarize
+try:
+    from vision_msgs.msg import Detection2DArray, Detection3DArray
+except ImportError:  # vision_msgs missing: detections are simply not summarised / 없으면 검출 요약 생략
+    Detection2DArray = Detection3DArray = None
 
 
 class SensorMonitor(Node):
@@ -63,6 +68,14 @@ class SensorMonitor(Node):
         # Robot health from jetrover_diagnostics (prd/diagnostics.md D4). 한글: 진단 노드의 /diagnostics.
         self.diagnostics = {}
         self.create_subscription(DiagnosticArray, '/diagnostics', self.diagnostics_received, 10)
+        # Detection summaries for the detections table (prd/ops-data-completion.md P5).
+        # 한글: YOLO·AprilTag 검출을 라벨별 개수·최고 점수로 요약해 상태 파일에 싣는다.
+        self.detections = {}
+        if Detection2DArray is not None:
+            for message_type, topic, source in ((Detection2DArray, '/detections', 'yolo'),
+                                                (Detection3DArray, '/apriltag/detections', 'apriltag')):
+                self.create_subscription(message_type, topic,
+                                         lambda msg, source=source: self.detections_received(source, msg), 10)
         for key, topic in (('raw','/odom_raw'), ('ekf','/odom')):
             self.create_subscription(Odometry, topic, lambda msg, key=key: self.odom[key].update(msg, time.time()), 10)
         self.create_timer(5.0, self.request_arm_mapping)
@@ -220,6 +233,11 @@ class SensorMonitor(Node):
         """Keep the latest /diagnostics array. / 최신 진단 결과를 보관한다."""
         merge_diagnostics(self.diagnostics, msg.status, time.time())
 
+    def detections_received(self, source, msg):
+        """Keep the latest per-label summary of one detector. / 검출기별 최신 라벨 요약."""
+        pairs = [(d.results[0].hypothesis.class_id, d.results[0].hypothesis.score) for d in msg.detections if d.results]
+        self.detections[source] = (time.time(), summarize(pairs))
+
     def battery_received(self, msg):
         """Record valid voltage with its observation time. / 유효 전압과 수신 시각을 기록한다."""
         self.battery = msg.voltage if math.isfinite(msg.voltage) and msg.voltage > 0 else None
@@ -244,6 +262,7 @@ class SensorMonitor(Node):
                   'arm': arm_observation(self.arm_mapping, self.arm_mapping_at, self.arm_joints, self.arm_joint_at,
                                          self.arm_diagnostics, self.arm_diagnostics_at, now, self.arm_offsets, confirmed),
                   'diagnostics': diagnostics_snapshot(self.diagnostics, now),
+                  'detections': fresh_detections(self.detections, now),
                   'battery_voltage': self.battery if 0 <= now - self.battery_time < 10 else None,
                   'battery_received_at': self.battery_time if self.battery is not None and 0 <= now - self.battery_time < 10 else None}
         directory = Path.home() / '.local/share/jetinspect-ops/run'

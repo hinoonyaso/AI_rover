@@ -88,7 +88,14 @@ def classify(raw_command):
     # Questions about what missions saw (robot memory, prd/semantic-map-memory.md M3). / 로봇 기억 질문
     if ((any(word in compact for word in MEMORY_TOPICS) or (any(word in compact for word in MEMORY_ASK)
                                                            and ('점검' in compact or _names_place(compact))))
-            and not any(word in compact for word in ('문서', '방법', '어떻게'))):
+            and not any(word in compact for word in ('문서', '방법', '어떻게', '원인', '왜'))):
+        return {'intent': 'memory_query', 'command': text}
+    # Fault history ("라이다 오류 언제 났어?") is answered from robot_events (prd/ops-data-completion.md P2);
+    # cause/how questions stay with the documents. 한글: 장치 오류 이력 질문은 이벤트 기록으로, 원인·방법은 문서로.
+    if (any(word in compact for word in ('라이다', '라이더', 'lidar', '카메라', '배터리', 'imu', '진단', '경보', '알람'))
+            and any(word in compact for word in ('오류', '에러', '고장', '경고', '경보', '알람', '끊겼', '멈췄'))
+            and any(word in compact for word in ('언제', '이력', '기록', '최근', '몇번', '몇회', '났었', '났어', '있었'))
+            and not any(word in compact for word in ('원인', '어떻게', '왜', '방법', '문서'))):
         return {'intent': 'memory_query', 'command': text}
     if any(word in compact for word in ('문서', '방법', '원인', '어떻게', '설명')):
         return {'intent': 'knowledge', 'command': text}

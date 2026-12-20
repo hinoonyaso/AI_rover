@@ -157,10 +157,11 @@ class VoiceMemoryTests(unittest.TestCase):
     def test_memory_questions_route_to_memory(self):
         from voice_intent import classify
         for text in ('게이지 마지막 점검 결과 알려줘', '최근 실패한 점검은?', '통로에 물체 있었어?', '물체 어디 있었어?',
-                     '밸브 상태 어땠어'):
+                     '밸브 상태 어땠어', '라이다 오류 언제 났어?', '카메라 에러 기록 보여줘', '최근 경보 있었어?'):
             self.assertEqual(classify(text)['intent'], 'memory_query', text)
         for text, intent in (('게이지 어디야', 'place_query'), ('임무 상태 알려줘', 'mission_status'),
-                             ('라이다가 안 되면 어떻게 해?', 'knowledge'), ('출발점으로 돌아가', 'return_home')):
+                             ('라이다가 안 되면 어떻게 해?', 'knowledge'),
+                             ('라이다 오류 원인이 뭐야?', 'knowledge'), ('출발점으로 돌아가', 'return_home')):
             self.assertEqual(classify(text)['intent'], intent, text)
 
     def test_robot_voice_answers_from_memory(self):

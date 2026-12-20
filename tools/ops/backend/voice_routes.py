@@ -166,7 +166,8 @@ def robot(request):
                 status=lambda: {'robot': status()} if status else {},
                 knowledge=knowledge_routes.ask_with_fallback,
                 places=places_routes.answer,
-                memory=lambda question: memory_routes.ask_memory(question, app.state.mission_manager),
+                memory=lambda question: memory_routes.ask_memory(question, app.state.mission_manager,
+                                                                  getattr(app.state, 'ops_engine', None)),
                 motion=lambda mission_id, command: bool(
                     getattr(app.state, 'gazebo_worker', None)
                     and app.state.gazebo_worker.send_motion(mission_id, command)),

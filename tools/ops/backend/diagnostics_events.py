@@ -64,16 +64,22 @@ class DiagnosticsTracker:
     def __init__(self):
         self.levels = {}
         self.online = None
+        # [(name, level, message)] level changes of the last update, for the alerts table (P1).
+        # 한글: 마지막 update의 수준 변화 목록(경보 테이블용).
+        self.transitions = []
 
     def update(self, diagnostics):
         events = []
+        self.transitions = []
         if diagnostics is None:
             if self.online:
                 events.append(('warning', 'diagnostics', 'diagnostics node silent (no /diagnostics for 5 s)'))
+                self.transitions.append(('diagnostics/node', 'WARN', 'no /diagnostics for 5 s'))
             self.online = False if self.online is not None else self.online
             return events
         if self.online is False:
             events.append(('info', 'diagnostics', 'diagnostics node back'))
+            self.transitions.append(('diagnostics/node', 'OK', 'back'))
         self.online = True
         for item in diagnostics['items']:
             name, level, message = item['name'], item['level'], item.get('message', '')
@@ -83,6 +89,7 @@ class DiagnosticsTracker:
             self.levels[name] = level
             if prev == level:
                 continue
+            self.transitions.append((name, level, message))
             if level in self.SEVERITY:
                 events.append((self.SEVERITY[level], 'diagnostics', f'{name} {level}: {message}'))
             elif prev in self.SEVERITY:

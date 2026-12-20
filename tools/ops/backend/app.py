@@ -25,6 +25,8 @@ from inspection_video_routes import router as inspection_video_router
 from voice_routes import router as voice_router, shutdown_robot
 from places_routes import router as places_router
 from memory_routes import router as memory_router
+from ops_routes import router as ops_router
+import ops_store
 from page_cursor import decode_cursor, encode_cursor
 from pathlib import Path
 
@@ -98,6 +100,34 @@ def record_start():
         pass
 
 
+def location_rows(data):
+    """semantic_map.load() -> rows for ops_store.sync_locations. / 의미 지도 장소를 locations 행으로."""
+    return [{'name': p['id'], 'x': p['pose']['x'], 'y': p['pose']['y'], 'yaw': p['pose']['yaw'], 'type': p.get('type', ''),
+             'description': ' — '.join(x for x in (p.get('name'), p.get('description')) if x)} for p in data['places']]
+
+
+def ops_tick(state, transitions, detections, now):
+    """Store alert transitions and detection summaries; sync locations every 60 s. Errors are dropped.
+
+    state = {'schema': bool, 'recorder': DetectionRecorder, 'synced': float}.
+    한글: 경보 전이·검출 요약을 저장하고 60초마다 장소를 맞춘다. DB 오류는 지표 기록기처럼 무시한다.
+    """
+    try:
+        if not state['schema']:
+            ops_store.ensure_schema(engine)
+            state['schema'] = True
+        if transitions:
+            ops_store.apply_transitions(engine, transitions)
+        ops_store.record_detections(engine, state['recorder'].rows(detections, now))
+        if now - state['synced'] >= 60:
+            state['synced'] = now
+            import semantic_map
+            ops_store.sync_locations(engine, location_rows(semantic_map.load()))
+    except Exception:  # noqa: BLE001 - storage outage must not stop monitoring / 저장 장애로 감시를 멈추지 않는다
+        return False
+    return True
+
+
 def record_events(events):
     """Store (severity, source, message) rows; DB errors are dropped like the metrics recorder.
 
@@ -163,6 +193,7 @@ async def lifespan(app):
         # Level changes of /diagnostics -> robot_events (prd/diagnostics.md D4); the tracker lives only in memory.
         # 한글: 진단 상태 변화를 2초마다 확인해 robot_events에 남긴다.
         tracker = DiagnosticsTracker()
+        ops_state = {'schema': False, 'recorder': ops_store.DetectionRecorder(), 'synced': -1e9}
         # Error snapshot rosbag (prd/mission-rosbag.md R2); JETINSPECT_SNAPSHOT_BAG=0 disables it.
         # 한글: 진단 ERROR 진입 30초 뒤 오류 전후 rosbag을 남긴다.
         snapshot = (snapshot_recorder.SnapshotRecorder(ROOT / 'bags', domain=int(os.environ.get('ROS_DOMAIN_ID', '25')))
@@ -172,6 +203,9 @@ async def lifespan(app):
             await asyncio.sleep(2)
             status = await asyncio.to_thread(ros_status)
             events = tracker.update(status.get('diagnostics') if status['status'] == 'monitoring' else None)
+            await asyncio.to_thread(ops_tick, ops_state, list(tracker.transitions),
+                                    status.get('detections') if status['status'] == 'monitoring' else None,
+                                    time.monotonic())
             if snapshot is not None:
                 try:
                     await asyncio.to_thread(snapshot.ensure_running)
@@ -192,6 +226,7 @@ async def lifespan(app):
                 await asyncio.to_thread(record_events, events)
 
     app.state.robot_status = ros_status
+    app.state.ops_engine = engine
     task = asyncio.create_task(loop())
     diagnostics_task = asyncio.create_task(diagnostics_events())
     simulation_task = asyncio.create_task(simulate())
@@ -238,12 +273,14 @@ app.include_router(knowledge_router)
 app.include_router(inspection_video_router)
 app.include_router(voice_router)
 app.include_router(places_router)
+app.include_router(ops_router)
 app.include_router(memory_router)
 
 
 import battery_settings
 from diagnostics_events import DiagnosticsTracker, fresh_diagnostics
 import snapshot_recorder
+import detection_summary
 
 
 def ros_status():
@@ -280,7 +317,8 @@ def ros_status():
                 'battery_display_calibrated_v': battery_settings.corrected(ROOT / 'calibration/battery-active.json', voltage) if battery_age is not None else None,
                 'battery_received_at': battery_at if battery_age is not None else None,
                 'battery_age_seconds': battery_age, 'streams': streams, 'mission': None,
-                'diagnostics': fresh_diagnostics(data, now, snapshot_at)}
+                'diagnostics': fresh_diagnostics(data, now, snapshot_at),
+                'detections': detection_summary.validated(data.get('detections'))}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {'status': 'monitor_unavailable', 'snapshot_at': None, 'snapshot_age_seconds': None, 'battery_voltage': None,
                 'battery_received_at': None, 'battery_age_seconds': None, 'streams': {}, 'mission': None,
