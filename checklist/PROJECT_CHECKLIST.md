@@ -257,7 +257,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
     - [ ] 방향: 허용 범위 충족 + 다음 정렬 단계(AprilTag)와 호환
     - [ ] 장애물 안전: 충돌 0, 회피 불가능하면 안전 정지/실패로 끝남(감지된 장애물로 계속 다가가지 않음). 오늘 B 25회 충돌 0(사용자 확인). 정면 상자 우회는 **알려진 한계**(느림·우회 큼·몸 회전, 원인 후보: 전역 계획 좌우 뒤집힘·shim 회전 — 추정)로 뒤로 미룸
     - [ ] 정체: 제한 시간 초과 시 목표 취소·정지가 확실한지(시험 도구는 60 s에 취소 — Nav2 자체 동작 별도 확인)
-    - [ ] AprilTag 연계: Nav2 도착 위치에서 태그 인식·정렬 가능(체크리스트 10)
+    - [~] AprilTag 연계: Nav2 도착 위치에서 태그 인식·정렬 가능(체크리스트 10) — sim 10.5 통과(정렬 단계), 실기 미시험
     - [x] 팔 발열(2026-10-17 해결): 원인은 중력이 아니라 **명령과 실제 위치가 몇 펄스 어긋난 채 헌팅** — 보정 뒤 목표를 실제 위치로 다시 명령(relax, `arm_relax_max_error` 8). 홈 4분 유지에서 전 서보 40~43 → 32~35 ℃(이전 servo 3 70~80 ℃), 처짐 없음(`troubleshooting/042`)
   - [x] 시험 도구 판정 보완(2026-10-11, `tools/nav/benchmark/trial_judge.py` + 단위시험 12개, CI 포함): 자세 출처 분리(TF/AMCL·스캔 매칭·줄자), 스캔 매칭 신뢰 기준을 초기화와 통일, 충돌 미확인은 성공 아님(`pending_collision`), 경로 잘림은 `invalid`, Nav2 실패(`abort`)와 측정 실패(`unmeasured`) 분리, 실패한 측정이 이전 값을 덮지 않음, 줄자 값 덮어쓰기 금지, `run_trial.py`가 정지 확인 후 bag 녹화 중 스캔 매칭(최종 스캔 보존), 다음 회차 시작 시 이전 회차 '충돌 없음' 확정, TF 궤적에 초기화 전 자세가 섞이던 버그 수정. 기존 기록 재판정: 6회가 신뢰 기준 미달로 판정 불가(결론 불변). **2차 리뷰 반영(같은 날)**: 정지 확인 실패면 목표 취소 + 0 속도 명령 후 재확인하고 스캔 매칭은 하지 않음(`not_stopped`, 판정 보류), MVP 접근 판정(`mvp`: Nav2 성공·정지·충돌 없음·위치 ≤ 10 cm·방향)을 15 cm 시험 판정과 따로 기록, 세션 마지막 회차 충돌 확정 `confirm_last_trial.py`. 단위시험 16개. 기존 기록의 MVP 통과는 0회(10 cm 안 3회는 정지 기록이 없어 판정 불가)
   - [ ] 8.13.6 장기: 기준 영상 차분 대신 TF/URDF self-filter + 바닥 제거(서보 백래시에 둔감하게)
@@ -379,10 +379,10 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 
 ## 10. 정밀 위치 정렬 (AprilTag + PnP + TF2) — PRD `prd/apriltag-alignment.md`(2026-12-16 결정 확정: 작업대·OpenCV aruco 36h11·±2 cm·2°·10 cm 태그), TEST PLAN `prd/apriltag-alignment-test-plan.md`
 - [x] 10.1 AprilTag detector·Tag pose — `jetrover_perception/scripts/apriltag_detector.py`: aruco 36h11 검출 → **검은 사각형 바깥 경계 직선 맞춤 모서리 보정**(cornerSubPix는 안쪽 칸에 끌려 모서리가 0.2~0.4 px 안쪽, 1 m에서 각도 1.7°) → IPPE PnP(정면 태그가 π 회전이 되지 않게 y 아래 좌표로 풀고 되돌림 — OpenCV 4.6 rvec 변환이 π 근처에서 뒤집혀 6° 어긋남) → 재투영 오차 2 px 이하만 채택. 단위시험 9개: 4배 초표본 합성 영상 0.3~1.0 m·±30°에서 위치 최대 1.1 mm·각도 최대 0.59°(기준 1 cm·1°), 흐림+잡음 σ4에서도 기준 내
-- [~] 10.2 ROS 노드·TF — TF `depth_cam_color_optical_frame → tag_<id>` + `apriltag/detections`(Detection3DArray). Jetson 실카메라로 기동 확인(부하 시험 중), sim 수신율 확인은 10.5에서
+- [x] 10.2 ROS 노드·TF — TF `depth_cam_color_optical_frame → tag_<id>` + `apriltag/detections`(Detection3DArray). sim 고정 자세 8.5~13.7 poses/s(sim 영상 11 Hz — 실카메라 30 Hz면 max_rate 15), 태그 없으면 발행 안 함, Jetson 실카메라로 기동 확인
 - [ ] 10.3 camera_info 확인(실기, 움직임 없음) — 태그 인쇄·부착 필요, 카메라 RGB 전부 0 문제(12-16) 먼저 확인
 - [x] 10.4 장소 표·정차 자세 — `jetrover_navigation/config/tag_places.yaml`(workstation: tag 0, 0.10 m, 정차 0.40 m, 접근 자세; sim 값), `tag_align.py`의 standoff_goal·mean_tag·goal_error, 단위시험 7개
-- [ ] 10.5 Nav2 coarse approach → AprilTag fine alignment (sim 10회 ±2 cm·2°) — `tag_align.py`: Nav2 → 태그 8장 평균 → 정차 자세 → `precise_approach` → 다시 보고 허용오차 밖이면 반복(최대 3회), 실패 코드 TAG_NOT_SEEN/NAV_FAILED/APPROACH_FAILED/NOT_CONVERGED. sim 도구 `tools/sim/apriltag_fixture.py`(형상으로 만든 태그 모형), `tools/sim/tag_align_trials.py`
+- [~] 10.5 Nav2 coarse approach → AprilTag fine alignment (sim 10회 ±2 cm·2°) — `tag_align.py`: Nav2 → 태그 8장 평균 → 정차 자세 → `precise_approach` → 다시 보고 허용오차 밖이면 반복(최대 3회), 실패 코드 TAG_NOT_SEEN/NAV_FAILED/APPROACH_FAILED/NOT_CONVERGED. sim 도구 `tools/sim/apriltag_fixture.py`(형상으로 만든 태그 모형), `tools/sim/tag_align_trials.py` — 2026-12-20 호스트 sim(lap2_room_box, AMCL): **정렬까지 간 회차는 전부 기준 안** — A(기본 2 cm·2°) 7/7 최대 2.00 cm·1.70°, B(정밀 접근 1 cm·1°, 태그 0.08 m) 8/8 최대 0.98 cm·0.60°. 태그 측정 오차 0.1~0.3 cm. 끝까지 간 비율 A 7/10·B 8/10 — 실패는 같은 출발점 2곳의 Nav2 접근 실패(+A 1회 태그 시야 밖). 1 cm·1° 실제 적용은 정밀 접근 설정 변경이라 미적용. `docs/benchmarks/sim/apriltag_align_20261220.md`
 - [ ] 10.6 실기 정차 오차 5회(사용자 입회) / Desk·Charging marker는 작업대 뒤에
 
 ## 11. RGB-D Camera
