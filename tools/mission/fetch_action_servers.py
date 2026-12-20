@@ -11,8 +11,8 @@
   fetch_skill   jetrover_interfaces/action/FetchSkill   -> pick_detected.py COLOUR <step flags>
        detect   --detect-only                         result target = cube in base_footprint
        pick     --target X Y Z [--target-yaw] --no-check
-       verify   --verify-only
-       place    --place-at X Y (params_json {"place_at": [x, y]}, default 0.22 0)
+       verify   --verify-only --stow (arm home for driving / 주행 전 팔 홈)
+       place    --place-at X Y --stow (params_json {"place_at": [x, y]}, default 0.22 0)
 
 Cancel / timeout: the child gets SIGINT, then SIGTERM after 3 s; then every goal of move_action and of the precise
 approach actions is canceled (an empty CancelGoal request = all goals), because killing the client alone leaves
@@ -57,6 +57,7 @@ FAIL_CODES = (
     (r'^lift check', 'still_on_floor'),
     (r'^grasp', 'grasp_failed'),
     (r'^look_floor$|^look again$', 'look_pose_failed'),
+    (r'^stow$', 'stow_failed'),
     (r'.', 'motion_failed'),
 )
 
@@ -89,10 +90,12 @@ def skill_command(skill, colour, target=None, params=None, real=False, python=sy
         if yaw is not None:
             argv += ['--target-yaw', f'{yaw:.4f}']
     elif skill == 'verify':
-        argv.append('--verify-only')
+        # --stow: arm home before the user leg, or the depth cloud gate stops the base (F5 2026-12-20).
+        # 한글: 사용자 지점으로 가기 전에 팔을 홈으로(안 하면 depth 게이트 때문에 충돌 감시기가 정지).
+        argv += ['--verify-only', '--stow']
     else:
         px, py = params.get('place_at', DEFAULT_PLACE_AT)
-        argv += ['--place-at', f'{float(px):.4f}', f'{float(py):.4f}']
+        argv += ['--place-at', f'{float(px):.4f}', f'{float(py):.4f}', '--stow']
     return argv
 
 

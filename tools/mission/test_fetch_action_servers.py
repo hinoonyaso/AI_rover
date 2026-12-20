@@ -32,6 +32,12 @@ class CommandTests(unittest.TestCase):
         argv = F.skill_command('place', 'green', params={'place_at': [0.25, 0.05]})
         self.assertEqual(argv[argv.index('--place-at') + 1], '0.2500')
 
+    def test_verify_and_place_stow_the_arm(self):
+        self.assertIn('--stow', F.skill_command('verify', 'green'))
+        self.assertIn('--stow', F.skill_command('place', 'green'))
+        self.assertNotIn('--stow', F.skill_command('detect', 'green'))
+        self.assertEqual(F.fail_reason('stow'), 'stow_failed')
+
     def test_rejects(self):
         for args, code in ((('jump', 'red'), 'unknown_skill'), (('detect', 'pink'), 'unknown_colour'),
                            (('pick', 'red'), 'no_target')):

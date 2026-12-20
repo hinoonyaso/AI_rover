@@ -179,6 +179,11 @@ def main():
                     help='only the lift check: look_floor, cube still on the floor = FAIL, else VERIFIED')
     ap.add_argument('--place-at', type=float, nargs=2, default=None, metavar=('X', 'Y'),
                     help='put the held cube down at (X, Y) base_footprint, open, retreat, look_floor')
+    # FetchObject carry (F5 2026-12-20): sparse_point_cloud withholds the depth cloud while the arm is off its home
+    # pose (troubleshooting/031), and collision_monitor then stops the base. So the arm goes home before driving.
+    # 한글: 팔이 홈 자세가 아니면 depth 장애물이 끊겨 충돌 감시기가 로봇을 세운다 → 주행 전 팔을 홈으로(F5).
+    ap.add_argument('--stow', action='store_true',
+                    help='after --verify-only / --place-at: move the arm to the home pose (gripper unchanged)')
     args = ap.parse_args()
     sim = args.gripper == 'sim'
     if args.floor_z is None:
@@ -289,6 +294,8 @@ def main():
 
     if args.verify_only:
         n_seen = floor_check()
+        if args.stow:
+            step(rig.go('stow (home)', 'arm', ns['home']), 'stow')
         print(f'VERIFIED {args.colour} (not on the floor in 5 s; {n_seen} detections in total)', flush=True)
         return
     if args.place_at is not None:
@@ -307,6 +314,8 @@ def main():
         step(rig.go('open gripper', 'gripper', ns['gripper_open']), 'open')
         step(rig.go('retreat', 'arm', poses['above']), 'retreat')
         step(rig.go('look_floor', 'arm', ns['look_floor']), 'look_floor')
+        if args.stow:
+            step(rig.go('stow (home)', 'arm', ns['home']), 'stow')
         print(f'PLACED {args.colour} at ({px:.3f}, {py:.3f})', flush=True)
         return
     if not args.from_here and args.target is None:
