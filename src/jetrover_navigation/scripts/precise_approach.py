@@ -102,6 +102,12 @@ def main():
             gp = self.declare_parameter
             self.pos_tol = float(gp('pos_tol_m', 0.02).value)
             self.yaw_tol = math.radians(float(gp('yaw_tol_deg', 2.0).value))
+            # Fine tolerances for the second action `precise_approach_fine` (AprilTag alignment, 2026-12-20 user
+            # decision): sim 2 cm stopped at the tolerance edge (1.8 cm left), 1 cm / 1 deg gave <= 0.98 cm / 0.6 deg.
+            # 한글: AprilTag 정렬 전용 두 번째 액션의 허용오차(2026-12-20 사용자 결정). 기존 액션은 그대로 2 cm·2°.
+            self.fine_pos_tol = float(gp('fine_pos_tol_m', 0.01).value)
+            self.fine_yaw_tol = math.radians(float(gp('fine_yaw_tol_deg', 1.0).value))
+            self.active = {'normal': 0, 'fine': 0}
             self.hold_s = float(gp('hold_s', 0.4).value)
             self.v_max = float(gp('v_max', 0.06).value)
             self.v_min = float(gp('v_min', 0.025).value)
@@ -166,10 +172,16 @@ def main():
             self.tfl = tf2_ros.TransformListener(self.buf, self)
             self.pub = self.create_publisher(Twist, self.cmd_topic, 10)
             self.server = ActionServer(
-                self, NavigateToPose, 'precise_approach', self.execute,
-                goal_callback=self.on_goal, cancel_callback=lambda _: CancelResponse.ACCEPT)
+                self, NavigateToPose, 'precise_approach', lambda h: self.execute(h, 'normal'),
+                goal_callback=lambda req: self.on_goal(req, 'normal'),
+                cancel_callback=lambda _: CancelResponse.ACCEPT)
+            self.fine_server = ActionServer(
+                self, NavigateToPose, 'precise_approach_fine', lambda h: self.execute(h, 'fine'),
+                goal_callback=lambda req: self.on_goal(req, 'fine'),
+                cancel_callback=lambda _: CancelResponse.ACCEPT)
             self.get_logger().info(
                 f'precise approach ready: tol {self.pos_tol} m / {math.degrees(self.yaw_tol):.1f} '
+                f'deg (fine {self.fine_pos_tol} m / {math.degrees(self.fine_yaw_tol):.1f} '
                 f'deg, v <= {self.v_max} m/s, {self.cmd_topic}, '
                 f'relocalize {self.relocalize}')
 
@@ -305,7 +317,13 @@ def main():
             yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
             return (p.position.x, p.position.y, yaw)
 
-        def on_goal(self, req):
+        def on_goal(self, req, kind='normal'):
+            # The two actions drive the same base: refuse one while the other runs.
+            # 한글: 두 액션은 같은 차체를 움직이므로 다른 쪽이 실행 중이면 거부한다.
+            other = 'fine' if kind == 'normal' else 'normal'
+            if self.active[other]:
+                self.get_logger().warn(f'rejected {kind} goal: {other} approach running')
+                return GoalResponse.REJECT
             robot = self.pose()
             if robot is None:
                 self.get_logger().warn('rejected: no fresh pose TF')
@@ -340,7 +358,16 @@ def main():
             handle.abort()
             return result
 
-        def execute(self, handle):
+        def execute(self, handle, kind='normal'):
+            self.active[kind] += 1
+            try:
+                return self._execute(handle, kind)
+            finally:
+                self.active[kind] -= 1
+
+        def _execute(self, handle, kind):
+            pos_tol, yaw_tol = ((self.fine_pos_tol, self.fine_yaw_tol) if kind == 'fine'
+                                else (self.pos_tol, self.yaw_tol))
             goal = self.goal_pose(handle.request)
             result = NavigateToPose.Result()
             robot = self.pose()
@@ -384,13 +411,13 @@ def main():
                 fb = NavigateToPose.Feedback()
                 fb.distance_remaining = float(math.hypot(ex, ey))
                 handle.publish_feedback(fb)
-                if math.hypot(ex, ey) <= self.pos_tol and abs(eyaw) <= self.yaw_tol:
+                if math.hypot(ex, ey) <= pos_tol and abs(eyaw) <= yaw_tol:
                     in_tol_since = in_tol_since or time.monotonic()
                     if time.monotonic() - in_tol_since >= self.hold_s:
                         self.stop()
                         # 성공 기록(BT가 정말 불렀는지 로그로 확인) / log success so BT calls are visible
                         self.get_logger().info(
-                            f'succeeded: err {math.hypot(ex, ey) * 100:.1f} cm / '
+                            f'succeeded ({kind}): err {math.hypot(ex, ey) * 100:.1f} cm / '
                             f'{math.degrees(eyaw):.1f} deg in {time.monotonic() - t0:.1f} s')
                         handle.succeed()
                         return result
@@ -398,7 +425,7 @@ def main():
                     in_tol_since = None
                 vx, vy, wz = approach_command(
                     ex, ey, eyaw, self.v_max, self.v_min, self.w_max, self.w_min,
-                    pos_tol=self.pos_tol, yaw_tol=self.yaw_tol)
+                    pos_tol=pos_tol, yaw_tol=yaw_tol)
                 m = Twist()
                 m.linear.x, m.linear.y, m.angular.z = vx, vy, wz
                 self.publish(m)

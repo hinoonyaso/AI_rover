@@ -128,8 +128,12 @@ def main():
     ap.add_argument('--approach', default=None, help='x,y,yaw override of the Nav2 coarse goal (rad)')
     ap.add_argument('--skip-nav', action='store_true', help='no Nav2 leg: the tag must already be in view')
     ap.add_argument('--sim', action='store_true', help='use_sim_time')
-    ap.add_argument('--pos-tol', type=float, default=0.02)
-    ap.add_argument('--yaw-tol-deg', type=float, default=2.0)
+    # 1 cm / 1 deg with the fine precise-approach action (2026-12-20 user decision; sim B 8/8 <= 0.98 cm).
+    # 한글: 정렬 전용 정밀 접근 액션(1 cm·1°)과 같은 허용오차.
+    ap.add_argument('--pos-tol', type=float, default=0.01)
+    ap.add_argument('--yaw-tol-deg', type=float, default=1.0)
+    ap.add_argument('--precise-action', default='precise_approach_fine',
+                    help='precise approach action (precise_approach = the 2 cm / 2 deg one)')
     ap.add_argument('--max-iter', type=int, default=3)
     ap.add_argument('--samples', type=int, default=8)
     ap.add_argument('--nav-timeout', type=float, default=180.0, help='wall-clock s')
@@ -159,7 +163,7 @@ def main():
             self.buf = tf2_ros.Buffer()
             self.tfl = tf2_ros.TransformListener(self.buf, self)
             self.nav = ActionClient(self, NavigateToPose, 'navigate_to_pose')
-            self.precise = ActionClient(self, NavigateToPose, 'precise_approach')
+            self.precise = ActionClient(self, NavigateToPose, args.precise_action)
 
         def now(self):
             return self.get_clock().now().nanoseconds * 1e-9
