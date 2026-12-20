@@ -37,6 +37,17 @@ def tag_R(yaw):
     return np.column_stack([np.cross(up, z), up, z])
 
 
+def set_initial_pose(x, y, yaw):
+    """Tell AMCL the teleported pose (GTLOC=0 runs). / 순간이동한 자세를 AMCL에 알린다."""
+    cov = [0.0] * 36
+    cov[0] = cov[7] = 0.0025
+    cov[35] = 0.003
+    msg = ('{header: {frame_id: map}, pose: {pose: {position: {x: %f, y: %f}, orientation: {z: %f, w: %f}}, '
+           'covariance: %s}}' % (x, y, math.sin(yaw / 2), math.cos(yaw / 2), cov))
+    subprocess.run(['ros2', 'topic', 'pub', '-t', '3', '-r', '2', '/initialpose',
+                    'geometry_msgs/msg/PoseWithCovarianceStamped', msg], capture_output=True, timeout=30)
+
+
 def clear_costmaps():
     for srv in ('/local_costmap/clear_entirely_local_costmap', '/global_costmap/clear_entirely_global_costmap'):
         subprocess.run(['ros2', 'service', 'call', srv, 'nav2_msgs/srv/ClearEntireCostmap', '{}'],
@@ -54,6 +65,8 @@ def main():
     ap.add_argument('--approach-spread', type=float, default=0.05, help='+- m on the Nav2 approach pose')
     ap.add_argument('--approach-yaw-spread-deg', type=float, default=8.0)
     ap.add_argument('--seed', type=int, default=16)
+    ap.add_argument('--amcl', action='store_true',
+                    help='AMCL localization (sim_avoid_run GTLOC=0): send the teleported pose as /initialpose')
     ap.add_argument('--align-args', default='', help='extra tag_align.py arguments')
     ap.add_argument('--out', default=None, help='JSON lines file')
     args = ap.parse_args()
@@ -82,6 +95,9 @@ def main():
             syaw = args.start[2] + math.radians(rng.uniform(-30, 30))
             set_pose('jetrover', sx, sy, 0.01, syaw)
             time.sleep(2)
+            if args.amcl:
+                set_initial_pose(sx, sy, syaw)
+                time.sleep(2)
             clear_costmaps()
             time.sleep(3)
             ax, ay, ayaw = place['approach']
