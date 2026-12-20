@@ -6,6 +6,8 @@
 
 #include <behaviortree_cpp/bt_factory.h>
 
+#include "jetrover_mission/active_node_logger.hpp"
+
 #include "jetrover_mission/fetch_nodes.hpp"
 
 namespace jetrover_mission
@@ -49,6 +51,7 @@ std::string run_fetch(
   blackboard->set("skill_timeout_ms", std::to_string(static_cast<int>(options.skill_timeout_s * 1000)));
   blackboard->set("ready_timeout_s", std::to_string(options.ready_timeout_s));
   auto tree = factory.createTree("FetchObject", blackboard);
+  ActiveNodeLogger node_logger(tree.rootNode(), ctx->on_node);
   const auto period = std::chrono::duration_cast<std::chrono::milliseconds>(
     std::chrono::duration<double>(options.tick_period_s));
   auto finish = [&](const std::string & state, const std::string & reason, const std::string & step) {

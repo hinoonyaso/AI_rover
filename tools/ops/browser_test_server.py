@@ -75,7 +75,39 @@ def test_session():
 def test_status():
     """Provide synthetic robot observations for browser tests. / 브라우저 시험용 가상 센서 상태를 제공한다."""
     return {'host': None, 'database': 'connected', 'robot': {'status': 'monitoring', 'battery_voltage': 12.3,
-        'streams': {name: {'age_seconds': 0.5} for name in ('imu', 'scan', 'camera')}}}
+        'streams': {name: {'age_seconds': 0.5} for name in ('imu', 'scan', 'camera')},
+        'detection_boxes': {'received_at': 0, 'width': 640, 'height': 480, 'boxes': [
+            {'label': 'person', 'score': 0.91, 'x': 100, 'y': 80, 'w': 120, 'h': 300},
+            {'label': 'cup', 'score': 0.55, 'x': 400, 'y': 300, 'w': 60, 'h': 50}]} if LIVE else None}}
+
+
+LIVE = os.environ.get('BROWSER_TEST_LIVE') == '1'   # test_live_view_browser.py / 실시간 보기 시험에서만
+
+
+if LIVE:
+    import time
+
+    @app.get('/api/gazebo/pose')
+    def test_pose():
+        """Synthetic Gazebo pose. / 가상 Gazebo 위치."""
+        return {'timestamp': time.time(), 'source': 'gazebo', 'frame': 'map', 'x': 0.5, 'y': 0.4, 'yaw': 1.57}
+
+    @app.get('/api/gazebo/live')
+    def test_live():
+        """Synthetic global path and BT node. / 가상 전역 경로·BT 노드."""
+        return {'mission_id': 'browser-test', 'path': [[0.5, 0.4], [0.6, 0.9], [0.7, 1.2]], 'path_at': time.time(),
+                'bt_node': 'PickObject', 'bt_node_at': time.time()}
+
+    @app.get('/api/places')
+    def test_places():
+        return {'places': []}
+
+    @app.get('/api/camera/preview')
+    def test_preview():
+        """A 640x480 grey image (SVG; the venv has no OpenCV). / 640×480 회색 영상(SVG)."""
+        from fastapi import Response
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#5a5a5a"/></svg>'
+        return Response(svg, media_type='image/svg+xml', headers={'Cache-Control': 'no-store'})
 
 
 @app.get('/api/knowledge/answer')

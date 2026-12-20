@@ -329,6 +329,25 @@ TEST(FetchObject, PauseIsIgnored)
   EXPECT_NE(std::find(stages.begin(), stages.end(), "fetch_pick red"), stages.end());
 }
 
+TEST(FetchObject, ReportsRunningActionNodes)
+{
+  Harness h;
+  std::vector<std::string> nodes;
+  std::mutex m;
+  h.ctx->on_node = [&](const std::string & n) {std::lock_guard<std::mutex> lock(m); nodes.push_back(n);};
+  const auto out = h.run();
+  EXPECT_TRUE(contains(out, "\"state\": \"succeeded\"")) << out;
+  // Async action nodes only, in tree order; RecordStep/CheckFetchReady finish in one tick and never RUN.
+  // 한글: 비동기 액션 노드만 트리 순서대로. 한 번에 끝나는 노드는 RUNNING이 되지 않는다.
+  const std::vector<std::string> want{"NavigateToStation", "AlignToTag", "DetectObject", "PickObject",
+    "VerifyGrasp", "NavigateToStation", "PlaceObject"};
+  std::vector<std::string> got;
+  for (const auto & n : nodes) {
+    if (std::find(want.begin(), want.end(), n) != want.end()) {got.push_back(n);}
+  }
+  EXPECT_EQ(got, want);
+}
+
 TEST(FetchObject, NotReadyWithoutSkillServer)
 {
   Harness h(false);

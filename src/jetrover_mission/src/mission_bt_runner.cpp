@@ -7,7 +7,7 @@
 //        (FetchObject, prd/fetch-object.md; pause is ignored) / 물건 가져오기(일시정지 무시)
 //
 // stdin lines: cancel | pause | resume (the managed-session protocol); EOF = cancel. /mission/abort (Bool true)
-// = emergency abort. Prints MISSION_STAGE lines and one final "MISSION_RESULT {json}" line.
+// = emergency abort. Prints MISSION_STAGE and MISSION_BT_NODE lines and one final "MISSION_RESULT {json}" line.
 // 한글: 표준 입력 cancel/pause/resume(관리 세션 규약, EOF는 취소), /mission/abort = 비상 중단.
 #include <atomic>
 #include <cstdio>
@@ -138,6 +138,9 @@ int main(int argc, char ** argv)
   }
   ctx->on_stage = [](const std::string & stage) {
       std::cout << "MISSION_STAGE " << stage << std::endl;
+    };
+  ctx->on_node = [](const std::string & name) {
+      std::cout << "MISSION_BT_NODE " << name << std::endl;
     };
   auto abort_sub = node->create_subscription<std_msgs::msg::Bool>(
     "/mission/abort", 10, [ctx](const std_msgs::msg::Bool & msg) {

@@ -85,6 +85,8 @@ public:
   }
   // Progress line hook (the runner prints MISSION_STAGE). / 진행 단계 출력 훅.
   std::function<void(const std::string &)> on_stage = [](const std::string &) {};
+  // Running BT action node hook (the runner prints MISSION_BT_NODE). / 실행 중 BT 액션 노드 출력 훅.
+  std::function<void(const std::string &)> on_node = [](const std::string &) {};
 
 private:
   mutable std::mutex mutex_;

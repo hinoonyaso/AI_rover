@@ -25,7 +25,7 @@ from arm_observation import arm_observation, valid_mapping
 from wheel_observation import wheel_feedback_snapshot
 from odom_observation import OdomTracker
 from diagnostics_events import diagnostics_snapshot, merge_diagnostics
-from detection_summary import fresh_detections, summarize
+from detection_summary import boxes, fresh_detections, summarize
 try:
     from vision_msgs.msg import Detection2DArray, Detection3DArray
 except ImportError:  # vision_msgs missing: detections are simply not summarised / 없으면 검출 요약 생략
@@ -71,6 +71,8 @@ class SensorMonitor(Node):
         # Detection summaries for the detections table (prd/ops-data-completion.md P5).
         # 한글: YOLO·AprilTag 검출을 라벨별 개수·최고 점수로 요약해 상태 파일에 싣는다.
         self.detections = {}
+        self.detection_boxes = None   # (received, [box]) of /detections for the camera overlay / 카메라 겹침용
+        self.camera_size = None
         if Detection2DArray is not None:
             for message_type, topic, source in ((Detection2DArray, '/detections', 'yolo'),
                                                 (Detection3DArray, '/apriltag/detections', 'apriltag')):
@@ -91,6 +93,7 @@ class SensorMonitor(Node):
     def camera_received(self, msg):
         """Track frames and save a bounded preview. / 프레임을 추적하고 저빈도 미리보기를 저장한다."""
         self.received('camera')
+        self.camera_size = (msg.width, msg.height)
         now = time.monotonic()
         if now - self.last_preview < 1.0:
             return
@@ -237,6 +240,10 @@ class SensorMonitor(Node):
         """Keep the latest per-label summary of one detector. / 검출기별 최신 라벨 요약."""
         pairs = [(d.results[0].hypothesis.class_id, d.results[0].hypothesis.score) for d in msg.detections if d.results]
         self.detections[source] = (time.time(), summarize(pairs))
+        if source == 'yolo':
+            self.detection_boxes = (time.time(), boxes(
+                (d.results[0].hypothesis.class_id, d.results[0].hypothesis.score, d.bbox.center.position.x,
+                 d.bbox.center.position.y, d.bbox.size_x, d.bbox.size_y) for d in msg.detections if d.results))
 
     def battery_received(self, msg):
         """Record valid voltage with its observation time. / 유효 전압과 수신 시각을 기록한다."""
@@ -263,6 +270,10 @@ class SensorMonitor(Node):
                                          self.arm_diagnostics, self.arm_diagnostics_at, now, self.arm_offsets, confirmed),
                   'diagnostics': diagnostics_snapshot(self.diagnostics, now),
                   'detections': fresh_detections(self.detections, now),
+                  'detection_boxes': ({'received_at': self.detection_boxes[0], 'width': self.camera_size[0],
+                                       'height': self.camera_size[1], 'boxes': self.detection_boxes[1]}
+                                      if self.detection_boxes and self.camera_size
+                                      and 0 <= now - self.detection_boxes[0] < 3 else None),
                   'battery_voltage': self.battery if 0 <= now - self.battery_time < 10 else None,
                   'battery_received_at': self.battery_time if self.battery is not None and 0 <= now - self.battery_time < 10 else None}
         directory = Path.home() / '.local/share/jetinspect-ops/run'

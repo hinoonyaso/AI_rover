@@ -21,6 +21,7 @@ from mission_contract import ContractError
 GAZEBO_HOST = os.environ.get('JETINSPECT_GAZEBO_HOST', 'sang@172.30.1.50')
 GAZEBO_ROOT = os.environ.get('JETINSPECT_GAZEBO_ROOT', '~/AI_rover')
 POSE_FILE = Path.home() / '.local/share/jetinspect-ops/run/gazebo-pose.json'
+LIVE_FILE = POSE_FILE.with_name('gazebo-live.json')   # path + BT node of the running mission / 실행 임무의 경로·BT 노드
 DEBUG_DIR = os.environ.get('JETINSPECT_INSPECTION_DEBUG_DIR', '')   # host path / 호스트 경로
 
 
@@ -72,6 +73,40 @@ def write_pose(line):
         pass
 
 
+def parse_live(line):
+    """MISSION_PATH / MISSION_BT_NODE line -> ('path', [[x, y], ...]) | ('bt_node', name) | None.
+
+    한글: 전역 경로·BT 노드 줄을 검증해 해석한다. 형식이 틀리면 None.
+    """
+    try:
+        if line.startswith(b'MISSION_PATH '):
+            points = json.loads(line[len(b'MISSION_PATH '):])['points']
+            if not isinstance(points, list) or len(points) > 200:
+                return None
+            out = [[float(x), float(y)] for x, y in points]
+            return ('path', out) if all(math.isfinite(v) for p in out for v in p) else None
+        if line.startswith(b'MISSION_BT_NODE '):
+            name = line[len(b'MISSION_BT_NODE '):].decode('ascii').strip()
+            return ('bt_node', name) if name and len(name) <= 64 and name.replace('_', '').isalnum() else None
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        return None
+    return None
+
+
+def write_live(live):
+    """Atomically store the live view, or remove it for None. / 실시간 보기 상태를 원자적으로 저장(None이면 삭제)."""
+    try:
+        if live is None:
+            LIVE_FILE.unlink(missing_ok=True)
+            return
+        LIVE_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        temp = LIVE_FILE.with_suffix('.tmp')
+        temp.write_text(json.dumps(live))
+        os.replace(temp, LIVE_FILE)
+    except OSError:
+        pass
+
+
 class GazeboWorker:
     """Own at most one isolated Gazebo trial process. / 격리 Gazebo 시험 프로세스를 최대 하나만 관리한다."""
     def __init__(self, manager, auto_start=True):
@@ -85,6 +120,7 @@ class GazeboWorker:
         self.kind = None
         self.scenario = None
         self.read_offset = 0
+        self.live = None
 
     def _launch(self):
         env = os.environ.copy()
@@ -125,6 +161,7 @@ class GazeboWorker:
                     raise
             self.pending_result = None
             self.mission_id = None
+            write_live(None)
             return
         if self.process is None:
             active = self.manager.active_gazebo()
@@ -150,6 +187,9 @@ class GazeboWorker:
                 self.mission_id = None
                 return
             self.read_offset = 0
+            self.live = {'mission_id': self.mission_id, 'path': None, 'path_at': None,
+                         'bt_node': None, 'bt_node_at': None}
+            write_live(self.live)
             try:
                 self._launch()
             except OSError:
@@ -173,6 +213,10 @@ class GazeboWorker:
                     self.manager.mark_gazebo_inspection(self.mission_id)
                 if line.startswith(b'MISSION_POSE '):
                     write_pose(line)
+                live = parse_live(line)
+                if live is not None and self.live is not None:
+                    self.live[live[0]], self.live[live[0] + '_at'] = live[1], time.time()
+                    write_live(self.live)
                 # Mission rosbag path on the session host (prd/mission-rosbag.md R1). / 세션 호스트의 임무 bag 경로.
                 if line.startswith(b'MISSION_INFO bag='):
                     path = line[len(b'MISSION_INFO bag='):].decode(errors='replace').strip()

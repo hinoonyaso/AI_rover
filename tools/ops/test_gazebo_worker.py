@@ -23,9 +23,13 @@ class GazeboWorkerTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(dir='/tmp')
         self.manager = SimulationManager(Path(self.tmp.name) / 'test.db')
         self.worker = GazeboWorker(self.manager, auto_start=False)
+        # Never touch the dashboard's real run folder. / 실제 대시보드 실행 폴더는 건드리지 않는다.
+        self.live_patch = patch('gazebo_worker.LIVE_FILE', Path(self.tmp.name) / 'live.json')
+        self.live_patch.start()
 
     def tearDown(self):
         self.worker.close()
+        self.live_patch.stop()
         self.manager.close()
         self.tmp.cleanup()
 
@@ -92,6 +96,45 @@ class GazeboWorkerTests(unittest.TestCase):
             self.assertEqual((pose['source'], pose['frame'], pose['x'], pose['yaw']), ('gazebo', 'map', 1.3, 1.45))
             gazebo_worker.write_pose(b'MISSION_POSE {"x": NaN, "y": 0, "yaw": 0}')
             self.assertEqual(json.loads((Path(folder) / 'pose.json').read_text())['x'], 1.3, 'NaN ignored')
+
+    def test_live_lines_are_parsed_and_validated(self):
+        parse = gazebo_worker.parse_live
+        self.assertEqual(parse(b'MISSION_PATH {"points":[[0.1,0.2],[1,2]]}'), ('path', [[0.1, 0.2], [1.0, 2.0]]))
+        self.assertEqual(parse(b'MISSION_BT_NODE PickObject'), ('bt_node', 'PickObject'))
+        for bad in (b'MISSION_PATH {"points":[[NaN,0]]}', b'MISSION_PATH {"points":[[1]]}', b'MISSION_PATH nope',
+                    b'MISSION_PATH {"points":' + json.dumps([[0, 0]] * 201).encode() + b'}',
+                    b'MISSION_BT_NODE <script>', b'MISSION_BT_NODE ', b'MISSION_POSE {}'):
+            self.assertIsNone(parse(bad), bad)
+
+    def test_live_view_follows_the_running_mission(self):
+        mission = self.create()
+        self.manager.start(mission['id'])
+        live_file = gazebo_worker.LIVE_FILE
+        with patch.object(self.worker, '_launch', lambda: self.launch_dummy(
+                'MISSION_BT_NODE NavigateToStation\nMISSION_PATH {"points":[[0,0],[1,1]]}\nMISSION_BT_NODE bad!\n'
+                'MISSION_RESULT {"state":"succeeded","reason":"done"}')):
+            self.worker.tick()
+            self.assertEqual(json.loads(live_file.read_text())['mission_id'], mission['id'], 'reset at launch')
+            self.worker.process.wait(timeout=5)
+            self.worker.tick()
+        # The result tick consumed the lines first; the file is then removed when the result is stored.
+        # 한글: 결과 처리 직전 줄이 반영되고, 결과 저장 시 파일이 지워진다.
+        self.assertFalse(live_file.exists())
+
+    def test_live_view_keeps_latest_values(self):
+        self.worker.live = {'mission_id': 'm', 'path': None, 'path_at': None, 'bt_node': None, 'bt_node_at': None}
+        self.worker.mission_id = 'm'
+        self.launch_dummy('MISSION_BT_NODE AlignToTag\nMISSION_PATH {"points":[[0,0],[1,1]]}\nMISSION_BT_NODE bad!')
+        self.worker.process.wait(timeout=5)
+        with patch.object(self.manager, 'get', return_value={'state': 'running'}):
+            # Read the lines without finishing: pretend the child still runs. / 아직 실행 중인 것으로 보고 줄만 읽는다.
+            with patch.object(self.worker.process, 'poll', return_value=None):
+                self.worker.tick()
+        live = json.loads(gazebo_worker.LIVE_FILE.read_text())
+        self.assertEqual((live['bt_node'], live['path']), ('AlignToTag', [[0.0, 0.0], [1.0, 1.0]]))
+        self.worker.process = None
+        self.worker.output.close()
+        self.worker.output = None
 
     def launch_dummy(self, output):
         self.worker.output = tempfile.TemporaryFile(mode='w+t', encoding='utf-8')

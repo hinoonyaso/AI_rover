@@ -224,5 +224,22 @@ class DetectionSummaryTests(unittest.TestCase):
         self.assertEqual(D.validated(None), {})
 
 
+    def test_boxes_convert_center_to_corner_and_bound(self):
+        got = D.boxes([('cup', 0.4, 100, 50, 20, 10), ('person', 0.9, 10, 10, 4, 4), ('bad', 0.9, 1, 1, 0, 3),
+                       ('', 0.9, 1, 1, 2, 2), ('nan', float('nan'), 1, 1, 2, 2)])
+        self.assertEqual(got, [{'label': 'person', 'score': 0.9, 'x': 8.0, 'y': 8.0, 'w': 4.0, 'h': 4.0},
+                               {'label': 'cup', 'score': 0.4, 'x': 90.0, 'y': 45.0, 'w': 20.0, 'h': 10.0}])
+        self.assertEqual(len(D.boxes([('a', 0.5, 5, 5, 1, 1)] * 40)), D.MAX_BOXES)
+
+    def test_validated_boxes_freshness_and_shape(self):
+        good = {'received_at': 100.0, 'width': 640, 'height': 480,
+                'boxes': [{'label': 'cup', 'score': 0.4, 'x': 1, 'y': 2, 'w': 3, 'h': 4},
+                          {'label': 'cup', 'score': 'x', 'x': 1, 'y': 2, 'w': 3, 'h': 4}]}
+        out = D.validated_boxes(good, 101.0)
+        self.assertEqual((out['width'], len(out['boxes'])), (640, 1))
+        self.assertIsNone(D.validated_boxes(good, 104.0), 'stale')
+        self.assertIsNone(D.validated_boxes({**good, 'width': 0}, 101.0))
+        self.assertIsNone(D.validated_boxes(None, 101.0))
+
 if __name__ == '__main__':
     unittest.main()

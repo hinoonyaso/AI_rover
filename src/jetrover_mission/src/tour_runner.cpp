@@ -8,6 +8,8 @@
 
 #include <behaviortree_cpp/bt_factory.h>
 
+#include "jetrover_mission/active_node_logger.hpp"
+
 #include "jetrover_mission/mission_nodes.hpp"
 
 namespace jetrover_mission
@@ -82,6 +84,7 @@ std::string run_tour(
     blackboard->set("inspect_timeout_ms", std::to_string(static_cast<int>(options.inspect_timeout_s * 1000)));
     blackboard->set("ready_timeout_s", std::to_string(options.ready_timeout_s));
     auto tree = factory.createTree("InspectionTour", blackboard);
+    ActiveNodeLogger node_logger(tree.rootNode(), ctx->on_node);
 
     BT::NodeStatus status = BT::NodeStatus::RUNNING;
     bool paused = false;

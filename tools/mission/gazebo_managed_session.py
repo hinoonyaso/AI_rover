@@ -304,7 +304,7 @@ def main():
         raise Canceled()
     signal.signal(signal.SIGTERM, terminate)
     signal.signal(signal.SIGINT, terminate)
-    gazebo = nav = trial = server = bag = None
+    gazebo = nav = trial = server = bag = relay = None
     result = None
     with tempfile.TemporaryDirectory(prefix='jetinspect-session-', dir='/tmp') as folder:
         directory = Path(folder)
@@ -397,6 +397,12 @@ def main():
                     args += ['--nav-bt', str(ROOT / 'install/jetrover_navigation/share/jetrover_navigation/config/'
                                              'behavior_trees/navigate_to_pose_precise.xml')]
                     args += ['--ros-args', '-p', 'use_sim_time:=true']
+                # Global path for the dashboard map; the tour's BT runner prints no pose, so the relay does
+                # (checklist 19). Its stdout is ours; each line is one write below PIPE_BUF.
+                # 한글: 대시보드 지도용 전역 경로. 순회 BT 실행기는 위치를 출력하지 않아 중계 노드가 대신한다.
+                relay = subprocess.Popen(['/usr/bin/python3', str(ROOT / 'tools/mission/mission_view_relay.py'),
+                                          *(['--pose'] if tour else [])],
+                                         cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stderr=setup, start_new_session=True)
                 trial = subprocess.Popen(args, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, start_new_session=True)
                 cancel_sent = False
@@ -445,7 +451,7 @@ def main():
             if bag is not None and bag.stop() != 0:
                 print('MISSION_INFO bag_stop=unclean', flush=True)
             try:
-                for process in (trial, server, nav, gazebo):
+                for process in (relay, trial, server, nav, gazebo):
                     stop_group(process)
             except RuntimeError:
                 result = {'state': 'interrupted', 'reason': 'gazebo_cleanup_unconfirmed'}

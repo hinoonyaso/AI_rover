@@ -318,7 +318,8 @@ def ros_status():
                 'battery_received_at': battery_at if battery_age is not None else None,
                 'battery_age_seconds': battery_age, 'streams': streams, 'mission': None,
                 'diagnostics': fresh_diagnostics(data, now, snapshot_at),
-                'detections': detection_summary.validated(data.get('detections'))}
+                'detections': detection_summary.validated(data.get('detections')),
+                'detection_boxes': detection_summary.validated_boxes(data.get('detection_boxes'), now)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {'status': 'monitor_unavailable', 'snapshot_at': None, 'snapshot_age_seconds': None, 'battery_voltage': None,
                 'battery_received_at': None, 'battery_age_seconds': None, 'streams': {}, 'mission': None,
@@ -357,6 +358,25 @@ def gazebo_pose():
         return data
     except (OSError, ValueError, KeyError, TypeError):
         raise HTTPException(status_code=503, detail='Gazebo pose unavailable') from None
+
+
+@app.get('/api/gazebo/live')
+def gazebo_live():
+    """Global path and running BT node of the active Gazebo mission (checklist 19). / 실행 중 Gazebo 임무의 경로·BT 노드."""
+    try:
+        data = json.loads((ROOT / 'run/gazebo-live.json').read_text())
+        points = data.get('path')
+        if points is not None and not (isinstance(points, list) and len(points) <= 200 and all(
+                isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) and math.isfinite(v) for v in p)
+                for p in points)):
+            raise ValueError('invalid path')
+        node = data.get('bt_node')
+        if node is not None and not (isinstance(node, str) and len(node) <= 64):
+            raise ValueError('invalid node')
+        return {'mission_id': str(data['mission_id']), 'path': points, 'path_at': data.get('path_at'),
+                'bt_node': node, 'bt_node_at': data.get('bt_node_at')}
+    except (OSError, ValueError, KeyError, TypeError):
+        raise HTTPException(status_code=503, detail='Gazebo live view unavailable') from None
 
 
 @app.get('/api/metrics')
