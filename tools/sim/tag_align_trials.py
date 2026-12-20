@@ -18,6 +18,7 @@ import random
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -79,6 +80,7 @@ def main():
                     help='redraw a start whose footprint + this margin (m) overlaps the map; <0 disables '
                          '(2026-12-20: run C trial 10 started on a wall corner) / 출발점 발자국-지도 겹침 시 다시 뽑기')
     ap.add_argument('--map', default=str(ROOT / 'maps/lap2_20261005.yaml'), help='map yaml for --start-clearance')
+    ap.add_argument('--repeat', type=int, default=1, help='run each selected trial this many times (same poses) / 같은 회차 반복')
     ap.add_argument('--trace-period', type=float, default=0.5, help='true-pose sample period during a trial (s)')
     args = ap.parse_args()
 
@@ -117,58 +119,66 @@ def main():
                     ayaw + math.radians(rng.uniform(-args.approach_yaw_spread_deg, args.approach_yaw_spread_deg)))
             if only and n not in only:
                 continue
-            set_pose('jetrover', sx, sy, 0.01, syaw)
-            time.sleep(2)
-            if args.amcl:
-                set_initial_pose(sx, sy, syaw)
+            for rep in range(args.repeat):
+                set_pose('jetrover', sx, sy, 0.01, syaw)
                 time.sleep(2)
-            clear_costmaps()
-            time.sleep(3)
-            t0 = time.time()
-            p = subprocess.Popen([sys.executable, str(ROOT / 'src/jetrover_navigation/scripts/tag_align.py'),
-                                '--place', args.place, '--sim', '--approach', ','.join(f'{v:.4f}' for v in appr),
-                                *args.align_args.split(),
-                                *([] if args.align_pos_tol is None else ['--pos-tol', str(args.align_pos_tol)]),
-                                *([] if args.align_yaw_tol_deg is None else ['--yaw-tol-deg', str(args.align_yaw_tol_deg)])],
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            # Sample the true pose while tag_align runs (diagnoses stuck/turned robots). / 실행 중 실제 자세 기록
-            trace = []
-            while p.poll() is None and time.time() - t0 < 900:
-                try:
-                    tx_, ty_, _, tyaw_ = model_pose('jetrover')
-                    trace.append([round(time.time() - t0, 1), round(tx_, 3), round(ty_, 3), round(math.degrees(tyaw_), 1)])
-                except (subprocess.SubprocessError, ValueError):
-                    pass
-                time.sleep(args.trace_period)
-            if p.poll() is None:
-                p.kill()
-            stdout, stderr = p.communicate()
-            res = {}
-            for line in stdout.splitlines():
-                if line.startswith('TAG_ALIGN '):
-                    res = json.loads(line[len('TAG_ALIGN '):])
-            time.sleep(1.0)
-            x, y, _, yaw = model_pose('jetrover')
-            ex, ey, eyaw = goal_error((x, y, yaw), truth)
-            row = {'trial': n, 'start': [round(sx, 3), round(sy, 3), round(math.degrees(syaw), 1)],
-                   'approach': [round(appr[0], 3), round(appr[1], 3), round(math.degrees(appr[2]), 1)],
-                   'start_redraws': redraws,
-                   'success': bool(res.get('success')), 'reason': res.get('reason', 'NO_RESULT'), 'detail': res.get('detail', ''),
-                   'approaches': res.get('iterations'), 'wall_s': round(time.time() - t0, 1),
-                   'true_err': {'forward_cm': round(ex * 100, 2), 'left_cm': round(ey * 100, 2),
-                                'dist_cm': round(math.hypot(ex, ey) * 100, 2),
-                                'yaw_deg': round(math.degrees(eyaw), 2)},
-                   'tag_residual': res.get('residual'), 'tag_spread': res.get('tag_spread')}
-            if not row['success']:
-                row['trace'] = trace  # only failures, to keep the file small / 실패 회차만 저장
-            row['pass'] = row['success'] and row['true_err']['dist_cm'] <= 2.0 and abs(row['true_err']['yaw_deg']) <= 2.0
-            rows.append(row)
-            print('TAG_TRIAL ' + json.dumps(row), flush=True)
-            if out:
-                out.write(json.dumps(row) + '\n')
-                out.flush()
-            if not res:
-                print(stdout[-1500:], stderr[-1500:], flush=True)
+                if args.amcl:
+                    set_initial_pose(sx, sy, syaw)
+                    time.sleep(2)
+                clear_costmaps()
+                time.sleep(3)
+                t0 = time.time()
+                # Files, not pipes: a full pipe would block tag_align while we only poll. / 파이프가 차서 멈추지 않게 파일로
+                out_f, err_f = tempfile.TemporaryFile('w+'), tempfile.TemporaryFile('w+')
+                p = subprocess.Popen([sys.executable, str(ROOT / 'src/jetrover_navigation/scripts/tag_align.py'),
+                                    '--place', args.place, '--sim', '--approach', ','.join(f'{v:.4f}' for v in appr),
+                                    *args.align_args.split(),
+                                    *([] if args.align_pos_tol is None else ['--pos-tol', str(args.align_pos_tol)]),
+                                    *([] if args.align_yaw_tol_deg is None else ['--yaw-tol-deg', str(args.align_yaw_tol_deg)])],
+                                     stdout=out_f, stderr=err_f, text=True)
+                # Sample the true pose while tag_align runs (diagnoses stuck/turned robots). / 실행 중 실제 자세 기록
+                trace = []
+                while p.poll() is None and time.time() - t0 < 900:
+                    try:
+                        tx_, ty_, _, tyaw_ = model_pose('jetrover')
+                        trace.append([round(time.time() - t0, 1), round(tx_, 3), round(ty_, 3), round(math.degrees(tyaw_), 1)])
+                    except (subprocess.SubprocessError, ValueError):
+                        pass
+                    time.sleep(args.trace_period)
+                if p.poll() is None:
+                    p.kill()
+                p.wait()
+                out_f.seek(0)
+                err_f.seek(0)
+                stdout, stderr = out_f.read(), err_f.read()
+                out_f.close()
+                err_f.close()
+                res = {}
+                for line in stdout.splitlines():
+                    if line.startswith('TAG_ALIGN '):
+                        res = json.loads(line[len('TAG_ALIGN '):])
+                time.sleep(1.0)
+                x, y, _, yaw = model_pose('jetrover')
+                ex, ey, eyaw = goal_error((x, y, yaw), truth)
+                row = {'trial': n, 'repeat': rep + 1, 'start': [round(sx, 3), round(sy, 3), round(math.degrees(syaw), 1)],
+                       'approach': [round(appr[0], 3), round(appr[1], 3), round(math.degrees(appr[2]), 1)],
+                       'start_redraws': redraws,
+                       'success': bool(res.get('success')), 'reason': res.get('reason', 'NO_RESULT'), 'detail': res.get('detail', ''),
+                       'approaches': res.get('iterations'), 'wall_s': round(time.time() - t0, 1),
+                       'true_err': {'forward_cm': round(ex * 100, 2), 'left_cm': round(ey * 100, 2),
+                                    'dist_cm': round(math.hypot(ex, ey) * 100, 2),
+                                    'yaw_deg': round(math.degrees(eyaw), 2)},
+                       'tag_residual': res.get('residual'), 'tag_spread': res.get('tag_spread')}
+                if not row['success']:
+                    row['trace'] = trace  # only failures, to keep the file small / 실패 회차만 저장
+                row['pass'] = row['success'] and row['true_err']['dist_cm'] <= 2.0 and abs(row['true_err']['yaw_deg']) <= 2.0
+                rows.append(row)
+                print('TAG_TRIAL ' + json.dumps(row), flush=True)
+                if out:
+                    out.write(json.dumps(row) + '\n')
+                    out.flush()
+                if not res:
+                    print(stdout[-1500:], stderr[-1500:], flush=True)
     finally:
         try:
             os.killpg(det.pid, signal.SIGTERM)  # SIGINT is ignored when started from a background shell / 백그라운드 셸에서 띄우면 SIGINT 무시됨
