@@ -1,0 +1,24 @@
+# Robot screen kiosk (checklist 20, prd/robot-screen-hmi.md). FILE ONLY: not installed or enabled (user decision 2,
+# 2026-12-20 — registering and auto-start need a separate approval).
+# Firefox, not Chromium: Chromium is not installed on this Jetson and needs sudo; Firefox has --kiosk.
+# Before use: (1) choose the /api/hmi authentication (PRD "결정할 것"; until then the page shows "로그인 필요"),
+# (2) trust the dashboard certificate in the kiosk profile, (3) make DP-1 the primary display (Firefox has no
+# window-position flag; GNOME opens it on the primary monitor).
+# 한글: 본체 화면 키오스크. 파일만 두며 등록·자동 시작은 따로 승인받는다. Chromium이 없어 Firefox --kiosk를 쓴다.
+# 쓰기 전에 인증 방식 결정, 키오스크 프로필의 인증서 신뢰, DP-1을 기본 화면으로 설정.
+[Unit]
+Description=JetInspect robot screen kiosk (/hmi/, 1024x600, output only)
+After=graphical-session.target jetinspect-dashboard.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.local/share/jetinspect-ops/tls/lan.env
+ExecStartPre=/usr/bin/mkdir -p %h/.local/share/jetinspect-ops/hmi-firefox-profile
+ExecStart=/usr/bin/firefox --kiosk --new-instance --profile %h/.local/share/jetinspect-ops/hmi-firefox-profile https://${JETINSPECT_LAN_IP}:8765/hmi/
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+
+[Install]
+WantedBy=graphical-session.target

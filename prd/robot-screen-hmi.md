@@ -1,6 +1,6 @@
 # PRD: 로봇 본체 화면 HMI (체크리스트 20)
 
-- 상태: 초안 2026-12-20. 범위는 사용자 결정 2026-12-20(`prd/offline-remaining-plan-20261220.md` 결정 2): 페이지와 키오스크 서비스 파일까지
+- 상태: 2026-12-20 페이지·API·서비스 파일 구현(H1·H2 통과). 인증 방식과 서비스 등록은 결정·승인 대기. 범위는 사용자 결정 2026-12-20(`prd/offline-remaining-plan-20261220.md` 결정 2): 페이지와 키오스크 서비스 파일까지
 - TEST PLAN: `prd/robot-screen-hmi-test-plan.md`
 
 ## 목표
@@ -58,3 +58,11 @@
 - L0: `/api/hmi` 단위 시험. 항목, 데이터 오래됨, 인증 규칙, 민감 정보 없음을 확인한다.
 - Firefox 1024×600 화면 시험. 정상, 오래된 데이터, API 끊김과 복구, 임무 실행·취소, 음성 상태 변화를 확인한다.
 - 화면 캡처를 문서에 남긴다.
+
+## 구현 메모 (2026-12-20)
+- 페이지는 `/hmi/`이다(Vite 두 번째 진입점 `frontend/hmi/index.html`, `src/hmi.jsx`). 버튼은 없다.
+- `GET /api/hmi`(`backend/hmi_summary.py`)는 지금 **일반 로그인 세션**을 요구한다. 인증 결정 전이라 키오스크는 "로그인 필요"를 표시한다.
+- 카메라 미리보기와 점검 사진은 아직 넣지 않았다. 지난 임무의 이름과 결과만 보여 준다.
+- 키오스크 파일은 `tools/ops/systemd/jetinspect-hmi-kiosk.service`이다(기존 서비스 파일과 같은 폴더).
+  - **Firefox `--kiosk`**를 쓴다. 이 Jetson에는 Chromium이 없고, 설치하려면 sudo가 필요하다.
+  - Firefox에는 창 위치 옵션이 없다. DP-1을 기본 화면으로 두어야 한다.

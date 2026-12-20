@@ -326,6 +326,23 @@ def ros_status():
                 'diagnostics': None}
 
 
+@app.get('/api/hmi')
+def hmi(request: Request):
+    """Read-only robot screen summary (checklist 20, prd/robot-screen-hmi.md). / 본체 화면 요약(읽기 전용)."""
+    import hmi_summary
+    import voice_routes
+    manager = getattr(request.app.state, 'mission_manager', None)
+    try:
+        rows = [dict(r) for r in manager.list_recent(limit=5)] if manager is not None else None
+    except Exception:
+        rows = None   # mission store down -> "unknown" on screen / 임무 저장소 장애 → 미확인
+    try:
+        voice = voice_routes.robot(request).snapshot()
+    except Exception:
+        voice = None
+    return hmi_summary.summary(ros_status(), rows, voice, time.time())
+
+
 @app.get('/api/status')
 def status():
     """Report measured host status and explicitly unknown robot data. / 측정값과 미연결 로봇 상태를 표시한다."""

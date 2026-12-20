@@ -565,15 +565,15 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] Errors, Mission history — 운영 이벤트·임무 이력(키셋 페이지) (2026-12-20 정리)
 - [~] Emergency stop / mission cancel — Gazebo 임무 취소·비상 중단 있음, 실기 정지 API 없음 (2026-12-20 정리)
 
-## 20. Robot Screen UI (본체 HMI, Chromium kiosk mode)
+## 20. Robot Screen UI (본체 HMI, kiosk mode — 2026-12-20 Firefox 키오스크 파일, Chromium 미설치)
 2026-10-10 확인: 본체 디스플레이는 **1024×600(DP-1), 터치 없음** → **출력 전용 화면**. 조작(Home/Cancel/Stop, Auto/Manual)은
 게임패드·웹(13단계 관제 페이지)·음성으로. 비상정지는 화면에 의존하지 않는다. 현장 시험 모니터링은 host RViz로 해결(별도 화면 불필요).
-- [ ] Battery, Robot state, Current mission
-- [ ] Camera / 점검 결과(게이지 사진+판정값, Stack Light 상태)
-- [ ] Auto / Manual **표시**(전환은 게임패드/웹)
-- [ ] Home / Cancel / Stop **상태 표시**(입력은 게임패드/웹/음성)
-- [ ] 간단한 음성 상태 표시(듣는 중/말하는 중)
-- [ ] (데모용, 선택) 로봇 표정 화면
+- [~] Battery, Robot state, Current mission — 2026-12-20 `/hmi/` 페이지·`GET /api/hmi`(`backend/hmi_summary.py`): 배터리 전압·단계(11.0/10.0 V 표시 규칙), 진단 집계 상태와 문제 항목, 현재 임무 이름·단계·경과. 끊김 3회 뒤 모두 미확인. H1 단위 4건·H2 Firefox 1024×600 통과. 인증 방식 결정·본체 화면 확인 대기(`prd/robot-screen-hmi-test-plan.md`)
+- [ ] Camera / 점검 결과(게이지 사진+판정값, Stack Light 상태) — 2026-12-20 지난 임무 이름·결과만 표시, 사진·경광등 색은 아직
+- [~] Auto / Manual **표시**(전환은 게임패드/웹) — 2026-12-20 자동(임무 실행 중)/대기 표시. 수동(게임패드)은 신호가 없어 "미확인" 고정
+- [~] Home / Cancel / Stop **상태 표시**(입력은 게임패드/웹/음성) — 2026-12-20 복귀 중·취소 중·일시정지·지난 임무 취소·비상 중단 배너(Firefox 통과)
+- [~] 간단한 음성 상태 표시(듣는 중/말하는 중) — 2026-12-20 로봇 마이크 작업자 단계 7가지 표시(대화 내용은 응답에 넣지 않음)
+- [~] (데모용, 선택) 로봇 표정 화면 — 2026-12-20 SVG 얼굴(대기·듣기·말하기·오류)
 
 ## 21. Database (초기 MySQL → 최종 PostgreSQL + VectorDB — 2026-09-28 확정, `prd/jetinspect-m.md` 17절)
 **신뢰수준: 계획.** SQLite 단일DB안(직전 결정)은 폐기. 초기 개발은 MySQL + SQLAlchemy로 빠르게 가고,

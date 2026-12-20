@@ -110,6 +110,19 @@ if LIVE:
         return Response(svg, media_type='image/svg+xml', headers={'Cache-Control': 'no-store'})
 
 
+if os.environ.get('BROWSER_TEST_HMI_FILE'):
+    import json as _json
+
+    @app.get('/api/hmi')
+    def test_hmi():
+        """HMI body from a file the test rewrites; missing file = outage. / 시험이 바꾸는 파일, 없으면 장애."""
+        from fastapi import HTTPException
+        try:
+            return _json.loads(Path(os.environ['BROWSER_TEST_HMI_FILE']).read_text())
+        except (OSError, ValueError):
+            raise HTTPException(status_code=503) from None
+
+
 @app.get('/api/knowledge/answer')
 def test_knowledge_answer(q: str):
     """Provide synthetic document evidence for browser tests. / 브라우저 시험용 가상 문서 근거를 제공한다."""
