@@ -5,6 +5,7 @@
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -19,16 +20,24 @@ def main():
     """Run one inspection without prestarting Gazebo. / Gazebo 선행 기동 없이 점검을 한 번 실행한다."""
     # --kind inspect_gauge|inspect_valve|inspect_aisle [--scenario normal|abnormal] (prd/equipment-inspection.md I7):
     # the verdict must match the fixture scenario. 한글: 지점 점검은 판정이 모형 시나리오와 같아야 한다.
+    # --kind fetch_object [--colour red|green|blue] (prd/offline-remaining-plan-20261220.md F7): the cube must end
+    # at the user point. 한글: 물건 가져오기는 큐브가 사용자 지점에 놓였다는 결과까지 확인한다.
     args = sys.argv[1:]
-    kind, scenario = 'inspect_stack_light', None
+    kind, scenario, colour = 'inspect_stack_light', None, None
     if args[:1] == ['--kind'] and len(args) >= 2:
         kind, args = args[1], args[2:]
         if args[:1] == ['--scenario'] and len(args) >= 2:
             scenario, args = args[1], args[2:]
+        if args[:1] == ['--colour'] and len(args) >= 2:
+            colour, args = args[1], args[2:]
+    fetch = kind == 'fetch_object'
     if (args not in ([], ['--cancel-preparing'], ['--cancel-navigation'])
-            or kind not in ('inspect_stack_light', 'inspect_gauge', 'inspect_valve', 'inspect_aisle')
-            or (scenario is not None and (kind == 'inspect_stack_light' or scenario not in ('normal', 'abnormal')))):
+            or kind not in ('inspect_stack_light', 'inspect_gauge', 'inspect_valve', 'inspect_aisle', 'fetch_object')
+            or (scenario is not None and (kind in ('inspect_stack_light', 'fetch_object')
+                                          or scenario not in ('normal', 'abnormal')))
+            or (colour is not None and (not fetch or colour not in ('red', 'green', 'blue')))):
         raise ValueError('unsupported test option')
+    parameters = {'scenario': scenario} if scenario else ({'colour': colour} if colour else {})
     cancel_stage = {'--cancel-preparing': 'gazebo_preparing', '--cancel-navigation': 'gazebo_navigation'}.get(args[0] if args else '')
     with tempfile.TemporaryDirectory(prefix='auto-gazebo-test-', dir='/tmp') as folder:
         directory = Path(folder)
@@ -54,10 +63,10 @@ def main():
                         raise
                     time.sleep(.5)
             mission = request('/api/missions', {'request_id': str(uuid4()), 'mode': 'gazebo', 'kind': kind,
-                                                'parameters': {'scenario': scenario} if scenario else {}})
+                                                'parameters': parameters})
             mission_id = mission['id']
             request(f'/api/missions/{mission_id}/start', {})
-            deadline = time.monotonic() + 420
+            deadline = time.monotonic() + (1500 if fetch else 420)  # fetch ~10 min / 가져오기는 약 10분
             last = None
             cancel_sent = False
             while time.monotonic() < deadline:
@@ -81,6 +90,22 @@ def main():
                         if not cancel_sent or mission['state'] != 'canceled':
                             raise RuntimeError('preparation cancellation not confirmed')
                         return
+                    stages = [event['stage'] for event in events]
+                    if fetch:
+                        result = (mission.get('result') or {}).get('fetch') or {}
+                        if (mission['state'] != 'succeeded' or mission['reason'] != 'fetch_completed'
+                                or not {'gazebo_preparing', 'gazebo_navigation', 'gazebo_manipulation'} <= set(stages)
+                                or not (result.get('drop_err_cm') is not None and result['drop_err_cm'] <= 10)):
+                            raise RuntimeError('automatic Gazebo fetch did not succeed')
+                        # The object position must be in robot memory too (test plan F7). / 물체 위치가 기억에도 있어야 한다.
+                        with sqlite3.connect(directory / 'missions.sqlite3') as db:
+                            memory = db.execute('SELECT subject, x, y, summary FROM robot_memory WHERE mission_id=? '
+                                                "AND kind='object'", (mission_id,)).fetchall()
+                        if not memory or memory[0][0] != f'cube_{result["colour"]}' or memory[0][1] is None:
+                            raise RuntimeError(f'fetch object memory missing: {memory}')
+                        print('FETCH_OK', json.dumps(result), flush=True)
+                        print('MEMORY_OK', memory, flush=True)
+                        return
                     if (mission['state'] != 'succeeded' or mission['reason'] != 'inspection_observed' or
                             'gazebo_preparing' not in [event['stage'] for event in events] or
                             'gazebo_inspection' not in [event['stage'] for event in events]):
@@ -92,7 +117,7 @@ def main():
                         print('VERDICT_OK', json.dumps(verdict), flush=True)
                     return
                 time.sleep(2)
-            raise RuntimeError('automatic Gazebo inspection timed out')
+            raise RuntimeError(f'automatic Gazebo {kind} timed out')
         finally:
             stop(server)
             server_log.close()

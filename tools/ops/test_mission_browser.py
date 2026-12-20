@@ -108,6 +108,29 @@ def main():
                                         'diagnostics': diagnostics}), inspection['id']))
             wait_for(lambda: (body if all(value in (body := content()) for value in
                                         ('관측 진단', '수신 영상 8개', '시각 오류 2개', '시험판의 위치')) else None))
+            # FetchObject (F7): colour select -> parameters, then the result card from a real run's result (12-21).
+            # 한글: 물건 가져오기 — 큐브 색 선택이 parameters로 가고, 실제 실행 결과(12-21)로 결과 카드를 확인한다.
+            fetch_option = wait_for(lambda: element("//option[@value='fetch']"))
+            call(base + '/element/' + fetch_option + '/click', 'POST', {})
+            blue = wait_for(lambda: element("//select[@id='fetch-colour']/option[@value='blue']"))
+            call(base + '/element/' + blue + '/click', 'POST', {})
+            click('임무 생성')
+            fetch_mission = wait_for(lambda: next((item for item in call('http://127.0.0.1:18765/api/missions')['missions']
+                                                   if item['kind'] == 'fetch_object'), None))
+            assert fetch_mission['parameters'] == {'colour': 'blue'}, fetch_mission['parameters']
+            wait_for(lambda: '진행 중입니다' in content() or '확인된 결과가 없습니다.' in content())
+            steps = [{'step': s, 'state': 'ok', 'reason': ''}
+                     for s in ('nav_desk', 'align', 'detect', 'pick', 'verify', 'nav_user', 'place')]
+            fetch_result = {'colour': 'blue', 'failed_step': None, 'steps': steps, 'cube': [0.208, 0.656, 0.015],
+                            'drop_target': [0.18, 0.6], 'user': [0.4, 0.6], 'drop_err_cm': 6.32}
+            with sqlite3.connect(Path(tmp) / 'missions.db') as db:
+                db.execute("UPDATE missions SET state='running', stage='gazebo_manipulation' WHERE id=?", (fetch_mission['id'],))
+            wait_for(lambda: '팔 작업 중' in content())
+            with sqlite3.connect(Path(tmp) / 'missions.db') as db:
+                db.execute("UPDATE missions SET state='succeeded', reason='fetch_completed', result=? WHERE id=?",
+                           (json.dumps({'source': 'gazebo', 'simulated': True, 'fetch': fetch_result}), fetch_mission['id']))
+            wait_for(lambda: (body if all(value in (body := content()) for value in
+                                        ('파랑 큐브', '(0.21, 0.66) m', '6.3 cm', '기준 10 cm')) else None))
             # Upload only a generated synthetic clip to the disposable server.
             # 한글: 격리 서버에 합성 영상만 업로드한다.
             # Firefox snap has a private /tmp; use a temporary visible home directory.
@@ -133,7 +156,7 @@ def main():
             wait_for(lambda: (body if all(value in (body := content()) for value in
                                         ('실제 성능 미검증', '빨강: 켜짐', '노랑: 꺼짐', '초록: 켜짐')) else None), 40)
             assert element("//img[@alt='첫 관측 표본과 판정 영역']")
-            print('Firefox: mock lifecycle, inspection diagnostics and synthetic video review passed')
+            print('Firefox: mock lifecycle, inspection diagnostics, fetch result card and synthetic video review passed')
         finally:
             if upload_tmp:
                 upload_tmp.cleanup()
