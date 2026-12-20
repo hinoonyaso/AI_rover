@@ -608,7 +608,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] Metadata, Retrieval — 출처·신뢰 메타데이터, 조사 제거 검색(troubleshooting/064) (2026-11-28 갱신)
 - [x] Reranking 필요 여부 검토 — 2026-12-20 188문항(`docs/benchmarks/rag_eval_20261220.md`): hit@1/3/5 100/137/138, MRR 0.856, top-5 안이지만 1위 아님 27.5 %(PRD 기준 20 % 초과). 하지만 답변 두 경로 모두 상위 3문단을 쓰고 hit@3 99.3 %이므로 **도입하지 않는 것을 권장**(교차 인코더 내려받기·CPU 비용 대비 이득 작음). 대신 같은 문서 안 문단 고르기·없는 장치 질문 거부를 개선 후보로. 채택은 사용자 결정
 - [x] RAG API — `/api/knowledge/search|answer|ask`, EXAONE 우선·로컬 대체(`knowledge_routes.py`) (2026-11-28 갱신)
-- [~] 관제 UI 질의 화면(`Knowledge.jsx`, 단발 질의·출처 표시). 대화형 Chat(이전 문맥 유지)은 없음 (2026-11-28 갱신)
+- [~] 관제 UI 질의 화면(`Knowledge.jsx`, 단발 질의·출처 표시). 2026-12-20 이어서 묻기 추가: `backend/knowledge_followup.py` 규칙(지시어로 시작하거나 주제어 1개 이하면 이전 질문 하나의 주제어 최대 6개를 앞에 붙여 검색), `/api/knowledge/{search,answer,ask}?prev=`, 화면 "이전 질문에 이어서 묻기"·"새 대화". 평가 `evaluation/evaluate_followup.py`(백업 복원, 운영 색인 안 엶): 후속 16개 상위 5 출처 적중 단독 6 → 문맥 16, 대조 새 질문 4개는 문맥 미사용·4/4 유지. 세트는 규칙과 같이 만든 것이라 독립 평가 아님. 음성 대화 연계는 아직 (2026-11-28 갱신)
 
 ## 25. Robot Memory — PRD `prd/semantic-map-memory.md`(2026-12-04 초안), 로봇 동작 없음
 - [~] Mission memory, Detection memory, Object-location memory — 임무·점검 결과·통로 물체 위치는 M1로 기록. 2026-12-20 검출 요약 `detections` 테이블(YOLO `/detections`·AprilTag `/apriltag/detections`, 라벨별 개수·최고 점수, 바뀔 때·라벨마다 5초에 한 번·같으면 1분에 한 번, `/api/detections`). 실카메라 검출 기록은 운영 반영 후 확인, 검출을 기억 질의로 답하는 것은 아직

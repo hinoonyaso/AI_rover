@@ -6,6 +6,7 @@ from knowledge_archive import export_index
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field, StrictBool
 import knowledge_exaone
+from knowledge_followup import contextual_query
 from fastapi.responses import JSONResponse
 from knowledge import Knowledge
 
@@ -49,23 +50,27 @@ def chunks(offset: str | None = Query(default=None, max_length=80)):
 
 
 @router.get('/search')
-def search(q: str = Query(min_length=2, max_length=300)):
+def search(q: str = Query(min_length=2, max_length=300), prev: str | None = Query(default=None, max_length=300)):
     """Search for source passages. / 출처 문단을 검색한다."""
     try:
-        return {'results': manager().search(q)}
+        query, followup = contextual_query(q, prev)
+        return {'results': manager().search(query), 'query_used': query, 'followup': followup}
     except Exception as exc:
         return failure(exc)
 
 
 @router.get('/answer')
-def answer(q: str = Query(min_length=2, max_length=300), mode: str = Query(default='evidence', pattern='^(evidence|generated)$')):
+def answer(q: str = Query(min_length=2, max_length=300), mode: str = Query(default='evidence', pattern='^(evidence|generated)$'),
+           prev: str | None = Query(default=None, max_length=300)):
     """Generate a source-based local answer. / 출처 기반 로컬 답변을 생성한다."""
     if not _answer_lock.acquire(blocking=False):
         return JSONResponse({'error': '다른 AI 답변을 생성 중입니다'}, status_code=409)
     try:
         store = manager()
-        results = store.search(q)
-        return {'answer': store.answer(q, results, mode), 'mode': mode, 'results': results}
+        query, followup = contextual_query(q, prev)
+        results = store.search(query)
+        return {'answer': store.answer(query, results, mode), 'mode': mode, 'results': results, 'query_used': query,
+                'followup': followup}
     except Exception as exc:
         return failure(exc)
     finally:
@@ -135,7 +140,7 @@ def exaone_answer(request: ExaoneRequest):
         _answer_lock.release()
 
 
-def ask_with_fallback(q):
+def ask_with_fallback(q, prev=None):
     """EXAONE-first answer with a local evidence fallback (shared with the robot voice).
 
     Only the question and up to three retrieved excerpts are sent, and only when evidence
@@ -144,6 +149,8 @@ def ask_with_fallback(q):
     최대 세 문단을 보내며, 어떤 제공자가 답했는지와 대체 사유를 함께 반환한다.
     """
     store = manager()
+    # Follow-up questions borrow the previous question's topic words (knowledge_followup). / 후속 질문 문맥
+    q, followup = contextual_query(q, prev)
     rows = store.search(q)
     fallback = None
     if not rows:
@@ -154,20 +161,20 @@ def ask_with_fallback(q):
         try:
             response = knowledge_exaone.generate(q, rows)
             return {**response, 'mode': 'exaone', 'provider': 'exaone', 'sent': True,
-                    'fallback_reason': None, 'results': rows[:3]}
+                    'fallback_reason': None, 'results': rows[:3], 'query_used': q, 'followup': followup}
         except RuntimeError as exc:
             fallback = 'no_key' if 'API 키' in str(exc) else 'exaone_error'
     return {'answer': store.answer(q, rows, 'evidence'), 'mode': 'evidence', 'provider': 'local',
-            'sent': False, 'fallback_reason': fallback, 'results': rows}
+            'sent': False, 'fallback_reason': fallback, 'results': rows, 'query_used': q, 'followup': followup}
 
 
 @router.get('/ask')
-def ask(q: str = Query(min_length=2, max_length=300)):
+def ask(q: str = Query(min_length=2, max_length=300), prev: str | None = Query(default=None, max_length=300)):
     """Default dashboard answer: EXAONE first, local evidence fallback. / 기본 답변 경로."""
     if not _answer_lock.acquire(blocking=False):
         return JSONResponse({'error': '다른 AI 답변을 생성 중입니다'}, status_code=409)
     try:
-        return ask_with_fallback(q)
+        return ask_with_fallback(q, prev)
     except Exception as exc:
         return failure(exc)
     finally:

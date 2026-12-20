@@ -1,0 +1,22 @@
+[
+{"prev":"CH341 커널 모듈이 없어서 USB 라이다를 못 찾으면?","q":"그럼 커널 업데이트하면?","sources":["troubleshooting/012-ch341-module-missing.md"]},
+{"prev":"LiDAR ttyUSB 번호가 재부팅하면 바뀌는 이유는?","q":"그럼 대책은?","sources":["troubleshooting/012-ch341-module-missing.md"]},
+{"prev":"RPLIDAR A1을 연결하는 CH340 모듈을 어떻게 설치했어?","q":"재부팅하면 자동으로 올라와?","sources":["troubleshooting/012-ch341-module-missing.md"]},
+{"prev":"Orbbec DaBai 카메라 serial 오류의 원인은?","q":"그건 어떻게 해결했어?","sources":["troubleshooting/013-orbbec-sdk-v2-no-serial-bug.md"]},
+{"prev":"Depth 카메라 USB serial이 없으면 SDK v2가 왜 안되나요?","q":"그럼 어떤 버전을 써?","sources":["troubleshooting/013-orbbec-sdk-v2-no-serial-bug.md"]},
+{"prev":"STM32 펌웨어 hang 원인은 확정됐나요?","q":"그럼 복구는 어떻게 해?","sources":["troubleshooting/001-stm32-firmware-hang.md"]},
+{"prev":"STM32가 멈출 때 watchdog에 관한 가설은?","q":"근거는 뭐야?","sources":["troubleshooting/001-stm32-firmware-hang.md"]},
+{"prev":"STM32 hang 발생 시 IMU와 배터리 데이터는 어떻게 됐어?","q":"몇 번 일어났어?","sources":["troubleshooting/001-stm32-firmware-hang.md"]},
+{"prev":"대시보드에서 IMU 정지 자이로 바이어스를 어떻게 측정해?","q":"그 다음엔 어떻게 적용해?","sources":["prd/dashboard-sensor-calibration.md"]},
+{"prev":"체커보드를 이용한 카메라 내부 파라미터 보정 절차는?","q":"몇 장 찍어야 해?","sources":["prd/dashboard-sensor-calibration.md"]},
+{"prev":"로컬 음성 인식에는 어떤 모델을 사용해?","q":"그건 어디에 설치돼 있어?","sources":["tools/voice/README.md"]},
+{"prev":"클라우드 음성 기능으로 데이터를 보낼 때 필요한 설정은?","q":"그럼 끄려면?","sources":["tools/voice/README.md"]},
+{"prev":"Gazebo 경광등 점검을 위한 위치와 테스트 결과는?","q":"카메라 시야는 어떻게 확보했어?","sources":["prd/gazebo-stack-light-test-plan.md"]},
+{"prev":"라이다 수신이 안되면 센서 서비스를 어떻게 확인해?","q":"그럼 카메라는?","sources":["tools/ops/README.md"]},
+{"prev":"카메라 프리뷰가 오래되면 어떻게 표시해?","q":"몇 초 기준이야?","sources":["tools/ops/README.md"]},
+{"prev":"IMU 연결은 모터 명령 없이 동작하나요?","q":"그건 어떻게 확인해?","sources":["tools/ops/README.md","prd/dashboard-sensor-connection.md"]},
+{"prev":"CH341 커널 모듈이 없어서 USB 라이다를 못 찾으면?","q":"Orbbec DaBai 카메라 serial 오류의 원인은?","sources":["troubleshooting/013-orbbec-sdk-v2-no-serial-bug.md"],"control":true},
+{"prev":"STM32 펌웨어 hang 원인은 확정됐나요?","q":"로컬 음성 인식에는 어떤 모델을 사용해?","sources":["tools/voice/README.md"],"control":true},
+{"prev":"로컬 음성 인식에는 어떤 모델을 사용해?","q":"체커보드를 이용한 카메라 내부 파라미터 보정 절차는?","sources":["prd/dashboard-sensor-calibration.md"],"control":true},
+{"prev":"Gazebo 경광등 점검을 위한 위치와 테스트 결과는?","q":"STM32가 멈출 때 watchdog에 관한 가설은?","sources":["troubleshooting/001-stm32-firmware-hang.md"],"control":true}
+]

@@ -95,5 +95,16 @@ class AskFallbackTests(unittest.TestCase):
         send.assert_not_called()
 
 
+    def test_follow_up_uses_previous_question_for_search(self):
+        self.store.search.return_value = self.rows
+        with patch.object(knowledge_routes, 'manager', return_value=self.store), \
+             patch.object(knowledge_exaone, 'preferred_provider', return_value='local'):
+            result = knowledge_routes.ask_with_fallback('그럼 대책은?', 'LiDAR ttyUSB 번호가 바뀌는 이유는?')
+            self.store.search.assert_called_with('LiDAR ttyUSB 번호 바뀌 그럼 대책은?')
+            self.assertTrue(result['followup'])
+            result = knowledge_routes.ask_with_fallback('카메라 내부 보정은 어떻게 해?', 'LiDAR ttyUSB 번호가 바뀌는 이유는?')
+            self.store.search.assert_called_with('카메라 내부 보정은 어떻게 해?')
+            self.assertFalse(result['followup'])
+
 if __name__ == '__main__':
     unittest.main()
