@@ -60,8 +60,9 @@ def main():
     ap.add_argument('--place', default='workstation')
     ap.add_argument('--tag', nargs=4, type=float, default=(1.0, 1.85, 0.10, -math.pi / 2),
                     metavar=('X', 'Y', 'Z', 'YAW'), help='true tag centre and normal yaw')
-    ap.add_argument('--start', nargs=3, type=float, default=(1.0, 0.80, math.pi / 2), metavar=('X', 'Y', 'YAW'))
-    ap.add_argument('--start-spread', type=float, default=0.15, help='+- m around --start')
+    ap.add_argument('--start', nargs=3, type=float, default=(1.02, 0.37, math.pi / 2), metavar=('X', 'Y', 'YAW'),
+                    help='random start area centre (default: dashboard start point A; obstacle_0 at (1.21, 1.0))')
+    ap.add_argument('--start-spread', type=float, default=0.10, help='+- m around --start')
     ap.add_argument('--approach-spread', type=float, default=0.05, help='+- m on the Nav2 approach pose')
     ap.add_argument('--approach-yaw-spread-deg', type=float, default=8.0)
     ap.add_argument('--seed', type=int, default=16)

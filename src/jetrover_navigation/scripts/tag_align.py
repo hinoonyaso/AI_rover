@@ -242,9 +242,22 @@ def main():
                 return 1
         # Observe -> check -> approach; the last observation only checks. it = approaches done so far.
         # 한글: 관측 → 판정 → 접근. 마지막 관측은 판정만(it = 지금까지 한 접근 횟수).
+        squared = False
         for it in range(args.max_iter + 1):
             node.spin(1.0)  # settle after motion / 정지 뒤 흔들림 가라앉힘
             obs = node.observe(place['tag_id'], args.samples)
+            if (len(obs) < max(3, args.samples // 2) and it == 0 and not squared and place['approach']
+                    and not args.skip_nav):
+                # Nav2 stops loosely (xy 0.10 m, yaw 0.4 rad): 26 deg off, the tag left the view in sim. Square up on the
+                # approach pose with the precise approach once and look again.
+                # 한글: Nav2 도착이 느슨해(yaw 0.4 rad) 태그가 시야 밖일 수 있다 → 접근 자세로 정밀 접근 한 번 후 다시 본다.
+                squared = True
+                ok, err = node.send(node.precise, place['approach'], args.approach_timeout)
+                if not ok:
+                    out.update(reason='APPROACH_FAILED', detail=f'squaring on the approach pose: {err}')
+                    return 1
+                node.spin(1.0)
+                obs = node.observe(place['tag_id'], args.samples)
             if len(obs) < max(3, args.samples // 2):
                 out.update(reason='TAG_NOT_SEEN', detail=f'{len(obs)} fresh detections')
                 return 1
@@ -256,7 +269,7 @@ def main():
                 return 1
             ex, ey, eyaw = goal_error(robot, goal)
             dp, da = spread(obs)
-            out.update(iterations=it, goal=[round(v, 4) for v in goal],
+            out.update(iterations=it, squared=squared, goal=[round(v, 4) for v in goal],
                        residual={'forward_m': round(ex, 4), 'left_m': round(ey, 4),
                                  'yaw_deg': round(math.degrees(eyaw), 2)},
                        tag_spread={'pos_m': round(dp, 4), 'normal_deg': round(da, 2)}, samples=len(obs))

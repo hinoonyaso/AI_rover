@@ -9,4 +9,4 @@ places:
     tag_size_m: 0.10
     standoff_m: 0.40
     lateral_m: 0.0                              # + = robot ends left of the tag centre / 태그 중심 기준 왼쪽(+)
-    approach: {x: 1.0, y: 1.25, yaw: 1.5708}    # Nav2 coarse goal, map frame / Nav2 대략 목표(지도)
+    approach: {x: 1.0, y: 1.30, yaw: 1.5708}    # Nav2 coarse goal, map frame; tag 0.55 m ahead / Nav2 대략 목표(태그 0.55 m 앞)
