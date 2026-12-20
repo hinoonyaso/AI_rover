@@ -196,6 +196,15 @@ class JointWatch:
         moving = [t for t, q in w if max(abs(math.degrees(a - b)) for a, b in zip(q, final)) > eps_deg]
         return round((moving[-1] - t_stop) if moving else 0.0, 2)
 
+    def trace(self, t_ref, t0, t1, step=0.25):
+        """[[s from t_ref, deg x5], ...] every `step` s for the record. / 기록용 관절 궤적."""
+        out, nxt = [], t0
+        for t, q in self.window(t0, t1):
+            if t >= nxt:
+                out.append([round(t - t_ref, 2)] + [round(math.degrees(v), 1) for v in q])
+                nxt = t + step
+        return out
+
     def close(self):
         import rclpy
         self.ex.shutdown()
@@ -416,6 +425,8 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
     if stop:
         row['stop'] = {'kind': stop['kind'], 'stage': stop['stage'], 'settle_s': settle_time(stop['t']),
                        'arm_deg_1s': stop['arm_deg_1s']}
+        if JOINTS:   # whole pick stage around the stop, to see when the arm really moves / 정지 앞뒤 관절 궤적
+            row['stop']['arm_trace'] = JOINTS.trace(stop['t'], stop['t'] - 40.0, stop['t'] + 8.0)
         # the abort latch stays set in this runner only; a new runner starts clear / 비상 중단은 실행기마다 새로
     time.sleep(1.0)
     cube = model_pose(GZ_CUBE[args.colour])
