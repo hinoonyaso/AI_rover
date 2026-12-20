@@ -18,7 +18,7 @@ Cancel / timeout: the child gets SIGINT, then SIGTERM after 3 s; then every goal
 approach actions is canceled (an empty CancelGoal request = all goals), because killing the client alone leaves
 move_group executing its trajectory.
 
-  python3 tools/mission/fetch_action_servers.py [--ros-args -p use_sim_time:=true]
+  python3 tools/mission/fetch_action_servers.py [--places tag_places.yaml] [--ros-args -p use_sim_time:=true]
 
 Gazebo only: the real-robot arm is out of scope (prd/fetch-object.md) and needs per-run approval, so main() has
 no switch for it. 한글: Gazebo 전용 — 실기 팔은 범위 밖이며 매번 승인이 필요해 실행 인자로 켤 수 없다.
@@ -121,9 +121,10 @@ def parse_skill_output(skill, stdout, returncode):
     return True, '', detected, details
 
 
-def align_command(place, sim=True, python=sys.executable):
+def align_command(place, sim=True, places=None, python=sys.executable):
     """argv of the alignment step (Nav2 leg already done by the BT). / 정렬 단계 명령."""
-    return [python, '-u', str(TAG_ALIGN), '--place', place, '--skip-nav'] + (['--sim'] if sim else [])
+    return ([python, '-u', str(TAG_ALIGN), '--place', place, '--skip-nav'] + (['--sim'] if sim else [])
+            + (['--places', str(places)] if places else []))
 
 
 def parse_align_output(stdout, returncode):
@@ -192,11 +193,11 @@ def run_child(argv, should_stop, timeout_s, on_line=None, on_stop=None):
 class FetchActionServers:
     """align_to_tag + fetch_skill. / 두 액션 서버."""
 
-    def __init__(self, node, real=False, runner=run_child):
+    def __init__(self, node, real=False, runner=run_child, places=None):
         from rclpy.action import ActionServer, CancelResponse, GoalResponse
         from rclpy.callback_groups import ReentrantCallbackGroup
         from jetrover_interfaces.action import AlignToTag, FetchSkill
-        self.node, self.real, self.runner = node, real, runner
+        self.node, self.real, self.runner, self.places = node, real, runner, places
         self.AlignToTag, self.FetchSkill = AlignToTag, FetchSkill
         self.last_detection = None     # yaw of the last detect, reused by pick / 마지막 검출(집기에서 방향 재사용)
         self.busy = threading.Lock()   # one arm / base step at a time / 한 번에 한 단계
@@ -223,7 +224,7 @@ class FetchActionServers:
         timeout = goal.timeout_s or DEFAULT_TIMEOUT_S['align']
         with self.busy:
             rc, out, stopped, timed_out = self.runner(
-                align_command(goal.place, sim=not self.real), lambda: goal_handle.is_cancel_requested, timeout,
+                align_command(goal.place, sim=not self.real, places=self.places), lambda: goal_handle.is_cancel_requested, timeout,
                 on_stop=lambda: self.cancel_all(BASE_ACTIONS))
         if stopped:
             goal_handle.canceled()
@@ -307,9 +308,15 @@ def gz_cube_world(colour):
 def main():
     import rclpy
     from rclpy.executors import MultiThreadedExecutor
-    rclpy.init(args=sys.argv)
+    argv = list(sys.argv)
+    places = None
+    if '--places' in argv:
+        i = argv.index('--places')
+        places = argv[i + 1]
+        del argv[i:i + 2]
+    rclpy.init(args=argv)
     node = rclpy.create_node('fetch_action_servers')
-    FetchActionServers(node, real=False)
+    FetchActionServers(node, real=False, places=places)
     executor = MultiThreadedExecutor(num_threads=4)
     executor.add_node(node)
     try:

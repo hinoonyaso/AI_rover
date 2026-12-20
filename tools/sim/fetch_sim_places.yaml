@@ -1,0 +1,22 @@
+# FetchObject Gazebo layout for room_lap2_objects.sdf + maps/room1_slam_20261215.yaml (prd/fetch-object.md F3).
+# 한글: Gazebo FetchObject 배치(메쉬 월드). 기존 tag_places.yaml은 그대로 두고 sim 전용 값만 여기에 둔다.
+#   chosen 2026-12-20 from map clearance: desk stop (0.5, 1.30) 0.44 m and approach 0.55 m from walls/box
+#   (in-place rotation needs 0.25 m), user (0.4, 0.6) 0.62 m. The original workstation approach (1.0, 1.30) is
+#   ~0.16 m from the box corner (1.045, 1.11): the 10.5 tail trials got stuck there after a RotationShim turn.
+#   한글: 지도 여유로 고름 — 작업대 정차점 0.44 m·접근점 0.55 m, 사용자 지점 0.62 m(제자리 회전에 0.25 m 필요).
+version: 1
+places:                      # tag_align.py format / tag_align.py 형식
+  fetch_desk:
+    tag_id: 0
+    tag_size_m: 0.10
+    standoff_m: 0.40
+    lateral_m: 0.0
+    approach: {x: 0.5, y: 1.15, yaw: 1.5708}
+fetch:
+  tag: {x: 0.5, y: 1.70, z: 0.08, yaw: -1.5708}     # tag centre and face normal / 태그 중심·법선
+  stations:                                          # mission_bt_runner --station / 지점
+    desk: {x: 0.5, y: 1.15, yaw: 1.5708}
+    user: {x: 0.4, y: 0.6, yaw: 3.1416}
+  cube_ahead_m: 0.24          # cube centre ahead of the desk stop pose (0.5, 1.30) / 정차점 앞 큐브 거리
+  drop_ahead_m: 0.22          # place_at x in base_footprint / 내려놓는 위치(로봇 앞)
+  start: {x: 1.02, y: 0.37, yaw: 1.449}              # dashboard start point A / 출발점

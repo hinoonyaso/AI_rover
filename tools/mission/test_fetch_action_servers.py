@@ -47,6 +47,7 @@ class CommandTests(unittest.TestCase):
     def test_align(self):
         self.assertEqual(F.align_command('workstation', python='py')[3:],
                          ['--place', 'workstation', '--skip-nav', '--sim'])
+        self.assertEqual(F.align_command('fetch_desk', places='/p.yaml', python='py')[-2:], ['--places', '/p.yaml'])
 
 
 class ParseTests(unittest.TestCase):
