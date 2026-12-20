@@ -104,3 +104,4 @@
 - [070 mission_bt_runner 종료 멈춤](070-mission-bt-runner-exit-deadlock.md) — detach한 `std::getline(cin)` 스레드가 stdio 잠금을 쥐어 결과 출력 후 exit 데드락; poll 읽기 + join으로 해결.
 - [071 Gazebo 집기: 든 큐브가 옮기는 중 떨어짐](071-sim-grasp-slips-after-lift.md) — 큐브가 덜 들린 채 "다시 보기" 중 낙하, 손가락이 명령값까지 닫힘(mimic 침투 추정), 10-18 코드도 1/3; sim DetachableJoint 부착으로 우회(7/7, 쥐는 힘은 미시험).
 - [072 기존 Firefox 임무 시험 Gazebo 단계 실패](072-mission-browser-test-gazebo-step.md) — `test_mission_browser.py`가 Gazebo 단계에서 실패. 원인은 시험 코드: 대기 조건이 안내문 문구로 바로 통과한 경쟁 상태와, a6524d2 단계 이름 변경('경광등 점검'→'점검 중') 미반영. 시험 수정, 3/3 통과. 해결.
+- [073 태그 정렬 sim 출발점 5·10회 Nav2 시간 초과](073-tag-trial-nav2-stuck-near-goal.md) — 10회: 시험 도구가 벽과 겹친 출발점(FootprintStop 계속 정지) → 겹침 검사로 해결. 5회: 목표 옆에서 RotationShim이 로봇을 돌려 상자 옆에 갇힘(대조 실험 3/3로 확정) → 설정 수정은 승인 대기.

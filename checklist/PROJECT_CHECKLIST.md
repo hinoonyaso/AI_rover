@@ -383,6 +383,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [ ] 10.3 camera_info 확인(실기, 움직임 없음) — 태그 인쇄·부착 필요, 카메라 RGB 전부 0 문제(12-16) 먼저 확인
 - [x] 10.4 장소 표·정차 자세 — `jetrover_navigation/config/tag_places.yaml`(workstation: tag 0, 0.10 m, 정차 0.40 m, 접근 자세; sim 값), `tag_align.py`의 standoff_goal·mean_tag·goal_error, 단위시험 7개
 - [~] 10.5 Nav2 coarse approach → AprilTag fine alignment (sim 10회 ±2 cm·2°) — `tag_align.py`: Nav2 → 태그 8장 평균 → 정차 자세 → `precise_approach` → 다시 보고 허용오차 밖이면 반복(최대 3회), 실패 코드 TAG_NOT_SEEN/NAV_FAILED/APPROACH_FAILED/NOT_CONVERGED. sim 도구 `tools/sim/apriltag_fixture.py`(형상으로 만든 태그 모형), `tools/sim/tag_align_trials.py` — 2026-12-20 호스트 sim(lap2_room_box, AMCL): **정렬까지 간 회차는 전부 기준 안** — A(기본 2 cm·2°) 7/7 최대 2.00 cm·1.70°, B(정밀 접근 1 cm·1°, 태그 0.08 m) 8/8 최대 0.98 cm·0.60°. 태그 측정 오차 0.1~0.3 cm. 끝까지 간 비율 A 7/10·B 8/10 — 실패는 같은 출발점 2곳의 Nav2 접근 실패(+A 1회 태그 시야 밖). 1 cm·1°는 정렬 전용 액션 `precise_approach_fine`으로 적용(기존 2 cm·2° 액션은 그대로, bf835c6). C(기본 설정 그대로) 8/8 최대 0.90 cm·0.68°, 끝까지 8/10(실패는 같은 출발점 2곳의 Nav2 시간 초과). Nav2 시작점 실패 2곳과 실기는 남음. `docs/benchmarks/sim/apriltag_align_20261220.md`
+  - 2026-12-20 출발점 5·10회 실패 원인 확정(troubleshooting/073): 10회는 시험 도구가 벽과 겹친 출발점을 고른 탓으로, 겹침 검사를 넣어 해결. 5회는 목표 옆에서 RotationShim(1.65 rad)이 로봇을 돌려 상자 옆에 갇힌 탓으로, shim 기준 3.0 rad 대조 실험에서 3/3 성공. 설정 수정(접근점 이동 또는 shim 조정)은 승인 대기
 - [ ] 10.6 실기 정차 오차 5회(사용자 입회) / Desk·Charging marker는 작업대 뒤에
 
 ## 11. RGB-D Camera
