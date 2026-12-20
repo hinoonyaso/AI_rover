@@ -377,12 +377,13 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [ ] 9.6 실기 검증: 직선 3·상자 3, 줄자 ≤ 3 cm, 접촉 0
 - [x] 9.7 Nav2 목표 허용 오차(0.10/0.08) 재검토 → 끝나면 8.16 6.7도 닫기 — 2026-12-09 sim(S1·N45 각 3회, 정답 위치): official 12.5~13.0 cm / goal05(0.05/0.04) 7.8~8.2 cm(+1 s) / 정밀 BT 1.7~1.9 cm(+2~4 s), 18/18 성공·간격 차이 없음. 오차 ≈ 허용 오차 + 약 3 cm(추정: 경로 끝이 목표 앞) → 허용 오차만 줄여서는 5 cm 이내 불가. 미션 세션은 정밀 BT 미사용(`precise_approach:=false`). **2026-12-13 사용자 결정: 공식 허용 오차 유지, 정밀 도착 BT는 점검 지점·출발점 복귀(집기 위치는 미션 생기면)에, 단순 이동·왕복 지점은 기본 BT** → `gazebo_nav_trial.py` 구간별 선택(`--no-precise`로 끔), 순회 러너 `--nav-bt`(gtest 1 추가), 관리 세션 정밀 접근 노드 켬(fe0b92a). 호스트 관리 세션 11개(이동 1·게이지 2·밸브·통로·경광등 2·복귀 2·순회 4지점) 전부 성공, 정밀 접근 12/12 오차 1.3~1.8 cm(AMCL 기준, sim은 스캔 재위치 꺼짐)·0.5~6.9 s, 재기동 0(`docs/benchmarks/navigation/goal_tolerance_sim_20261209.md` 추가)
 
-## 10. 정밀 위치 정렬 (AprilTag + PnP + TF2) — PRD 초안 `prd/apriltag-alignment.md`(2026-10-29, 사용자 결정 4개 대기), TEST PLAN `prd/apriltag-alignment-test-plan.md`
-- [ ] AprilTag detector
-- [ ] Tag pose
-- [ ] Desk marker, Charging marker, Workstation marker
-- [ ] Nav2 coarse approach → AprilTag fine alignment
-- [ ] 정차 오차 측정
+## 10. 정밀 위치 정렬 (AprilTag + PnP + TF2) — PRD `prd/apriltag-alignment.md`(2026-12-16 결정 확정: 작업대·OpenCV aruco 36h11·±2 cm·2°·10 cm 태그), TEST PLAN `prd/apriltag-alignment-test-plan.md`
+- [x] 10.1 AprilTag detector·Tag pose — `jetrover_perception/scripts/apriltag_detector.py`: aruco 36h11 검출 → **검은 사각형 바깥 경계 직선 맞춤 모서리 보정**(cornerSubPix는 안쪽 칸에 끌려 모서리가 0.2~0.4 px 안쪽, 1 m에서 각도 1.7°) → IPPE PnP(정면 태그가 π 회전이 되지 않게 y 아래 좌표로 풀고 되돌림 — OpenCV 4.6 rvec 변환이 π 근처에서 뒤집혀 6° 어긋남) → 재투영 오차 2 px 이하만 채택. 단위시험 9개: 4배 초표본 합성 영상 0.3~1.0 m·±30°에서 위치 최대 1.1 mm·각도 최대 0.59°(기준 1 cm·1°), 흐림+잡음 σ4에서도 기준 내
+- [~] 10.2 ROS 노드·TF — TF `depth_cam_color_optical_frame → tag_<id>` + `apriltag/detections`(Detection3DArray). Jetson 실카메라로 기동 확인(부하 시험 중), sim 수신율 확인은 10.5에서
+- [ ] 10.3 camera_info 확인(실기, 움직임 없음) — 태그 인쇄·부착 필요, 카메라 RGB 전부 0 문제(12-16) 먼저 확인
+- [x] 10.4 장소 표·정차 자세 — `jetrover_navigation/config/tag_places.yaml`(workstation: tag 0, 0.10 m, 정차 0.40 m, 접근 자세; sim 값), `tag_align.py`의 standoff_goal·mean_tag·goal_error, 단위시험 7개
+- [ ] 10.5 Nav2 coarse approach → AprilTag fine alignment (sim 10회 ±2 cm·2°) — `tag_align.py`: Nav2 → 태그 8장 평균 → 정차 자세 → `precise_approach` → 다시 보고 허용오차 밖이면 반복(최대 3회), 실패 코드 TAG_NOT_SEEN/NAV_FAILED/APPROACH_FAILED/NOT_CONVERGED. sim 도구 `tools/sim/apriltag_fixture.py`(형상으로 만든 태그 모형), `tools/sim/tag_align_trials.py`
+- [ ] 10.6 실기 정차 오차 5회(사용자 입회) / Desk·Charging marker는 작업대 뒤에
 
 ## 11. RGB-D Camera
 - [x] 카메라 확인: **Orbbec DaBai DCW** (RGB `2bc5:0559`+시리얼 있음, Depth `2bc5:0659`+**시리얼 없음**, legacy OpenNI/SDK v1 장치)
@@ -651,9 +652,9 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - Docker: [ ] FastAPI container · [ ] PostgreSQL container · [ ] React build · [ ] ROS2 container 적용 여부 검토 (로봇 제어까지 Docker화는 후순위)
 
 ## 30. Edge AI 최적화 (Jetson Orin Nano 8GB)
-- [ ] YOLO PyTorch baseline → ONNX → TensorRT FP16 → (필요 시 INT8)
-- [ ] FPS, latency, peak RAM, GPU utilization, temperature, power
-- [ ] 여러 노드 동시 실행 stress (Nav2 + Camera + YOLO + MoveIt + FastAPI + DB)
+- [x] YOLO PyTorch baseline → ONNX → TensorRT FP16 → (필요 시 INT8) — 12장 Y1~Y4(2026-12-16). INT8은 FP16으로 충분해 안 함
+- [x] FPS, latency, peak RAM, GPU utilization, temperature, power — YOLO 단독 22.6 fps·16.7 ms·RSS 817 MiB·GPU 11 %·tj 54.8 °C(`docs/benchmarks/perception/yolo_20261216.md`), 동시 부하 시 VDD_IN 평균 8.48 W·최대 10.14 W
+- [~] 여러 노드 동시 실행 stress (Nav2 + Camera + YOLO + MoveIt + FastAPI + DB) — PRD `prd/jetson-stress.md`, `tools/diagnostics/stress_run.sh`(MemAvailable < 300 MiB 자동 중단). 2026-12-16 10분(L2, 모터 정지): 종료 0, MemAvailable 최소 1,498 MiB, tj 56.8 °C, IMU 49.6 Hz, 카메라 29.7 Hz 통과. **YOLO 11.3 fps로 기준 15 미달** — 노드가 영상을 11 Hz만 받음(처리 15 ms는 그대로; Python 영상 구독 3개 중 AprilTag 빼면 13.1). LiDAR /scan 0이라 Nav2 부하는 과소. `docs/benchmarks/jetson_stress_20261216.md`
 
 ## 31. 최종 시스템 통합
 "책상에서 빨간 캔 가져와" → Voice/React → LLM → Structured Mission → BehaviorTree.CPP → NavigateToDesk(Nav2) → AprilTag Align → YOLO → RGB-D → 3D XYZ → TF2 → MoveIt2 → Grasp → Verify → NavigateToUser → Deliver → DB/Web 관제에 결과 기록
