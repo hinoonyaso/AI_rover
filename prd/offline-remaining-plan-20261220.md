@@ -18,7 +18,7 @@
 | D | 20 본체 화면 | PRD. 1024×600 출력 전용 `/hmi` 페이지와 키오스크 서비스 파일 | 1024×600 Firefox 시험. 데이터 끊김·복구 표시 |
 | E | 24 RAG | 대화형 후속 질문 처리. 로컬 LLM 생성 답변 평가(결정 4) | 후속 질문 시험 세트 통과. 생성 정확도 표 |
 | F | 21 DB | documents·document_chunks 메타 표(Qdrant 색인과 일치 검사). PostgreSQL 호환 코드·시험(결정 3) | DDL·일치 시험. 같은 시험이 MySQL·SQLite·PostgreSQL에서 모두 통과 |
-| G | 31·32 통합 | Gazebo에서 점검 순회 → FetchObject → 복귀를 연속 실행 | 연속 5회 기록. 실패는 원인별로 분류 |
+| G | 31·32 통합 | Gazebo에서 점검 순회 → FetchObject → 복귀를 연속 실행 | 연속 5회 기록. 실패는 원인별로 분류 — **12-21 완료: 임무 3개 연달아(임무마다 Gazebo 새로) 5/5 성공**, `docs/benchmarks/sim/sim_chain_20261221.md` |
 
 ## 공통 규칙
 - 단계가 끝날 때마다 체크리스트와 troubleshooting을 갱신하고 커밋한다. push는 요청이 있을 때만 한다.

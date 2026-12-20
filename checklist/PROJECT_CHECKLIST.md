@@ -519,7 +519,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
     - [x] F4 단계별 1회씩 — 2026-12-20: 첫 시도는 집기 시간 초과(제한 늘림), 운반 중 depth 게이트 정지는 stow로 해결(075). F5c 5회 모두 전 단계 ok(`fetch_completed`)
     - [x] F5 끝단 5회 중 4회 이상 성공 — 2026-12-20 F5d(`Log/fetch_f5d_one`, 놓기 전 쥠·놓은 뒤 10 cm 확인 포함): **4회 연속 통과**(놓은 오차 9.93 / 3.74 / 9.15 / 5.01 cm, 회당 333~359 s) → 5회째 결과와 무관하게 4/5 이상. 5회째는 시험 도구의 gz 위치 읽기가 빈 응답을 받아 도구가 멈춰 기록 못 함 → 재시도 추가(b31e85d). 1·3회가 10 cm에 가까워 놓기 정밀도 여유는 작다. 이전 기록: 2026-12-20 F5c(precise BT) 3/5(놓은 오차 1.8/12.1/7.6/3.8/59.4 cm): detach 유실 1회, 운반 중 낙하 1회(원인 미확인)는 성공으로 잘못 보고됐다 → 놓기 전 쥠 확인·놓은 뒤 10 cm 확인 추가(ab5b198, 시험 계획 기준). 
     - [x] F6 취소·비상 중단 — 2026-12-21 호스트 sim(`Log/fetch_f6f_cancel`, `fetch_f6f_abort`): 집기 중 팔이 실제로 움직일 때(직전 1 s 관절 1.2~1.4°) 취소 → MoveIt 궤적 정지까지 0.14 s, 비상 중단 → 0.07 s, 두 번 모두 팔은 0.6 s 안에 정지(기준 2 s), 상태 canceled·aborted. 앞선 시도는 측정이 틀렸다: 고정 지연은 MoveIt 계획 중(팔 정지)에 걸렸고, gz CLI는 한 번에 약 2 s라 1 s 확인 불가 → `/joint_states`로 측정하고 팔이 움직이기 시작하면 보낸다. `ros2 topic pub` CLI로 중단을 보낸 시도는 팔이 4 s 더 움직였다(CLI 기동 지연으로 추정, 떠 있는 노드에서 보내면 0.07 s)
-    - [~] F7 대시보드 `fetch_object` 임무 — 2026-12-21: 임무 종류·큐브 색 선택·팔 작업 단계(`gazebo_manipulation`)·결과(단계별·Gazebo 큐브 위치·오차)·기억(물체 위치) 구현, 시험 9개. 관리 세션을 대시보드 작업자와 같은 SSH 명령으로 직접 실행: 처음 2회는 Cyclone 참가자 번호 부족으로 정렬 실패(troubleshooting/076) → 고친 뒤 **7단계 모두 성공, 놓은 오차 6.06 cm**. 남은 것: 대시보드 화면 배포 후 브라우저에서 생성 → 단계 표시 → 결과·기억 확인(배포는 확인 필요)
+    - [x] F7 대시보드 `fetch_object` 임무 — 2026-12-21: 임무 종류·큐브 색 선택·팔 작업 단계(`gazebo_manipulation`)·결과(단계별·Gazebo 큐브 위치·오차)·기억(물체 위치) 구현, 시험 9개. 관리 세션을 대시보드 작업자와 같은 SSH 명령으로 직접 실행: 처음 2회는 Cyclone 참가자 번호 부족으로 정렬 실패(troubleshooting/076) → 고친 뒤 **7단계 모두 성공, 놓은 오차 6.06 cm**. 12-21 대시보드 화면 배포(백업 `dist-backup-20261221-070008`)·재시작. **끝단 시험** `tools/mission/test_dashboard_auto_gazebo.py --kind fetch_object`(격리 대시보드 서버 → 실제 작업자 → 호스트 Gazebo): 준비 → 주행 → 팔 작업 → 주행 → 팔 작업 → 성공, 7단계 ok, 오차 6.32 cm, 기억에 물체 위치 저장 검사 추가. Firefox `tools/ops/test_mission_browser.py`: 큐브 색 선택 → parameters, 팔 작업 단계 표시, 결과 카드(실제 결과) 통과. G 1회차에서 기억 `cube_green (0.22, 0.63) … 5.1 cm` 확인
 - [x] Retry, Timeout, Fallback, Recovery, Cancel — B3 gtest: 주행 실패 1회 재시도 후 기록·다음 지점, nav2_timeout, stdin cancel/pause/resume, B6 취소 시험 (2026-12-20 정리)
 - [x] Emergency abort — AbortRequested 노드 + `/mission/abort`, B6 비상 중단 시험(대시보드에는 failed·emergency_abort로 전달) (2026-12-20 정리)
 
@@ -668,6 +668,8 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 ## 31. 최종 시스템 통합
 "책상에서 빨간 캔 가져와" → Voice/React → LLM → Structured Mission → BehaviorTree.CPP → NavigateToDesk(Nav2) → AprilTag Align → YOLO → RGB-D → 3D XYZ → TF2 → MoveIt2 → Grasp → Verify → NavigateToUser → Deliver → DB/Web 관제에 결과 기록
 - [ ] 전체 시나리오 통합 및 반복 시험
+  - [x] G sim 임무 연속 실행(2026-12-21, `prd/offline-remaining-plan-20261220.md` G): 대시보드 임무 관리자로 점검 순회 → 물건 가져오기 → 출발점 복귀를 임무마다 Gazebo를 새로 띄워 연달아 실행(`tools/mission/sim_chain_trials.py`, 월드·지도가 달라 사용자 결정). **5/5 회차 모두 성공**, 회차당 약 12분, 놓기 오차 3.17~8.57 cm(`docs/benchmarks/sim/sim_chain_20261221.md`)
+  - [ ] 한 월드 통합: 상자 월드에 책상·큐브·태그를 넣고 가져오기 위치를 lap2 지도 기준으로 다시 정한 뒤 태그 정렬·집기 재검증
 
 ## 32. 설비 점검·웹 관제·음성·RAG 우선 작업 (2026-11-19)
 
