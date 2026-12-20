@@ -119,6 +119,7 @@ FETCH_COLOURS = ('red', 'green', 'blue')
 FETCH_WORLD = 'room_lap2_objects.sdf'
 FETCH_MAP = 'maps/room1_slam_20261215.yaml'
 FETCH_LAYOUT = 'tools/sim/fetch_sim_places.yaml'
+FETCH_MAX_PARTICIPANTS = 60
 
 
 def workspace_paths(config):
@@ -308,6 +309,13 @@ def main():
     env = os.environ.copy()
     if not env.get('GZ_PARTITION', '').startswith('jetinspect_dashboard_'):
         raise RuntimeError('dedicated Gazebo partition required')
+    if fetch and env.get('RMW_IMPLEMENTATION') == 'rmw_cyclonedds_cpp':
+        # Cyclone with loopback-only discovery allows participant indices 0-9 by default; Gazebo + Nav2 + MoveIt +
+        # detectors + skill servers are more, and tag_align then failed "Failed to find a free participant index"
+        # (F7 2026-12-21). Applied for the whole session so every participant probes the same range.
+        # 한글: Cyclone 루프백 탐색은 기본 참가자 번호가 0~9뿐이라 물건 가져오기 세션에서 모자랐다 → 세션 전체에서 늘린다.
+        env['CYCLONEDDS_URI'] = ('<CycloneDDS><Domain><Discovery><MaxAutoParticipantIndex>' + str(FETCH_MAX_PARTICIPANTS)
+                                 + '</MaxAutoParticipantIndex></Discovery></Domain></CycloneDDS>')
     # Termination also unwinds the owned child groups instead of orphaning them.
     # 한글: 종료 신호에도 소유한 하위 프로세스 그룹을 정리한다.
     def terminate(_sig, _frame):
