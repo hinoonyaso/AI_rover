@@ -243,6 +243,10 @@ class FetchActionServers:
         else:
             result.success, result.reason, result.residual_json = parse_align_output(out, rc)
         self.node.get_logger().info(f'align {goal.place}: {result.success} {result.reason}')
+        if not result.success and result.reason in ('ALIGN_ERROR', 'NO_RESULT'):
+            # The child's own words are the only clue (F7 2026-12-21: ALIGN_ERROR with nothing logged).
+            # 한글: 하위 프로세스 출력이 유일한 단서라 끝부분을 남긴다.
+            self.node.get_logger().warn(f'align rc={rc} tail: {out[-1200:]}')
         goal_handle.succeed()
         return result
 
