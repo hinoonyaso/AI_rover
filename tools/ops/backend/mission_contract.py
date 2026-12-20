@@ -73,7 +73,7 @@ def validate_create_request(payload):
         raise ContractError('mode_unavailable')
     supported = {'simulation': ('inspection_demo',),
                  'gazebo': ('navigate_demo', 'inspect_stack_light', 'return_to_start', 'inspect_tour',
-                            *STATION_KINDS)}[payload['mode']]
+                            'fetch_object', *STATION_KINDS)}[payload['mode']]
     if payload['kind'] not in supported:
         raise ContractError('unsupported_kind')
     parameters = payload['parameters']
@@ -82,6 +82,10 @@ def validate_create_request(payload):
     allowed = ({}, {'scenario': 'normal'}, {'scenario': 'abnormal'}) if payload['kind'] in STATION_KINDS else ({},)
     if payload['kind'] == 'inspect_tour':
         allowed = ({}, *({'scenario': name} for name in TOUR_SCENARIOS))
+    # FetchObject picks one sim cube colour (prd/fetch-object.md F7); none = green (red matches the room mesh, 074).
+    # 한글: 물건 가져오기는 큐브 색을 고른다. 없으면 초록(빨강은 방 메쉬와 겹침, troubleshooting/074).
+    if payload['kind'] == 'fetch_object':
+        allowed = ({}, *({'colour': name} for name in FETCH_COLOURS))
     if not isinstance(parameters, dict) or parameters not in allowed:
         raise ContractError('invalid_parameters')
     return {'request_id': key, 'mode': payload['mode'], 'kind': payload['kind'], 'parameters': dict(parameters)}
@@ -158,6 +162,47 @@ def valid_station_inspection(kind, value):
                     and all(_finite(o[k]) for k in o) for o in objects)
             and (value['aisle'] == 'blocked') == bool(objects)
             and (value['state'] == 'normal') == (value['aisle'] == 'clear'))
+
+
+FETCH_COLOURS = ('red', 'green', 'blue')
+FETCH_STEP_STATES = ('ok', 'failed', 'canceled', 'aborted', 'skipped')
+
+
+def _finite_number(value):
+    import math
+    return type(value) in (float, int) and math.isfinite(value)
+
+
+def valid_fetch_result(value, succeeded=False):
+    """Validate a FetchObject result (prd/fetch-object.md F7): steps with their state, the Gazebo cube position,
+    the drop target and the error. A success needs the cube within 10 cm of the target.
+    한글: 물건 가져오기 결과 검증 — 단계별 상태, Gazebo 큐브 위치, 내려놓기 목표, 오차. 성공은 10 cm 이내여야 한다."""
+    keys = {'colour', 'failed_step', 'steps', 'cube', 'drop_target', 'user', 'drop_err_cm'}
+    if not isinstance(value, dict) or set(value) != keys or value['colour'] not in FETCH_COLOURS:
+        return False
+    if value['failed_step'] is not None and (not isinstance(value['failed_step'], str) or len(value['failed_step']) > 32):
+        return False
+    steps = value['steps']
+    if not isinstance(steps, list) or len(steps) > 12:
+        return False
+    for item in steps:
+        if (not isinstance(item, dict) or set(item) != {'step', 'state', 'reason'} or not isinstance(item['step'], str)
+                or not 0 < len(item['step']) <= 32 or item['state'] not in FETCH_STEP_STATES
+                or not isinstance(item['reason'], str) or len(item['reason']) > 64):
+            return False
+    cube = value['cube']
+    if cube is not None and (not isinstance(cube, list) or len(cube) != 3 or not all(map(_finite_number, cube))):
+        return False
+    for key in ('drop_target', 'user'):
+        if not isinstance(value[key], list) or len(value[key]) != 2 or not all(map(_finite_number, value[key])):
+            return False
+    err = value['drop_err_cm']
+    if err is not None and (not _finite_number(err) or err < 0):
+        return False
+    if succeeded and (cube is None or err is None or err > 10.0 or cube[2] >= 0.05
+                      or not steps or steps[-1]['state'] != 'ok'):   # a retried pick keeps its failed try
+        return False
+    return True
 
 
 def valid_tour_result(value):

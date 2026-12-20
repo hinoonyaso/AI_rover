@@ -11,7 +11,8 @@ import sqlite3
 import threading
 from uuid import uuid4
 
-from mission_contract import STATION_KINDS, valid_station_diagnostics, valid_station_inspection, valid_tour_result
+from mission_contract import (STATION_KINDS, valid_fetch_result, valid_station_diagnostics, valid_station_inspection,
+                              valid_tour_result)
 import robot_memory
 from mission_contract import ContractError, validate_create_request, validate_transition, valid_inspection_result, valid_inspection_diagnostics
 
@@ -262,7 +263,7 @@ class SimulationManager:
                             VALUES (?, ?, 'running', 'running', 'gazebo_navigation', ?, 'gazebo')''',
                          (mission_id, version, utc_now()))
 
-    MOTION_STAGES = ('gazebo_navigation', 'gazebo_returning', 'gazebo_paused')
+    MOTION_STAGES = ('gazebo_navigation', 'gazebo_returning', 'gazebo_paused', 'gazebo_manipulation')
 
     def mark_gazebo_motion(self, mission_id, stage):
         """Record a driving/paused/returning stage change reported by the trial.
@@ -277,6 +278,8 @@ class SimulationManager:
             current = self.MOTION_STAGES + (('gazebo_inspection',) if row['kind'] == 'inspect_tour' else ())
             if (row['mode'] != 'gazebo' or row['state'] != 'running' or row['stage'] == stage
                     or row['stage'] not in current):
+                return
+            if stage == 'gazebo_manipulation' and row['kind'] != 'fetch_object':   # arm steps: FetchObject only
                 return
             version = row['version'] + 1
             conn.execute('UPDATE missions SET stage=?, version=? WHERE id=?', (stage, version, mission_id))
@@ -299,7 +302,8 @@ class SimulationManager:
                             VALUES (?, ?, 'running', 'running', 'gazebo_inspection', ?, 'gazebo')''',
                          (mission_id, version, utc_now()))
 
-    def finish_gazebo(self, mission_id, outcome, reason, colors=None, diagnostics=None, inspection=None, tour=None):
+    def finish_gazebo(self, mission_id, outcome, reason, colors=None, diagnostics=None, inspection=None, tour=None,
+                      fetch=None):
         """Record a confirmed Gazebo result or interruption. / Gazebo 결과 또는 확인 불가 중단을 기록한다."""
         if outcome not in ('succeeded', 'failed', 'canceled', 'interrupted'):
             raise ContractError('invalid_outcome')
@@ -338,6 +342,15 @@ class SimulationManager:
                     result['tour'] = tour
                 elif outcome in ('canceled', 'failed', 'interrupted') and valid_tour_result(tour):
                     result = {'source': 'gazebo', 'simulated': True, 'tour': tour}   # partial / 중단 전까지
+            # FetchObject (F7): success needs the completed BT and the Gazebo drop check; others keep the steps.
+            # 한글: 물건 가져오기 — 성공은 BT 완료와 Gazebo 내려놓기 확인 둘 다, 그 밖은 단계 기록만 남긴다.
+            if row['kind'] == 'fetch_object':
+                if outcome == 'succeeded' and (reason != 'fetch_completed' or not valid_fetch_result(fetch, True)):
+                    outcome, reason, result = 'interrupted', 'fetch_result_unconfirmed', None
+                elif outcome == 'succeeded':
+                    result['fetch'] = fetch
+                elif valid_fetch_result(fetch):
+                    result = {'source': 'gazebo', 'simulated': True, 'fetch': fetch}
             return dict(self._transition(conn, row, outcome, stage=row['stage'], reason=reason, result=result, source='gazebo'))
 
     def get(self, mission_id):

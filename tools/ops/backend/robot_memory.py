@@ -17,7 +17,8 @@ STATION_KINDS = {'inspect_gauge': 'gauge_a', 'inspect_valve': 'valve_a', 'inspec
                  'inspect_stack_light': 'stack_light_a'}
 MISSION_NAMES = {'inspect_gauge': '게이지 점검', 'inspect_valve': '밸브 점검', 'inspect_aisle': '안전통로 점검',
                  'inspect_stack_light': '경광등 점검', 'navigate_demo': '시범 주행', 'return_to_start': '출발점 복귀',
-                 'inspection_demo': '모의 점검', 'inspect_tour': '점검 순회'}
+                 'inspection_demo': '모의 점검', 'inspect_tour': '점검 순회', 'fetch_object': '물건 가져오기'}
+CUBE_NAMES = {'red': '빨간', 'green': '초록', 'blue': '파란'}
 STATE_NAMES = {'succeeded': '성공', 'failed': '실패', 'canceled': '취소', 'interrupted': '중단'}
 COLOR_NAMES = {'red': '빨강', 'yellow': '노랑', 'green': '초록'}
 LAMP_STATES = {'on': '켜짐', 'off': '꺼짐', 'blinking': '깜빡임'}
@@ -58,6 +59,18 @@ def entries_for(mission_kind, mode, outcome, reason, result):
                 rows.append(_stack_light_row(item['station'], item['inspection']['colors']))
             else:
                 rows += _inspection_rows(item['inspection'])
+    # FetchObject (prd/fetch-object.md F7): where the cube ended up (Gazebo truth, map = world frame in this sim).
+    # 한글: 물건 가져오기 — 큐브가 놓인 자리(Gazebo 정답, 이 sim은 지도와 월드 좌표가 같다).
+    fetch = result.get('fetch')
+    if isinstance(fetch, dict) and isinstance(fetch.get('cube'), list):
+        x, y, z = fetch['cube']
+        name = f'{CUBE_NAMES.get(fetch.get("colour"), "")} 큐브'.strip()
+        where = '사용자 지점에 내려놓음' if outcome == 'succeeded' else ('바닥' if z < 0.05 else f'높이 {z:.2f} m')
+        rows.append(_entry('object', f'cube_{fetch.get("colour")}', outcome,
+                           f'{name} ({x:.2f}, {y:.2f}) {where}'
+                           + (f', 목표와 {fetch["drop_err_cm"]:.1f} cm' if fetch.get('drop_err_cm') is not None else ''),
+                           {'colour': fetch.get('colour'), 'z': z, 'drop_err_cm': fetch.get('drop_err_cm'),
+                            'failed_step': fetch.get('failed_step')}, x=x, y=y))
     return rows
 
 

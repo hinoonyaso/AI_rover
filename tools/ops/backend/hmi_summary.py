@@ -25,7 +25,7 @@ def _epoch(value):
 ACTIVE = ('created', 'queued', 'running', 'cancel_requested')
 TERMINAL = ('succeeded', 'failed', 'canceled', 'interrupted')
 MISSION_NAMES = {'navigate_demo': '주행 시험', 'inspect_stack_light': '경광등 점검', 'return_to_start': '출발점 복귀',
-                 'inspect_tour': '점검 순회', 'inspect_gauge': '게이지 점검', 'inspect_valve': '밸브 점검',
+                 'inspect_tour': '점검 순회', 'fetch_object': '물건 가져오기', 'inspect_gauge': '게이지 점검', 'inspect_valve': '밸브 점검',
                  'inspect_aisle': '통로 점검', 'fetch_object': '물건 가져오기'}
 VOICE_STAGES = ('waiting_wake', 'recording', 'transcribing', 'answering', 'speaking', 'off', 'error')
 

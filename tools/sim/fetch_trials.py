@@ -278,6 +278,9 @@ def main():
                     help='s after the stage starts; then waits until the arm moves (needs /joint_states)')
     ap.add_argument('--success-cm', type=float, default=10.0)
     ap.add_argument('--out', default=None)
+    ap.add_argument('--managed', action='store_true',
+                    help='F7 dashboard session: one mission, pass MISSION_* lines through, stdin cancel/pause/resume, '
+                         'print MISSION_RESULT with the Gazebo drop check')
     args = ap.parse_args()
     global JOINTS
     if args.cancel_at or args.abort_at:
@@ -315,9 +318,15 @@ def main():
                               'precise_approach_fine'], 120)
         print('FETCH_READY ' + json.dumps({'actions': ready, 'rtf': rtf()}), flush=True)
         if not ready:
+            if args.managed:
+                print('MISSION_RESULT ' + json.dumps({'state': 'interrupted', 'reason': 'gazebo_start_failed'}), flush=True)
             return 1
         if args.check_only:
             return check_only(args, desk_stop, rng, layout)
+        if args.managed:
+            row = run_trial(1, args, rng, layout, start, desk, user, desk_stop, drop, sim)
+            print('MISSION_RESULT ' + json.dumps(managed_result(row, user, drop)), flush=True)
+            return 0
 
         for n in range(1, args.trials + 1):
             row = run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim)
@@ -376,6 +385,47 @@ def check_only(args, desk_stop, rng, layout):
     return 0 if report['tag_seen'] and line else 1
 
 
+def forward_stdin(proc):
+    """Managed session: pass pause/resume through, anything else or EOF is one cancel.
+    한글: 관리 세션 입력 — 일시정지·재개는 그대로, 그 밖의 입력이나 EOF는 취소 한 번."""
+    for line in sys.stdin:
+        command = line.strip() if line.strip() in ('pause', 'resume') else 'cancel'
+        try:
+            proc.stdin.write(command + '\n')
+            proc.stdin.flush()
+        except (BrokenPipeError, OSError, ValueError):
+            return
+        if command == 'cancel':
+            return
+    try:
+        proc.stdin.write('cancel\n')
+        proc.stdin.flush()
+    except (BrokenPipeError, OSError, ValueError):
+        pass
+
+
+def managed_result(row, user, drop):
+    """MISSION_RESULT for the dashboard from one trial row (prd/fetch-object.md F7).
+    A success needs the Gazebo check too: the cube on the floor within --success-cm of the drop spot.
+    한글: 대시보드용 결과. 성공은 Gazebo 확인(바닥, 내려놓기 지점 10 cm 이내)까지 통과해야 한다."""
+    result = dict(row.get('result') or {})
+    state = result.get('state')
+    if state == 'aborted':
+        state, result['reason'] = 'failed', 'emergency_abort'   # no 'aborted' in the dashboard contract / 계약에 없음
+    if state not in ('succeeded', 'failed', 'canceled'):
+        state, result['reason'] = 'interrupted', 'fetch_result_unconfirmed'
+    if state == 'succeeded' and not row.get('pass'):
+        state, result['reason'] = 'failed', 'fetch_place_unconfirmed'
+    end = row.get('cube_end')
+    fetch = {'colour': row.get('colour'), 'failed_step': result.get('failed_step'),
+             'steps': [{'step': s.get('step'), 'state': s.get('state'), 'reason': s.get('reason') or ''}
+                       for s in (result.get('steps') or [])][:12],
+             'cube': end, 'drop_target': [round(drop[0], 3), round(drop[1], 3)], 'user': [user[0], user[1]],
+             'drop_err_cm': row.get('drop_err_cm')}
+    return {'state': state, 'reason': result.get('reason') or ('fetch_completed' if state == 'succeeded' else 'unknown'),
+            'fetch': fetch}
+
+
 def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
     cx, cy, cyaw = place_cube(args, rng, layout, desk_stop)
     set_pose('jetrover', start[0], start[1], 0.01, start[2])
@@ -412,8 +462,12 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
     stages, result, stop = [], {}, {}
     timer = threading.Timer(args.trial_timeout, lambda: proc.stdin.write('cancel\n') or proc.stdin.flush())
     timer.start()
+    if args.managed:
+        threading.Thread(target=forward_stdin, args=(proc,), daemon=True).start()
     try:
         for line in proc.stdout:
+            if args.managed and line.startswith('MISSION_') and not line.startswith('MISSION_RESULT '):
+                print(line.rstrip('\n'), flush=True)     # stages / BT node for the dashboard / 대시보드로 전달
             parsed = parse_runner_line(line)
             if not parsed:
                 continue

@@ -26,13 +26,17 @@ DEBUG_DIR = os.environ.get('JETINSPECT_INSPECTION_DEBUG_DIR', '')   # host path 
 
 
 STATION_KINDS = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
-KINDS = ('navigate_demo', 'inspect_stack_light', 'return_to_start', 'inspect_tour', *STATION_KINDS)
+KINDS = ('navigate_demo', 'inspect_stack_light', 'return_to_start', 'inspect_tour', 'fetch_object', *STATION_KINDS)
 TOUR_SCENARIOS = ('normal', 'abnormal', 'unreachable')   # prd/mission-bt.md B6 / 순회 프리셋
+FETCH_COLOURS = ('red', 'green', 'blue')                 # prd/fetch-object.md F7 / 큐브 색
+# FetchObject arm steps shown as one dashboard stage. / 물건 가져오기 팔 작업 단계
+FETCH_ARM_STAGES = (b'fetch_align', b'fetch_detect', b'fetch_pick', b'fetch_verify', b'fetch_place')
 
 
 def remote_command(kind, scenario=None):
     """SSH argv that runs the managed session on the Gazebo host. / 호스트에서 관리 세션을 실행하는 SSH 명령."""
-    valid = (('normal', 'abnormal') if kind in STATION_KINDS else TOUR_SCENARIOS if kind == 'inspect_tour' else ())
+    valid = (('normal', 'abnormal') if kind in STATION_KINDS else TOUR_SCENARIOS if kind == 'inspect_tour'
+             else FETCH_COLOURS if kind == 'fetch_object' else ())
     if kind not in KINDS or (scenario is not None and scenario not in valid):
         raise ValueError('unsupported kind')
     suffix = f' {scenario}' if scenario else ''
@@ -155,7 +159,7 @@ class GazeboWorker:
             try:
                 self.manager.finish_gazebo(self.mission_id, result['state'], result['reason'],
                                            result.get('colors'), result.get('diagnostics'), result.get('inspection'),
-                                           result.get('tour'))
+                                           result.get('tour'), fetch=result.get('fetch'))
             except ContractError as error:
                 if error.code != 'stale_result':
                     raise
@@ -181,9 +185,13 @@ class GazeboWorker:
             except (TypeError, ValueError):
                 parameters = {}
             self.scenario = parameters.get('scenario') if self.kind in (*STATION_KINDS, 'inspect_tour') else None
-            if self.kind == 'inspect_tour' and not self.auto_start:
-                # The tour needs the managed session (BT runner + inspection server). / 순회는 관리 세션 필요.
-                self.manager.finish_gazebo(self.mission_id, 'interrupted', 'tour_requires_managed_session')
+            if self.kind == 'fetch_object':
+                self.scenario = parameters.get('colour', 'green')
+            if self.kind in ('inspect_tour', 'fetch_object') and not self.auto_start:
+                # The tour / fetch need the managed session (BT runner + skill servers). / 순회·가져오기는 관리 세션 필요.
+                self.manager.finish_gazebo(self.mission_id, 'interrupted',
+                                           'tour_requires_managed_session' if self.kind == 'inspect_tour'
+                                           else 'fetch_requires_managed_session')
                 self.mission_id = None
                 return
             self.read_offset = 0
@@ -234,6 +242,12 @@ class GazeboWorker:
                     self.manager.mark_gazebo_inspection(self.mission_id)
                 elif line == b'MISSION_STAGE tour_paused':
                     self.manager.mark_gazebo_motion(self.mission_id, 'gazebo_paused')
+                # FetchObject (BT runner via fetch_trials --managed): driving legs and arm steps (F7).
+                # 한글: 물건 가져오기 — 주행 구간과 팔 작업 단계.
+                elif line.startswith(b'MISSION_STAGE fetch_navigation'):
+                    self.manager.mark_gazebo_motion(self.mission_id, 'gazebo_navigation')
+                elif line.startswith(b'MISSION_STAGE fetch_') and line[len(b'MISSION_STAGE '):].split(b' ')[0] in FETCH_ARM_STAGES:
+                    self.manager.mark_gazebo_motion(self.mission_id, 'gazebo_manipulation')
             self.read_offset += complete + 1
             if len(chunk) < 65536:
                 break
@@ -265,7 +279,8 @@ class GazeboWorker:
                                'colors': result.get('colors'), 'diagnostics': result.get('diagnostics'),
                                'inspection': result.get('inspection'),
                                'tour': ({k: result.get(k) for k in ('stations', 'judged', 'failed')}
-                                        if 'stations' in result else None)}
+                                        if 'stations' in result else None),
+                               'fetch': result.get('fetch') if isinstance(result.get('fetch'), dict) else None}
         # Retain the result until it is persisted; a transient DB failure must not lose it.
         # 한글: 일시적 DB 오류로 결과가 유실되지 않도록 저장될 때까지 보관한다.
         self.tick()

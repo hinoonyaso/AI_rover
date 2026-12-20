@@ -111,6 +111,14 @@ INSPECT_NAV_PARAMS = 'tools/nav/ab_params/nav2_params_sim_inspect.yaml'
 # Clear spawn for return missions; must match gazebo_nav_trial.py RETURN_START (troubleshooting/065).
 # 한글: 복귀 임무용 여유 있는 시작점. gazebo_nav_trial.py RETURN_START와 같아야 한다.
 RETURN_SPAWN = (1.30, 0.40, 1.45)
+# FetchObject (prd/fetch-object.md F7): the F5/F6-validated sim setup — mesh world with the cubes, its own SLAM map,
+# MoveIt arm and sim grasp attach, default Nav2 parameters. fetch_trials.py --managed places the tag and the cube,
+# starts move_group, detectors and the skill servers, and runs the BT once.
+# 한글: 물건 가져오기는 F5·F6에서 검증한 sim 구성(큐브 있는 메쉬 월드·그 지도·MoveIt·sim 부착·기본 Nav2 설정)을 그대로 쓴다.
+FETCH_COLOURS = ('red', 'green', 'blue')
+FETCH_WORLD = 'room_lap2_objects.sdf'
+FETCH_MAP = 'maps/room1_slam_20261215.yaml'
+FETCH_LAYOUT = 'tools/sim/fetch_sim_places.yaml'
 
 
 def workspace_paths(config):
@@ -289,12 +297,14 @@ def main():
     station_kinds = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
     # inspect_tour takes a preset: normal / abnormal / unreachable (prd/mission-bt.md B6). / 순회 프리셋.
     if (len(sys.argv) not in (2, 3) or sys.argv[1] not in ('navigate_demo', 'inspect_stack_light', 'return_to_start',
-                                                           'inspect_tour', *station_kinds)
+                                                           'inspect_tour', 'fetch_object', *station_kinds)
             or (len(sys.argv) == 3 and not (sys.argv[1] in station_kinds and sys.argv[2] in ('normal', 'abnormal')
-                                            or sys.argv[1] == 'inspect_tour' and sys.argv[2] in TOUR_PRESETS))):
+                                            or sys.argv[1] == 'inspect_tour' and sys.argv[2] in TOUR_PRESETS
+                                            or sys.argv[1] == 'fetch_object' and sys.argv[2] in FETCH_COLOURS))):
         raise ValueError('unsupported simulated mission')
     tour = sys.argv[1] == 'inspect_tour'
-    scenario = sys.argv[2] if len(sys.argv) == 3 else 'normal'
+    fetch = sys.argv[1] == 'fetch_object'
+    scenario = sys.argv[2] if len(sys.argv) == 3 else ('green' if fetch else 'normal')
     env = os.environ.copy()
     if not env.get('GZ_PARTITION', '').startswith('jetinspect_dashboard_'):
         raise RuntimeError('dedicated Gazebo partition required')
@@ -320,6 +330,10 @@ def main():
                 # planning from the start fail intermittently (troubleshooting/065).
                 # 한글: 모든 대시보드 임무는 여유 있는 시작점에서 출발한다(벽 옆 기본값은 간헐적으로 경로 실패).
                 spawn = [f'x:={RETURN_SPAWN[0]}', f'y:={RETURN_SPAWN[1]}', f'yaw:={RETURN_SPAWN[2]}']
+                if fetch:
+                    start = yaml.safe_load((ROOT / FETCH_LAYOUT).read_text())['fetch']['start']
+                    spawn = [f'x:={start["x"]}', f'y:={start["y"]}', f'yaw:={start["yaw"]}', f'world:={FETCH_WORLD}',
+                             'arm_mode:=moveit', 'grasp_attach:=true']
                 gazebo = subprocess.Popen(['ros2', 'launch', 'jetrover_gazebo', 'sim.launch.py', 'gui:=false', 'depth_obstacles:=true', *spawn],
                                           cwd=ROOT, env=env, stdout=gzlog, stderr=subprocess.STDOUT, start_new_session=True)
                 wait_log(directory / 'gazebo.log', 'Configured and activated mecanum_drive_controller', gazebo, 100)
@@ -344,6 +358,9 @@ def main():
                 # (checklist 9.7, user decision 2026-12-13). 한글: 정밀 접근 노드를 띄운다(점검 지점·복귀는 정밀 도착 BT).
                 nav_command = ['ros2', 'launch', 'jetrover_navigation', 'nav2.launch.py', 'use_sim_time:=true',
                                f'params_file:={nav_params}']
+                if fetch:   # F5/F6 setup: default parameters, the mesh world's map, start pose from the trial driver
+                    nav_command = ['ros2', 'launch', 'jetrover_navigation', 'nav2.launch.py', 'use_sim_time:=true',
+                                   f'map:={ROOT / FETCH_MAP}', 'auto_localize:=false']
                 nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
                                        start_new_session=True)
                 # Fast DDS sometimes drops a lifecycle change_state response ("failed to send response ... client will
@@ -390,6 +407,10 @@ def main():
                     args.append('--return')
                 else:
                     args.append('--clear-start')
+                if fetch:
+                    args = ['/usr/bin/python3', str(ROOT / 'tools/sim/fetch_trials.py'), '--managed', '--amcl',
+                            '--colour', scenario]
+                    env['LOGDIR'] = str(directory)      # helper logs kept with the session logs / 보조 노드 로그도 세션 로그로
                 if tour:
                     args = [str(ROOT / 'install/jetrover_mission/lib/jetrover_mission/mission_bt_runner')]
                     for sid, x, y, yaw in stations:
@@ -401,7 +422,7 @@ def main():
                 # (checklist 19). Its stdout is ours; each line is one write below PIPE_BUF.
                 # 한글: 대시보드 지도용 전역 경로. 순회 BT 실행기는 위치를 출력하지 않아 중계 노드가 대신한다.
                 relay = subprocess.Popen(['/usr/bin/python3', str(ROOT / 'tools/mission/mission_view_relay.py'),
-                                          *(['--pose'] if tour else [])],
+                                          *(['--pose'] if tour or fetch else [])],
                                          cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stderr=setup, start_new_session=True)
                 trial = subprocess.Popen(args, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, start_new_session=True)
@@ -436,7 +457,7 @@ def main():
                                 print(line.decode(errors='replace'), flush=True)
                 if not isinstance(result, dict):
                     raise RuntimeError('gazebo_result_unconfirmed')
-                if tour and result.get('state') == 'aborted':
+                if (tour or fetch) and result.get('state') == 'aborted':
                     # The dashboard contract has no "aborted": an emergency abort is a failed mission (reason kept).
                     # 한글: 대시보드 계약에 aborted가 없으므로 비상 중단은 실패(사유 emergency_abort 유지)로 넘긴다.
                     result['state'] = 'failed'
