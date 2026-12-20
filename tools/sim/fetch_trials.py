@@ -250,8 +250,11 @@ def check_only(args, desk_stop, rng, layout):
                           '--gripper', 'sim', '--attach', '--detect-only'], capture_output=True, text=True,
                          timeout=180, cwd=str(ROOT))
     line = next((ln for ln in det.stdout.splitlines() if ln.startswith('DETECTED ')), None)
+    robot, cube = model_pose('jetrover'), model_pose(GZ_CUBE[args.colour])
     report = {'tag_seen': bool(tag_seen) and tag_seen != '[]', 'cube': json.loads(line[9:]) if line else None,
-              'detect_rc': det.returncode, 'rtf': rtf()}
+              'detect_rc': det.returncode, 'rtf': rtf(),
+              'truth': {'robot': [round(v, 3) for v in robot[:2]] + [round(math.degrees(robot[3]), 1)],
+                        'cube': [round(v, 3) for v in cube[:3]], 'desk_stop': [round(v, 3) for v in desk_stop[:2]]}}
     print('FETCH_CHECK ' + json.dumps(report), flush=True)
     if not line:
         print(det.stdout[-1500:], det.stderr[-800:], flush=True)
@@ -269,7 +272,21 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
     time.sleep(3)
     argv = ['ros2', 'run', 'jetrover_mission', 'mission_bt_runner', '--mission', 'fetch', *station_arg('desk', desk),
             *station_arg('user', user), '--place', 'fetch_desk', '--colour', args.colour, *sim]
+    placed = model_pose(GZ_CUBE[args.colour])
     t0 = time.monotonic()
+    # Gazebo truth every 2 s (robot x, y, yaw deg; cube x, y, z) for diagnosis. / 2 s마다 정답 위치 기록
+    trace, tracing = [], threading.Event()
+
+    def sample():
+        while not tracing.wait(2.0):
+            try:
+                r, c = model_pose('jetrover'), model_pose(GZ_CUBE[args.colour])
+                trace.append([round(time.monotonic() - t0, 1), round(r[0], 3), round(r[1], 3),
+                              round(math.degrees(r[3]), 1), round(c[0], 3), round(c[1], 3), round(c[2], 3)])
+            except Exception:  # noqa: BLE001 - diagnosis only / 진단용
+                pass
+    sampler = threading.Thread(target=sample, daemon=True)
+    sampler.start()
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                             start_new_session=True, cwd=str(ROOT))
     stages, result, stop = [], {}, {}
@@ -298,9 +315,11 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
         proc.wait(30)
     finally:
         timer.cancel()
+        tracing.set()
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGINT)
     row = {'trial': n, 'colour': args.colour, 'cube_start': [round(cx, 3), round(cy, 3), round(math.degrees(cyaw), 1)],
+           'cube_placed_truth': [round(v, 3) for v in placed[:3]], 'trace': trace,
            'wall_s': round(time.monotonic() - t0, 1), 'stages': stages, 'result': result}
     if stop:
         row['stop'] = {'kind': stop['kind'], 'stage': stop['stage'], 'settle_s': settle_time(stop['t'])}
