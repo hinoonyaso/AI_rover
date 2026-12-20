@@ -1,11 +1,12 @@
 # Robot screen kiosk (checklist 20, prd/robot-screen-hmi.md). FILE ONLY: not installed or enabled (user decision 2,
 # 2026-12-20 — registering and auto-start need a separate approval).
 # Firefox, not Chromium: Chromium is not installed on this Jetson and needs sudo; Firefox has --kiosk.
-# Before use: (1) choose the /api/hmi authentication (PRD "결정할 것"; until then the page shows "로그인 필요"),
+# Auth: GET /api/hmi needs no login from the robot itself (decision (a) 2026-12-20, access_control.robot_self).
+# Before use: (1) run it on the robot (other PCs still need a login),
 # (2) trust the dashboard certificate in the kiosk profile, (3) make DP-1 the primary display (Firefox has no
 # window-position flag; GNOME opens it on the primary monitor).
 # 한글: 본체 화면 키오스크. 파일만 두며 등록·자동 시작은 따로 승인받는다. Chromium이 없어 Firefox --kiosk를 쓴다.
-# 쓰기 전에 인증 방식 결정, 키오스크 프로필의 인증서 신뢰, DP-1을 기본 화면으로 설정.
+# 인증: 로봇 자신에서 온 GET /api/hmi는 로그인 없이 허용(결정 (a)). 쓰기 전에 인증서 신뢰, DP-1을 기본 화면으로 설정.
 [Unit]
 Description=JetInspect robot screen kiosk (/hmi/, 1024x600, output only)
 After=graphical-session.target jetinspect-dashboard.service

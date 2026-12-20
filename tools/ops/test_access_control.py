@@ -44,6 +44,22 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
                 with self.subTest(changes=changes):
                     self.assertEqual((await auth.access_guard(req(**changes), allowed)).status_code, 403)
 
+    async def test_hmi_without_login_only_from_the_robot_itself(self):
+        async def allowed(req):
+            return JSONResponse({'ok': True})
+        env = {'JETINSPECT_LAN_IP': '172.30.1.82', 'JETINSPECT_LAN_CIDR': '172.30.1.0/24'}
+        with patch.dict(os.environ, env):
+            def req(method='GET', path='/api/hmi', peer='172.30.1.82'):
+                return request(method, path, host='172.30.1.82:8765', scheme='https', peer=peer,
+                               origin='https://172.30.1.82:8765')
+            self.assertEqual((await auth.access_guard(req(), allowed)).status_code, 200)        # robot LAN address
+            self.assertEqual((await auth.access_guard(req(peer='127.0.0.1'), allowed)).status_code, 200)   # loopback
+            self.assertEqual((await auth.access_guard(req(peer='172.30.1.40'), allowed)).status_code, 401)  # other PC
+            self.assertEqual((await auth.access_guard(req(path='/api/status'), allowed)).status_code, 401)  # other path
+            self.assertEqual((await auth.access_guard(req(path='/api/hmi/x'), allowed)).status_code, 401)
+            self.assertEqual((await auth.access_guard(req(method='POST'), allowed)).status_code, 401)
+            self.assertEqual((await auth.access_guard(req(peer='172.30.2.82'), allowed)).status_code, 403)  # off-LAN
+
     async def test_login_roles_origin_and_logout(self):
         salt = 'ab' * 16
         users = {role: {'role': role, 'salt': salt, 'hash': auth.password_hash('example-password', salt)}

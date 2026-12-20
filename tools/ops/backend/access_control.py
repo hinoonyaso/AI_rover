@@ -1,6 +1,7 @@
 """Local dashboard sessions and role checks. / 로컬 대시보드 세션 및 권한 검사."""
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import tempfile
@@ -62,6 +63,25 @@ def websocket_role(websocket):
     return session_role(websocket)
 
 
+HMI_PATH = '/api/hmi'
+
+
+def robot_self(request):
+    """True when the TCP peer is the robot itself: loopback or its own LAN address.
+
+    Robot screen kiosk authentication, user decision (a) 2026-12-20 (prd/robot-screen-hmi.md). The kiosk browser runs
+    on the robot and cannot log in; /api/hmi is a read-only summary without secrets. uvicorn runs with
+    --no-proxy-headers, so the peer is the real TCP source.
+    한글: 요청 출발지가 로봇 자신(루프백 또는 로봇의 LAN 주소)이면 True. 본체 화면 키오스크 인증 결정 (a).
+    """
+    try:
+        peer = ipaddress.ip_address(request.client.host)
+    except (AttributeError, TypeError, ValueError):
+        return False
+    own = os.environ.get('JETINSPECT_LAN_IP')
+    return peer.is_loopback or (bool(own) and peer == ipaddress.ip_address(own))
+
+
 async def access_guard(request, call_next):
     """Enforce loopback, authentication, and operator-only writes.
 
@@ -73,6 +93,9 @@ async def access_guard(request, call_next):
         if not same_origin(request):
             return JSONResponse({'error': 'origin_denied'}, status_code=403)
     path = request.url.path
+    # Only this read-only path, only GET/HEAD, only from the robot itself. / 이 읽기 경로만, 로봇 자신에서만
+    if path == HMI_PATH and request.method in ('GET', 'HEAD') and robot_self(request):
+        return await call_next(request)
     if path.startswith('/api/') and path not in ('/api/session/login', '/api/session'):
         role = session_role(request)
         if not role:

@@ -568,7 +568,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 ## 20. Robot Screen UI (본체 HMI, kiosk mode — 2026-12-20 Firefox 키오스크 파일, Chromium 미설치)
 2026-10-10 확인: 본체 디스플레이는 **1024×600(DP-1), 터치 없음** → **출력 전용 화면**. 조작(Home/Cancel/Stop, Auto/Manual)은
 게임패드·웹(13단계 관제 페이지)·음성으로. 비상정지는 화면에 의존하지 않는다. 현장 시험 모니터링은 host RViz로 해결(별도 화면 불필요).
-- [~] Battery, Robot state, Current mission — 2026-12-20 `/hmi/` 페이지·`GET /api/hmi`(`backend/hmi_summary.py`): 배터리 전압·단계(11.0/10.0 V 표시 규칙), 진단 집계 상태와 문제 항목, 현재 임무 이름·단계·경과. 끊김 3회 뒤 모두 미확인. H1 단위 4건·H2 Firefox 1024×600 통과. 인증 방식 결정·본체 화면 확인 대기(`prd/robot-screen-hmi-test-plan.md`)
+- [~] Battery, Robot state, Current mission — 2026-12-20 `/hmi/` 페이지·`GET /api/hmi`(`backend/hmi_summary.py`): 배터리 전압·단계(11.0/10.0 V 표시 규칙), 진단 집계 상태와 문제 항목, 현재 임무 이름·단계·경과. 끊김 3회 뒤 모두 미확인. H1 단위 4건·H2 Firefox 1024×600 통과. 인증은 결정 (a): 로봇 자신에서 온 `GET /api/hmi`만 로그인 없이 허용(시험 통과). 본체 화면 확인은 대시보드 반영·서비스 등록 승인 뒤(`prd/robot-screen-hmi-test-plan.md`)
 - [ ] Camera / 점검 결과(게이지 사진+판정값, Stack Light 상태) — 2026-12-20 지난 임무 이름·결과만 표시, 사진·경광등 색은 아직
 - [~] Auto / Manual **표시**(전환은 게임패드/웹) — 2026-12-20 자동(임무 실행 중)/대기 표시. 수동(게임패드)은 신호가 없어 "미확인" 고정
 - [~] Home / Cancel / Stop **상태 표시**(입력은 게임패드/웹/음성) — 2026-12-20 복귀 중·취소 중·일시정지·지난 임무 취소·비상 중단 배너(Firefox 통과)

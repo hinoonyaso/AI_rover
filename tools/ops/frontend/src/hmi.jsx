@@ -52,7 +52,7 @@ function Hmi() {
   const mission = d?.mission;
   return <div className="hmi">
     <header><b>JetInspect-M</b><span className={`mode ${modeClass}`} data-testid="hmi-mode">{mode}</span><time>{clock.toLocaleTimeString('ko-KR', {hour: '2-digit', minute: '2-digit'})}</time></header>
-    {lost && <div className="banner bad" role="alert" data-testid="hmi-lost">{login ? '로그인 필요 — 본체 화면 인증 방식 결정 전' : '관제 서버 연결 끊김 — 값 미확인'}</div>}
+    {lost && <div className="banner bad" role="alert" data-testid="hmi-lost">{login ? '로그인 필요 — 로그인 없이는 로봇 본체에서만 표시됩니다' : '관제 서버 연결 끊김 — 값 미확인'}</div>}
     {d && MOTION[d.motion] && <div className="banner warn" data-testid="hmi-motion">{MOTION[d.motion]}</div>}
     <main>
       <section className="tile wide"><h2>현재 임무</h2>{mission ? <><p className="big">{mission.name}</p><p>{STATES[mission.state] || mission.state} · {stageLabel(mission.stage)}{mission.elapsed_s != null ? ` · ${Math.floor(mission.elapsed_s / 60)}분 ${Math.round(mission.elapsed_s % 60)}초` : ''}{mission.mode === 'gazebo' ? ' · 시뮬레이션' : ''}</p></> : <p className="big muted" data-testid="hmi-no-mission">{d ? (d.missions_available ? '실행 중인 임무 없음' : '임무 기록 미확인') : '미확인'}</p>}
