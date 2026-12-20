@@ -69,6 +69,8 @@ def main():
     ap.add_argument('--amcl', action='store_true',
                     help='AMCL localization (sim_avoid_run GTLOC=0): send the teleported pose as /initialpose')
     ap.add_argument('--align-args', default='', help='extra tag_align.py arguments')
+    ap.add_argument('--align-pos-tol', type=float, default=None, help='tag_align --pos-tol (m)')
+    ap.add_argument('--align-yaw-tol-deg', type=float, default=None, help='tag_align --yaw-tol-deg')
     ap.add_argument('--out', default=None, help='JSON lines file')
     args = ap.parse_args()
 
@@ -108,7 +110,10 @@ def main():
             t0 = time.time()
             p = subprocess.run([sys.executable, str(ROOT / 'src/jetrover_navigation/scripts/tag_align.py'),
                                 '--place', args.place, '--sim', '--approach', ','.join(f'{v:.4f}' for v in appr),
-                                *args.align_args.split()], capture_output=True, text=True, timeout=600)
+                                *args.align_args.split(),
+                                *([] if args.align_pos_tol is None else ['--pos-tol', str(args.align_pos_tol)]),
+                                *([] if args.align_yaw_tol_deg is None else ['--yaw-tol-deg', str(args.align_yaw_tol_deg)])],
+                               capture_output=True, text=True, timeout=900)
             res = {}
             for line in p.stdout.splitlines():
                 if line.startswith('TAG_ALIGN '):
