@@ -1,12 +1,18 @@
 [Unit]
-Description=JetInspect base sensor-only reader (manual start)
+# 2026-12-20 (user approved): started at boot by jetinspect-robot-ready.target; stopping the target stops this too.
+# 한글: 부팅 시 jetinspect-robot-ready.target가 띄운다. 타깃을 멈추면 같이 멈춘다(모터 bringup 전 직렬 포트 비우기).
+PartOf=jetinspect-robot-ready.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+Description=JetInspect base sensor-only reader (no motor commands)
 
 [Service]
 Type=simple
 Environment=ROS_DOMAIN_ID=25
 ExecStart=/bin/bash -c 'source /opt/ros/jazzy/setup.bash && source %h/jetrover_ws/install/setup.bash && exec ros2 run jetrover_base base_node --ros-args --params-file %h/jetrover_ws/install/jetrover_base/share/jetrover_base/config/base.yaml -p sensor_only:=true -p arm_command_enabled:=false -p clear_estop_on_start:=false -p publish_arm_joint_states:=false'
-Restart=no
+Restart=on-failure
+RestartSec=5
 NoNewPrivileges=true
 
 [Install]
-WantedBy=default.target
+WantedBy=jetinspect-robot-ready.target

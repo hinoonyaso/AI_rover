@@ -632,7 +632,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] D1 `system_diagnostics.py` → /diagnostics: IMU Hz, LiDAR Hz, Camera FPS(camera_info로 측정 — 영상 구독은 부하로 수신율이 낮게 나옴), Battery, Jetson RAM·CPU·GPU·Temperature(EMC 미포함), Nav2 State + 단위시험 11개. 첫 창 워밍업·WARN 히스테리시스 0.1
 - [~] D2 실제 센서 확인(L2, 센서만) — 2026-12-16 base 센서 모드·카메라: IMU 48.8 Hz·배터리 12.52 V·카메라 21.6 Hz OK, 카메라 끄면 4.0 s 뒤 ERROR·켜면 약 7 s 뒤 OK, 흔들림 없음. **LiDAR는 드라이버가 스캔 모드 진입 후 /scan을 안 내 감시기가 3회 재시작 후 포기**(진단은 ERROR로 맞게 표시) → LiDAR 항목 미확인
 - [x] D3 Nav2 상태 sim 확인 — 2026-12-16 호스트 sim: 노드 모두 active 뒤 nav2 OK(기동 후 49.7 s), Nav2 종료 후 STALE. sim LiDAR·카메라는 RTF 때문에 수신율이 낮아 WARN(sim 한정, 실기 기준값 유지)
-- [~] D4 대시보드 연결: 상태 변화 이벤트·화면 표시, Mission State는 대시보드 임무 기록에서, Error alert — ros_monitor가 여러 발행자의 /diagnostics를 이름별로 합치고 `jetrover/` 항목만 WARN/ERROR/복귀 이벤트로 기록, 진단 패널 추가. 단위시험·격리 monitor(domain 185) 병합·test_ops 11·렌더 시험·vite 빌드 통과. **운영 대시보드 배포(서비스 재시작·dist 빌드)는 사용자 확인 대기**
+- [~] D4 대시보드 연결: 상태 변화 이벤트·화면 표시, Mission State는 대시보드 임무 기록에서, Error alert — 2026-12-20 운영 대시보드 배포(dist 빌드·서비스 재시작, 사용자 승인), 실제 진단 8항목 수신 확인. ros_monitor가 여러 발행자의 /diagnostics를 이름별로 합치고 `jetrover/` 항목만 WARN/ERROR/복귀 이벤트로 기록, 진단 패널 추가. 단위시험·격리 monitor(domain 185) 병합·test_ops 11·렌더 시험·vite 빌드 통과. 
 - 웹 관제와 연결한다.
 
 ## 28. Logging / Rosbag — PRD `prd/mission-rosbag.md`, 시험 `prd/mission-rosbag-test-plan.md` (2026-12-16 사용자 결정: 임무 전체 + 오류 60 s 스냅샷, 20 GB/14일)
@@ -645,10 +645,10 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 ## 29. Deployment (개발: SSH + tmux)
 - [x] 포트폴리오 README 갱신(2026-11-18): 관제·Gazebo·RAG·로봇 구현과 검증 범위, 샘플 화면·기존 포인트클라우드 이미지 및 실행 안내 정리. 디지털 트윈 재구성 메쉬 시각화·실측 SLAM 이미지와 출처 추가.
 - [x] GitHub Actions 실패 복구(2026-11-18): Python 문법과 ROS C++ 서식 수정, 로컬 검사 및 GitHub `72acff4`의 세 작업 통과 (`troubleshooting/060-ci-python-and-uncrustify.md`).
-- [ ] systemd, 자동 ROS bringup
+- [x] systemd, 자동 ROS bringup — 2026-12-20(사용자 승인) `jetinspect-robot-ready.target` enabled: 센서 전용 base·TF·LiDAR 감시기·카메라·진단 서비스, 기동 후 대시보드 진단 8항목 수신(배터리 12.53 V·IMU 49.6 Hz·카메라 29.6 Hz OK, LiDAR ERROR=수신 없음). 모터 bringup은 자동 아님. `tools/ops/README.md`
 - [x] FastAPI 자동 실행, DB 자동 실행, React serving — `jetinspect-dashboard`·`jetinspect-mysql`·`jetinspect-ros-monitor`·`jetrover-whisper` 사용자 서비스 enabled + linger, FastAPI가 빌드된 React 제공 (2026-12-20 정리)
-- [~] watchdog/restart policy, log rotation — 상시 서비스는 Restart=on-failure 5 s, LiDAR 감시기, rosbag 보존(28 R3). journald 용량 제한·센서 서비스 재시작 정책은 아직 (2026-12-20 정리)
-- [ ] boot 후 자동 로봇 준비
+- [~] watchdog/restart policy, log rotation — 상시 서비스는 Restart=on-failure 5 s, LiDAR 감시기, rosbag 보존(28 R3). 센서 서비스도 Restart=on-failure(12-20). journald 용량 제한은 sudo 필요로 아직 (2026-12-20 정리)
+- [~] boot 후 자동 로봇 준비 — 위 타깃으로 센서·진단 준비 상태까지(즉시 시작으로 확인, **실제 재부팅 후 확인은 안 함**). 주행 가능 상태(Nav2·모터)는 사람이 켬
 - Docker: [ ] FastAPI container · [ ] PostgreSQL container · [ ] React build · [ ] ROS2 container 적용 여부 검토 (로봇 제어까지 Docker화는 후순위)
 
 ## 30. Edge AI 최적화 (Jetson Orin Nano 8GB)

@@ -1,5 +1,10 @@
 [Unit]
-Description=JetInspect robot description and TF publisher (manual start)
+# 2026-12-20 (user approved): started at boot by jetinspect-robot-ready.target; stopping the target stops this too.
+# 한글: 부팅 시 jetinspect-robot-ready.target가 띄운다. 타깃을 멈추면 같이 멈춘다(모터 bringup 전 직렬 포트 비우기).
+PartOf=jetinspect-robot-ready.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+Description=JetInspect robot description and TF publisher
 
 [Service]
 Type=simple
@@ -8,3 +13,6 @@ ExecStart=/bin/bash -c 'source /opt/ros/jazzy/setup.bash && source %h/jetrover_w
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
+
+[Install]
+WantedBy=jetinspect-robot-ready.target

@@ -1,5 +1,10 @@
 [Unit]
-Description=JetInspect LiDAR sensor driver (manual start, stall watchdog)
+# 2026-12-20 (user approved): started at boot by jetinspect-robot-ready.target; stopping the target stops this too.
+# 한글: 부팅 시 jetinspect-robot-ready.target가 띄운다. 타깃을 멈추면 같이 멈춘다(모터 bringup 전 직렬 포트 비우기).
+PartOf=jetinspect-robot-ready.target
+StartLimitIntervalSec=1800
+StartLimitBurst=3
+Description=JetInspect LiDAR sensor driver (stall watchdog)
 
 [Service]
 Type=simple
@@ -10,8 +15,9 @@ Environment=ROS_DOMAIN_ID=25
 ExecStart=/bin/bash -c 'source /opt/ros/jazzy/setup.bash && source %h/jetrover_ws/install/setup.bash && exec python3 %h/jetrover_ws/tools/lidar/lidar_watchdog.py'
 KillSignal=SIGTERM
 TimeoutStopSec=15
-Restart=no
+Restart=on-failure
+RestartSec=60
 NoNewPrivileges=true
 
 [Install]
-WantedBy=default.target
+WantedBy=jetinspect-robot-ready.target

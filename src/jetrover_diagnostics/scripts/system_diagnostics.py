@@ -37,14 +37,19 @@ class RateTracker:
 
 
 def rate_status(rate, last, now, expected, stale_s, slow_ratio, optional=False, prev=None, hysteresis=0.1,
-                warming_up=False):
+                warming_up=False, starting=False):
     """Return (level, message) for a topic rate. Never received or silent > stale_s -> ERROR (STALE if optional).
 
     A WARN clears only above expected * (slow_ratio + hysteresis), so a rate near the threshold does not flap.
     No WARN while warming_up (first window after subscribing: discovery delays the first messages).
     한글: WARN은 기준보다 hysteresis만큼 높아져야 풀린다(문턱 근처에서 OK/WARN이 오가지 않게).
     구독 후 첫 창에는 WARN을 내지 않는다(연결 지연으로 첫 메시지가 늦다).
+    starting: within the startup grace a topic never received is STALE, not ERROR (boot order: the camera came up
+    > 40 s after this node and every boot logged a false ERROR + error snapshot, 2026-12-20).
+    한글: 기동 유예 중 아직 한 번도 안 온 토픽은 ERROR 대신 STALE(부팅 순서 때문에 매 부팅 가짜 ERROR가 났다).
     """
+    if last is None and starting:
+        return STALE, 'waiting for the first message (startup)'
     if last is None or now - last > stale_s:
         silent = 'never received' if last is None else f'no message for {now - last:.1f} s'
         return (STALE if optional else ERROR), silent
@@ -169,6 +174,7 @@ def main():
             p('battery_warn_v', 10.5)
             p('battery_error_v', 10.0)
             p('battery_stale_s', 10.0)
+            p('startup_grace_s', 90.0)  # never-received topics are STALE (not ERROR) this long / 기동 유예
             p('ram_available_warn_mib', 500.0)
             p('temp_warn_c', 85.0)
             p('gpu_load_path', '/sys/devices/platform/17000000.gpu/load')
@@ -176,7 +182,8 @@ def main():
             g = lambda k: self.get_parameter(k).value  # noqa: E731
             self.cfg = {k: g(k) for k in ('stale_s', 'slow_ratio', 'battery_warn_v', 'battery_error_v',
                                           'battery_stale_s', 'ram_available_warn_mib', 'temp_warn_c',
-                                          'gpu_load_path')}
+                                          'gpu_load_path', 'startup_grace_s')}
+            self.started = time.monotonic()
             window = float(g('rate_window_s'))
             self.sensors = []
             for specs, optional in ((g('sensors'), False), (g('optional_sensors'), True)):
@@ -221,7 +228,8 @@ def main():
             for name, topic, hz, optional, tr in self.sensors:
                 r = tr.rate(now)
                 lvl, msg = rate_status(r, tr.last, now, hz, c['stale_s'], c['slow_ratio'], optional, tr.level,
-                                       warming_up=now - tr.start < tr.window)
+                                       warming_up=now - tr.start < tr.window,
+                                       starting=now - self.started < c['startup_grace_s'])
                 tr.level = lvl
                 arr.status.append(self.status(f'sensor/{name}', lvl, msg,
                                               {'topic': topic, 'rate_hz': f'{r:.1f}', 'expected_hz': hz}))

@@ -1,0 +1,17 @@
+[Unit]
+Description=JetInspect /diagnostics publisher (jetrover_diagnostics)
+# 2026-12-20 (user approved): part of jetinspect-robot-ready.target. 한글: 센서·Jetson·Nav2 상태를 /diagnostics로 낸다(체크리스트 27).
+PartOf=jetinspect-robot-ready.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Environment=ROS_DOMAIN_ID=25
+ExecStart=/bin/bash -c 'source /opt/ros/jazzy/setup.bash && source %h/jetrover_ws/install/setup.bash && exec ros2 launch jetrover_diagnostics diagnostics.launch.py'
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=jetinspect-robot-ready.target

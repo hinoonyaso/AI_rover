@@ -3,6 +3,7 @@ system_diagnostics:
   ros__parameters:
     period_s: 1.0
     rate_window_s: 5.0
+    startup_grace_s: 90.0     # boot order: camera up > 40 s later -> STALE, not ERROR, until then / 기동 유예(12-20)
     stale_s: 3.0              # no message for this long -> ERROR / 이 시간 동안 수신 없으면 ERROR
     slow_ratio: 0.7           # rate below expected * ratio -> WARN / 기대 주기 70 % 미만이면 WARN
     # name, topic, type (imu|scan|image|camera_info|detections), expected Hz. 한글: 이름, 토픽, 종류, 기대 Hz

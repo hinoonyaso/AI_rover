@@ -128,6 +128,16 @@ systemctl --user start jetinspect-mysql jetinspect-ros-monitor jetinspect-dashbo
 
 설정 원본은 `systemd/`, 설치본은 `~/.config/systemd/user/`다. 변경 후 설치본 복사와 `systemctl --user daemon-reload`가 필요하다. 서비스 journal의 최대 보존량은 시스템 설정을 따르며 별도 logrotate 설정은 하지 않았다.
 
+**부팅 시 로봇 준비 상태(2026-12-20 사용자 승인)**: `jetinspect-robot-ready.target`(enabled, linger)이 센서 전용 base(`sensor_only`, cmd_vel 구독 없음)·URDF TF·LiDAR 감시기·카메라·`jetinspect-diagnostics`(/diagnostics)를 띄운다. 모터를 움직일 수 있는 드라이버는 자동으로 띄우지 않는다. 모두 `Restart=on-failure`(LiDAR는 60 s 간격, 30분에 3회까지 — 감시기 자체가 드라이버를 3회 재시작한 뒤 실패로 끝난다).
+
+```bash
+systemctl --user status jetinspect-robot-ready.target
+systemctl --user stop jetinspect-robot-ready.target    # 주행 전: 센서 전용 base_node가 잡은 직렬 포트를 비운다(PartOf로 함께 멈춤)
+systemctl --user start jetinspect-robot-ready.target
+systemctl --user disable jetinspect-robot-ready.target # 부팅 자동 기동 끄기
+```
+이전 유닛 파일 백업: `~/jetrover_ws/Log/systemd_backup_20261220/`.
+
 ```bash
 # Python 의존성 복원 및 화면 빌드 (Node와 MySQL 바이너리 설치는 별도)
 env -u PYTHONPATH ~/.local/share/jetinspect-ops/venv/bin/pip install -r ~/jetrover_ws/tools/ops/requirements.txt

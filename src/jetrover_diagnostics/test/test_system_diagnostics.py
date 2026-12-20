@@ -102,3 +102,10 @@ def test_warn_hysteresis():
 def test_no_warn_while_warming_up_but_silence_still_errors():
     assert rate_status(10, 0.0, 0.5, 50, 3.0, 0.7, warming_up=True)[0] == OK
     assert rate_status(0, None, 4.0, 50, 3.0, 0.7, warming_up=True)[0] == ERROR
+
+
+def test_startup_grace_never_received_is_stale():
+    # 기동 유예 중 한 번도 안 온 토픽은 STALE, 유예 뒤 또는 한 번 왔다 끊기면 ERROR
+    assert rate_status(0.0, None, 10.0, 30, 3.0, 0.7, starting=True)[0] == STALE
+    assert rate_status(0.0, None, 100.0, 30, 3.0, 0.7, starting=False)[0] == ERROR
+    assert rate_status(0.0, 2.0, 10.0, 30, 3.0, 0.7, starting=True)[0] == ERROR

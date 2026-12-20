@@ -154,6 +154,7 @@
 | 2026-12-09 | 목표 허용 오차 재검토(9.7, sim만) | 시도: goal checker 0.10 → 0.05, FollowPath 0.08 → 0.04(`ab_params/nav2_params_goal05.yaml`). **공식 값 변경 없음** | sim 오차 12.8 → 8.0 cm(+1 s), 정밀 BT는 1.8 cm — 허용 오차만으로 5 cm 이내 불가, 결정 대기(`goal_tolerance_sim_20261209.md`) |
 | 2026-12-14 | sim `/clock` 발행 주기(8.15 7.2) | `sim.launch.py` `clock_hz` 0 → 100(브리지 `/clock_gz` + `clock_throttle.py`). 물리 step 0.002는 시도만 하고 미반영 | RTF 0.40 → 0.54(벽시계 −27 %), S2/S4 ×3 지표 동일, 사용자 결정(`docs/benchmarks/sim/rtf_profile_20261214.md`). 실기 무관 |
 | 2026-12-15 | sim Nav2 지도(8.14, 메쉬 world만) | `sim_avoid_run.sh`: WORLD `room_lap2*`이면 `map:=maps/room1_slam_20261215.yaml`(기존 nav2.launch 기본 lap2). 시도: `nav2.launch.py`에서 use_sim_time 기준 기본값 → 되돌림(상자 world·점검 순회는 lap2로 만든 world) | LiDAR-지도 중앙값 9.3 → 2.2 cm. 회귀 S1/S2/S4 50/50, S4 간격 5.4 → 6.1 cm, D 54/55(D10~D13은 lap2와 같은 실패), 사용자 결정(`docs/benchmarks/sim/new_map_20261215.md`) |
+| 2026-12-20 | 정밀 접근 두 번째 액션 `precise_approach_fine`(체크리스트 10, 사용자 승인) | `precise_approach.py`에 `fine_pos_tol_m` 0.01·`fine_yaw_tol_deg` 1.0 액션 추가(두 액션 동시 실행 거부). 기존 `precise_approach` 2 cm·2°는 그대로. `tag_align.py` 기본 사용 | sim AprilTag 정렬: 2 cm는 허용오차 경계에서 멈춰 최대 2.00 cm, 1 cm·1°는 8/8 최대 0.98 cm·0.60° (`docs/benchmarks/sim/apriltag_align_20261220.md`) |
 
 ## 해석 시 주의
 - 위 표의 이유 중 **"추정"** 표시는 실제로 검증되지 않았다 (특히 모터 데드존 가설).
