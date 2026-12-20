@@ -25,7 +25,7 @@ std::optional<std::string> NavigateToStation::build_goal(Goal & goal)
   goal.pose.pose.orientation.z = std::sin(it->second.yaw / 2.0);
   goal.pose.pose.orientation.w = std::cos(it->second.yaw / 2.0);
   goal.behavior_tree = ctx_->nav_bt;
-  ctx_->on_stage("tour_navigation " + station_);
+  ctx_->on_stage(ctx_->stage_prefix + "_navigation " + station_);
   return std::nullopt;
 }
 

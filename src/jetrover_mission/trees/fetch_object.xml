@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<!-- FetchObject in Gazebo (prd/fetch-object.md). 한글: 물건 가져오기 트리.
+     - The emergency abort (/mission/abort) halts everything at the next tick (ReactiveSequence re-checks it).
+     - Unlike the tour, any failed step fails the mission (ctx->last_error() = step, reason).
+     - A failed pick retries from DetectObject: a missed grasp can push the cube.
+     한글: 비상 중단은 매 tick 확인. 한 단계라도 실패하면 임무 실패. 집기 재시도는 검출부터(빗나간 집기는 큐브를 민다).
+     Blackboard inputs from run_fetch: desk, user, place, colour, nav_attempts, nav_timeout_ms, align_timeout_ms,
+     pick_attempts, skill_timeout_ms, ready_timeout_s. -->
+<root BTCPP_format="4" main_tree_to_execute="FetchObject">
+  <BehaviorTree ID="FetchObject">
+    <ReactiveSequence name="abortable">
+      <Inverter>
+        <AbortRequested/>
+      </Inverter>
+      <Sequence name="fetch">
+        <CheckFetchReady timeout_s="{ready_timeout_s}"/>
+        <RetryUntilSuccessful num_attempts="{nav_attempts}">
+          <Timeout msec="{nav_timeout_ms}">
+            <NavigateToStation station="{desk}"/>
+          </Timeout>
+        </RetryUntilSuccessful>
+        <RecordStep step="nav_desk"/>
+        <Timeout msec="{align_timeout_ms}">
+          <AlignToTag place="{place}"/>
+        </Timeout>
+        <RetryUntilSuccessful num_attempts="{pick_attempts}">
+          <Sequence name="grasp">
+            <Timeout msec="{skill_timeout_ms}">
+              <DetectObject colour="{colour}" target="{target}"/>
+            </Timeout>
+            <Timeout msec="{skill_timeout_ms}">
+              <PickObject colour="{colour}" target="{target}"/>
+            </Timeout>
+            <Timeout msec="{skill_timeout_ms}">
+              <VerifyGrasp colour="{colour}"/>
+            </Timeout>
+          </Sequence>
+        </RetryUntilSuccessful>
+        <RetryUntilSuccessful num_attempts="{nav_attempts}">
+          <Timeout msec="{nav_timeout_ms}">
+            <NavigateToStation station="{user}"/>
+          </Timeout>
+        </RetryUntilSuccessful>
+        <RecordStep step="nav_user"/>
+        <Timeout msec="{skill_timeout_ms}">
+          <PlaceObject colour="{colour}"/>
+        </Timeout>
+      </Sequence>
+    </ReactiveSequence>
+  </BehaviorTree>
+</root>

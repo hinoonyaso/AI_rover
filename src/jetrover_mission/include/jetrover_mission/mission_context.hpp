@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <rclcpp/rclcpp.hpp>
@@ -45,6 +46,11 @@ public:
   // precise-arrival BT (checklist 9.7, 2026-12-13). 한글: 지점 목표의 BT(빈 값 = 기본), Gazebo 세션은 정밀 도착 BT.
   std::string nav_bt;
   std::string inspect_action{"inspect_station"};
+  // FetchObject actions (prd/fetch-object.md). / FetchObject 액션 이름
+  std::string align_action{"align_to_tag"};
+  std::string skill_action{"fetch_skill"};
+  // Prefix of MISSION_STAGE lines from shared nodes ("tour" | "fetch"). / 공용 노드 단계 줄 접두사
+  std::string stage_prefix{"tour"};
 
   void add_record(StationRecord r)
   {
@@ -62,6 +68,14 @@ public:
   {
     std::lock_guard<std::mutex> lock(mutex_);
     errors_[station] = reason;
+    last_error_ = {station, reason};
+  }
+  // Most recent failure (step / station, reason), for missions that stop at the first failure.
+  // 한글: 가장 최근 실패(단계·지점, 사유) — 첫 실패에서 멈추는 임무용.
+  std::pair<std::string, std::string> last_error() const
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return last_error_;
   }
   std::string error(const std::string & station) const
   {
@@ -76,6 +90,7 @@ private:
   mutable std::mutex mutex_;
   std::vector<StationRecord> records_;
   std::map<std::string, std::string> errors_;
+  std::pair<std::string, std::string> last_error_;
 };
 
 using MissionContextPtr = std::shared_ptr<MissionContext>;

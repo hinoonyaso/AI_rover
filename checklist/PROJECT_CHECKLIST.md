@@ -512,7 +512,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] Mission Manager — `mission_bt_runner` + 대시보드 임무 관리자(`mission_simulator.py`/MySQL, B6·B7) (2026-12-20 정리)
 - [~] Navigate / Detect / Grasp Action wrapper — NavigateToStation·InspectStation 완료(B2), Detect·Grasp BT 노드는 아직(FetchObject 단계) (2026-12-20 정리)
   - FetchObject Gazebo: PRD `prd/fetch-object.md`, 시험 계획 `prd/fetch-object-test-plan.md`(2026-12-20 사용자 결정: 색 큐브를 사용자 지점에 내려놓기)
-    - [ ] F1 인터페이스(`AlignToTag`·`FetchSkill` action), 트리 `fetch_object.xml`, BT 노드, gtest
+    - [x] F1 인터페이스(`AlignToTag`·`FetchSkill` action), 트리 `fetch_object.xml`, BT 노드, gtest — 2026-12-20: `mission_bt_runner --mission fetch`, 노드 `AlignToTag`·`DetectObject`·`PickObject`·`VerifyGrasp`·`PlaceObject`·`CheckFetchReady`·`RecordStep`. 한 단계라도 실패하면 임무 실패(`failed_step`·`reason`), 집기 재시도는 검출부터, 일시정지는 무시. gtest 10개(전체 성공·정렬 실패 시 팔 정지·재시도·확인 실패·사용자 구간 실패·시간 초과 취소·비상 중단·취소·일시정지·서버 없음), 기존 순회 12개도 통과
     - [ ] F2 스킬 서버(`align_action_server.py`·`fetch_skill_server.py`), 단위 시험
     - [ ] F3 sim 동시 기동(Nav2 + MoveIt + 태그 + 큐브), RTF 측정
     - [ ] F4 단계별 1회씩

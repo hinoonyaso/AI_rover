@@ -17,7 +17,7 @@ find_package(jetrover_interfaces REQUIRED)
 
 set(deps rclcpp rclcpp_action behaviortree_cpp nav2_msgs std_msgs ament_index_cpp jetrover_interfaces)
 
-add_library(${PROJECT_NAME}_core SHARED src/mission_nodes.cpp src/tour_runner.cpp)
+add_library(${PROJECT_NAME}_core SHARED src/mission_nodes.cpp src/tour_runner.cpp src/fetch_nodes.cpp src/fetch_runner.cpp)
 target_include_directories(${PROJECT_NAME}_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
 ament_target_dependencies(${PROJECT_NAME}_core ${deps})
@@ -38,6 +38,11 @@ if(BUILD_TESTING)
   ament_target_dependencies(test_inspection_tour ${deps})
   target_compile_definitions(test_inspection_tour PRIVATE
     TREE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/trees/inspection_tour.xml")
+  ament_add_gtest(test_fetch_object test/test_fetch_object.cpp TIMEOUT 120)
+  target_link_libraries(test_fetch_object ${PROJECT_NAME}_core)
+  ament_target_dependencies(test_fetch_object ${deps})
+  target_compile_definitions(test_fetch_object PRIVATE
+    TREE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/trees/fetch_object.xml")
 endif()
 
 ament_export_include_directories(include)

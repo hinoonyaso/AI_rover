@@ -1,0 +1,16 @@
+# 한글: 등록된 장소의 AprilTag로 정렬하는 Action(prd/fetch-object.md). Nav2 대략 접근은 BT가 먼저 끝낸 상태에서 부른다.
+#       reason은 tag_align.py 코드 그대로(TAG_NOT_SEEN, NAV_FAILED, APPROACH_FAILED, NOT_CONVERGED, ...).
+# Align to the AprilTag of a registered place (prd/fetch-object.md); the BT has already done the Nav2 approach.
+
+# --- goal ---
+string place             # id in tag_places.yaml (e.g. workstation)
+float32 timeout_s        # 0 = server default
+---
+# --- result ---
+bool success
+string reason            # "" on success, else a tag_align.py code
+string residual_json     # final tag residual {"forward_m", "left_m", "yaw_deg"} as JSON, "" if none
+---
+# --- feedback ---
+string stage             # observing | approaching | checking
+int32 iteration
