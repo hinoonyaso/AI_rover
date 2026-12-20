@@ -288,7 +288,11 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
     time.sleep(3)
     argv = ['ros2', 'run', 'jetrover_mission', 'mission_bt_runner', '--mission', 'fetch', *station_arg('desk', desk),
             *station_arg('user', user), '--place', 'fetch_desk', '--colour', args.colour,
-            '--skill-timeout', '400', '--align-timeout', '400', *sim]   # slow sim (RTF 0.3-0.6) / 느린 sim
+            '--skill-timeout', '400', '--align-timeout', '400',   # slow sim (RTF 0.3-0.6) / 느린 sim
+            # Same precise-approach BT as the dashboard tour: the default BT stopped 13.5 cm / 12 deg off the user
+            # point (F5b trial 1, drop error 11.4 cm). / 순회와 같은 정밀 접근 BT(기본 BT는 사용자 지점에서 13.5 cm 벗어남).
+            '--nav-bt', str(ROOT / 'install/jetrover_navigation/share/jetrover_navigation/config/behavior_trees/'
+                                   'navigate_to_pose_precise.xml'), *sim]
     placed = model_pose(GZ_CUBE[args.colour])
     t0 = time.monotonic()
     # Gazebo truth every 2 s (robot x, y, yaw deg; cube x, y, z) for diagnosis. / 2 s마다 정답 위치 기록
