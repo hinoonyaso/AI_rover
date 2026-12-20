@@ -515,9 +515,9 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - FetchObject Gazebo: PRD `prd/fetch-object.md`, 시험 계획 `prd/fetch-object-test-plan.md`(2026-12-20 사용자 결정: 색 큐브를 사용자 지점에 내려놓기)
     - [x] F1 인터페이스(`AlignToTag`·`FetchSkill` action), 트리 `fetch_object.xml`, BT 노드, gtest — 2026-12-20: `mission_bt_runner --mission fetch`, 노드 `AlignToTag`·`DetectObject`·`PickObject`·`VerifyGrasp`·`PlaceObject`·`CheckFetchReady`·`RecordStep`. 한 단계라도 실패하면 임무 실패(`failed_step`·`reason`), 집기 재시도는 검출부터, 일시정지는 무시. gtest 10개(전체 성공·정렬 실패 시 팔 정지·재시도·확인 실패·사용자 구간 실패·시간 초과 취소·비상 중단·취소·일시정지·서버 없음), 기존 순회 12개도 통과
     - [x] F2 스킬 서버 `tools/mission/fetch_action_servers.py`(`align_to_tag`·`fetch_skill`), 단위 시험 — 2026-12-20: 기존 스크립트를 하위 프로세스로 실행(`tag_align.py --skip-nav`, `pick_detected.py`에 단계 옵션 `--detect-only`·`--target`·`--no-check`·`--verify-only`·`--place-at` 추가, 옵션 없으면 기존 동작 그대로). 취소·시간 초과 시 `move_action`·정밀 접근 목표를 먼저 전부 취소하고 하위 프로세스를 SIGINT→SIGTERM→SIGKILL. 단위 17개 통과, 도메인 77에서 기동·잘못된 목표 거부 3종·정렬 취소(2.7 s, 남은 프로세스 0) 확인. Jetson에서 LOCALHOST 탐색 범위를 쓰면 Fast DDS Wi-Fi 전용 설정 때문에 노드끼리 못 찾는다(시험할 때 주의)
-    - [ ] F3 sim 동시 기동(Nav2 + MoveIt + 태그 + 큐브), RTF 측정
-    - [ ] F4 단계별 1회씩
-    - [ ] F5 끝단 5회 중 4회 이상 성공
+    - [x] F3 sim 동시 기동(Nav2 + MoveIt + 태그 + 큐브), RTF 측정 — 2026-12-20 호스트 `Log/fetch_f34_check`: 액션 서버 준비, 태그·초록 큐브 검출(base_footprint 기준), RTF 평균 0.53(F5c 5회 동안 평균 0.42). 메쉬 월드는 빨강 오검출이 있어 sim은 초록(troubleshooting/074)
+    - [x] F4 단계별 1회씩 — 2026-12-20: 첫 시도는 집기 시간 초과(제한 늘림), 운반 중 depth 게이트 정지는 stow로 해결(075). F5c 5회 모두 전 단계 ok(`fetch_completed`)
+    - [~] F5 끝단 5회 중 4회 이상 성공 — 2026-12-20 F5c(precise BT) 3/5(놓은 오차 1.8/12.1/7.6/3.8/59.4 cm): detach 유실 1회, 운반 중 낙하 1회(원인 미확인)는 성공으로 잘못 보고됐다 → 놓기 전 쥠 확인·놓은 뒤 6 cm 확인 추가(ab5b198). F5d 재시험 대기(075)
     - [ ] F6 취소·비상 중단
     - [ ] F7 대시보드 `fetch_object` 임무
 - [x] Retry, Timeout, Fallback, Recovery, Cancel — B3 gtest: 주행 실패 1회 재시도 후 기록·다음 지점, nav2_timeout, stdin cancel/pause/resume, B6 취소 시험 (2026-12-20 정리)
