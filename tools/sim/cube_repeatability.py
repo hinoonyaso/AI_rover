@@ -83,9 +83,17 @@ def gz(*args):
     return subprocess.run(['gz', *args], capture_output=True, text=True, timeout=10).stdout
 
 
-def model_pose(name):
-    (x, y, z), (_, _, yaw) = parse_gz_pose(gz('model', '-m', name, '-p'))
-    return x, y, z, yaw
+def model_pose(name, tries=5):
+    # The gz CLI sometimes answers empty under load (fetch F5 2026-12-20 stopped a 5-trial run) -> retry.
+    # 한글: 부하가 크면 gz CLI가 가끔 빈 응답을 준다(F5 5회 시험이 중간에 멈춤) → 몇 번 다시 묻는다.
+    for i in range(tries):
+        try:
+            (x, y, z), (_, _, yaw) = parse_gz_pose(gz('model', '-m', name, '-p'))
+            return x, y, z, yaw
+        except (ValueError, subprocess.TimeoutExpired):
+            if i == tries - 1:
+                raise
+            time.sleep(1.0)
 
 
 def set_pose(name, x, y, z, yaw=0.0):
