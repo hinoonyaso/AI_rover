@@ -138,7 +138,7 @@ def main():
                 print(p.stdout[-1500:], p.stderr[-1500:], flush=True)
     finally:
         try:
-            os.killpg(det.pid, signal.SIGINT)
+            os.killpg(det.pid, signal.SIGTERM)  # SIGINT is ignored when started from a background shell / 백그라운드 셸에서 띄우면 SIGINT 무시됨
         except ProcessLookupError:
             pass
     d = [r['true_err']['dist_cm'] for r in rows]
