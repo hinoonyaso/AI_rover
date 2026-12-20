@@ -39,4 +39,10 @@
     놓기 단계와 z 확인은 통과했다(이미 바닥에 있었으므로). 떨어진 원인은 **미확인**(av_gz.log에 attach/detach 기록 없음).
 - 대응(ab5b198): 놓기 전 큐브가 link5 16 cm 안에 있는지 확인(`carry check` → `dropped_in_transit`),
   놓은 뒤 gz 위치가 목표 지점 10 cm(시험 계획 F5 기준) 안인지 확인(`place check` → `place_missed`). 이제 이런 경우는 성공으로 보고되지 않는다.
-- 남은 확인: F5d(`Log/fetch_f5d_one`) 결과와 운반 중 낙하가 다시 나오는지.
+
+## 2026-12-20 F5d (`Log/fetch_f5d_one`, 096676b)
+- 4회 연속 통과(놓은 오차 9.93 / 3.74 / 9.15 / 5.01 cm). 운반 중 낙하·detach 유실·depth 게이트 정지 모두 없었다.
+- 5회째는 시험 도구(`fetch_trials.py`)가 끝 위치를 읽을 때 `gz model -p`가 빈 응답을 줘 `ValueError: no pose in: ''`로 멈췄다(전에 `fetch_f5_one`에서도 한 번).
+  `cube_repeatability.model_pose`에 1 s 간격 5회 재시도를 넣었다(b31e85d).
+- 운반 중 낙하(F5c 5회)의 원인은 여전히 **미확인**이다. 이제는 `carry check`로 성공 보고는 막힌다.
+- 놓은 오차가 10 cm 근처(9.9·9.2 cm)인 회차가 있어, 놓기 위치 정밀도는 여유가 작다(원인 미조사: AMCL 오차 + 정밀 접근 허용오차로 추정).
