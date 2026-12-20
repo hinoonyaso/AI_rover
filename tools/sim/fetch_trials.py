@@ -149,6 +149,16 @@ def arm_link_pose():
         return None
 
 
+def moving_before_stop(delay):
+    """Wait `delay` s, return link5 travel (mm) in its last 1 s, so a 0 s settle is not a robot that never moved.
+    한글: 지연 뒤 직전 1 s 동안 link5 이동량(mm) — 원래 안 움직이던 로봇을 '즉시 정지'로 오인하지 않게."""
+    time.sleep(max(0.0, delay - 1.0))
+    a = arm_link_pose()
+    time.sleep(min(1.0, delay))
+    b = arm_link_pose()
+    return round(1000 * math.dist(a, b), 1) if a and b else None
+
+
 def settle_time(t_stop, period=0.3, window=6.0, eps=0.003):
     """Seconds after t_stop until the base and arm stop moving (> eps m). / 정지까지 걸린 시간."""
     samples = []
@@ -180,6 +190,8 @@ def main():
     ap.add_argument('--check-only', action='store_true')
     ap.add_argument('--cancel-at', default=None)
     ap.add_argument('--abort-at', default=None)
+    ap.add_argument('--stop-delay', type=float, default=3.0,
+                    help='s after the stage starts before cancel/abort (the pick arm moves ~11-17 s in)')
     ap.add_argument('--success-cm', type=float, default=10.0)
     ap.add_argument('--out', default=None)
     args = ap.parse_args()
@@ -324,13 +336,13 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
                 continue
             stages.append([round(time.monotonic() - t0, 1), value])
             if args.cancel_at and value.startswith(args.cancel_at) and not stop:
-                time.sleep(3.0)      # let the step really start moving / 실제로 움직이기 시작하게
-                stop = {'kind': 'cancel', 'stage': value, 't': time.monotonic()}
+                moving = moving_before_stop(args.stop_delay)  # let the step really start moving / 실제로 움직이기 시작하게
+                stop = {'kind': 'cancel', 'stage': value, 't': time.monotonic(), 'moving_mm': moving}
                 proc.stdin.write('cancel\n')
                 proc.stdin.flush()
             if args.abort_at and value.startswith(args.abort_at) and not stop:
-                time.sleep(3.0)
-                stop = {'kind': 'abort', 'stage': value, 't': time.monotonic()}
+                moving = moving_before_stop(args.stop_delay)
+                stop = {'kind': 'abort', 'stage': value, 't': time.monotonic(), 'moving_mm': moving}
                 subprocess.Popen(['ros2', 'topic', 'pub', '--once', '/mission/abort', 'std_msgs/msg/Bool',
                                   '{data: true}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         proc.wait(30)
@@ -343,7 +355,8 @@ def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
            'cube_placed_truth': [round(v, 3) for v in placed[:3]], 'trace': trace,
            'wall_s': round(time.monotonic() - t0, 1), 'stages': stages, 'result': result}
     if stop:
-        row['stop'] = {'kind': stop['kind'], 'stage': stop['stage'], 'settle_s': settle_time(stop['t'])}
+        row['stop'] = {'kind': stop['kind'], 'stage': stop['stage'], 'settle_s': settle_time(stop['t']),
+                       'moving_mm': stop['moving_mm']}
         # the abort latch stays set in this runner only; a new runner starts clear / 비상 중단은 실행기마다 새로
     time.sleep(1.0)
     cube = model_pose(GZ_CUBE[args.colour])
