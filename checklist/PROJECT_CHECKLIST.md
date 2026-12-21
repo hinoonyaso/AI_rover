@@ -679,8 +679,8 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [ ] 한 월드 통합(2026-12-22 사용자 결정: 상자 월드 + 새 대시보드 임무 `inspect_and_fetch`) — PRD `prd/sim-one-world-fetch.md`, 시험 `prd/sim-one-world-fetch-test-plan.md`
     - [x] W1 상자 월드 가져오기 단독(lap2 지도, 태그·큐브는 순회 뒤 배치) — 2026-12-22: 원래 상자 월드엔 큐브 모델이 없어 큐브 3개를 방 밖에 둔 사본 `lap2_room_box_fetch.sdf`를 만듦(두 월드는 원점·방이 같음). `fetch_trials.py` 3회(기본 Nav2 설정) 2회 통과, 놓은 오차 7.69·9.05 cm. 실패 1회는 운반 확인이 gz 빈 응답을 '그리퍼에 없음'으로 오판(큐브는 z 0.268로 손에 있었음) → 재시도·별도 사유(troubleshooting/075)
     - [x] W3 계약·작업자·관리 세션·화면 — 2026-12-22: `inspect_and_fetch`(큐브 색 선택), 성공은 순회·가져오기 결과 모두 유효해야, 실패는 유효한 부분 보존. 세션은 순회 → `fetch_trials --from-here`(로봇 이동·초기 위치 없음, 태그·큐브는 이때 배치) → `gazebo_nav_trial --return-only`(정밀 BT 한 구간). 시험: 계약·저장 6, 세션 연결 4(가짜 하위 실행), Firefox 결과 카드
-    - [ ] W2 moveit 팔 모드에서 정상 순회
-    - [ ] W4 대시보드 끝단 1회
+    - [x] W2 moveit 팔 모드에서 정상 순회 — 2026-12-22: 처음엔 4구간이 모두 실패했다(DWB 장애물·경로 없음). 팔 모드 가설은 폐기했다(정지 상태 depth 점·costmap이 forward와 같음). 원인은 DetachableJoint가 시작할 때 붙은 채로 만들어져 방 밖 큐브 3개가 link5에 고정돼 있던 것 → 순회 전에 detach(e965471, troubleshooting/075). 재시험 2회 모두 4곳 판정·실패 0
+    - [x] W4 대시보드 끝단 1회 — 2026-12-22: `test_dashboard_auto_gazebo.py --kind inspect_and_fetch --colour green` 통과(`Log/w4_e2e`). 순회 4곳 판정·실패 0, 놓은 오차 7.4 cm, 복귀 완료, 기억 점검 4 + 물체 1. 고친 것: 큐브 detach(e965471), 복귀 구간 TF 버퍼(90ef5a8). 상자 월드 놓은 오차는 사용자 지점 AMCL x 치우침 약 7.6 cm가 원인(075)
     - [ ] W5 연속 5회
 
 ## 32. 설비 점검·웹 관제·음성·RAG 우선 작업 (2026-11-19)
