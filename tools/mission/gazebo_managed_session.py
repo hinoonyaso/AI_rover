@@ -294,6 +294,28 @@ TOUR_PRESETS = {
 TOUR_EXTRA_POSES = {'blocked_t': (-0.90, 1.90, 0.0)}   # outside the room / 방 밖
 
 
+COMBO_CUBES = ('object_1', 'object_2', 'object_3')
+
+
+def detach_parked_cubes(env, log):
+    """Release the parked cubes before the tour (W4 2026-12-22, troubleshooting/075).
+
+    gz DetachableJoint creates its joint attached at startup, so with grasp_attach:=true the three cubes parked at
+    (8, 11-12) were welded to link5 more than 10 m away for the whole tour: every leg failed (DWB hits / no path)
+    while the same tour without them passed. fetch_trials.py detaches them too, but only after the tour.
+    Sent three times per cube like pick_detected.py (one detach was lost on 2026-12-20).
+    한글: DetachableJoint는 시작할 때 붙은 채로 만들어져, 방 밖에 둔 큐브 3개가 순회 내내 10 m 넘게 link5에
+    고정돼 있었다(모든 구간 실패, 큐브 없는 같은 순회는 통과). 가져오기 도구도 떼지만 순회가 끝난 뒤라 늦다.
+    detach 한 번이 사라진 적이 있어(12-20) 큐브마다 세 번 보낸다.
+    """
+    for model in COMBO_CUBES:
+        for _ in range(3):
+            run_checked(['gz', 'topic', '-t', f'/grasp_attach/{model}/detach', '-m', 'gz.msgs.Empty', '-p', ' '],
+                        env, log, 20)
+    log.write('combo: parked cubes detached\n')
+    log.flush()
+
+
 def spawn_stack_light(env, log, log_path):
     """Spawn the stack light in front of its station pose (stack_light_a). / 경광등 모형을 띄운다."""
     fixture = ROOT / 'tools/mission/stack_light_robot_view.sdf'
@@ -433,6 +455,8 @@ def main():
                 gazebo = subprocess.Popen(['ros2', 'launch', 'jetrover_gazebo', 'sim.launch.py', 'gui:=false', 'depth_obstacles:=true', *spawn],
                                           cwd=ROOT, env=env, stdout=gzlog, stderr=subprocess.STDOUT, start_new_session=True)
                 wait_log(directory / 'gazebo.log', 'Configured and activated mecanum_drive_controller', gazebo, 100)
+                if combo:
+                    detach_parked_cubes(env, setup)
                 if sys.argv[1] == 'inspect_stack_light':
                     spawn_stack_light(env, setup, directory / 'setup.log')
                 if sys.argv[1] in station_kinds:
