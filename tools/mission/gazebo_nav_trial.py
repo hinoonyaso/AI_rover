@@ -210,7 +210,12 @@ def main():
         if node.get_clock().now().nanoseconds <= start_clock:
             raise RuntimeError('simulation clock not advancing')
         print('verified: domain 31, localhost, GazeboSimSystem, Nav2 simulation time, advancing clock', flush=True)
-        if not return_only:
+        if return_only:
+            # The pose relay in drive() needs the TF buffer the localization block below would create (W4
+            # 2026-12-22: NameError on 'buffer'). 한글: drive()의 위치 중계가 쓰는 TF 버퍼를 여기서 만든다.
+            buffer = Buffer()
+            listener = TransformListener(buffer, node)  # noqa: F841 - keeps the buffer fed / 버퍼 갱신용
+        else:
             verify_gazebo_pose(resume)
 
             # Known Gazebo spawn pose; the earlier automatic scan match was not confident.

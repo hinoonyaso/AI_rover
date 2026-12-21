@@ -55,3 +55,10 @@
   - `pick_detected.gz_pose`에 1 s 간격 4회 재시도를 넣었다.
   - 자세를 끝내 못 읽으면 `carry check: gz pose unavailable` → `sim_pose_unavailable`로 떨어뜨림과 구분한다(화면 문구 "Gazebo 위치를 읽지 못함").
 - F5c 5회의 실제 낙하(큐브가 바닥에 있었음)와는 다른 경우다. 그 원인은 여전히 미확인이다.
+
+## 2026-12-22 W4 한 월드 임무(`inspect_and_fetch`) — 순회 전 구간 실패
+- 증상: 호스트 직접 세션(`Log/w4_dbg/20261222_013453`)에서 준비는 통과했다. 그런데 순회 4구간이 모두 실패했다(경광등 nav2_aborted, 밸브 timeout, 게이지 aborted, 통로 failed). 뒤이은 가져오기도 책상 앞 경로를 못 찾았다. nav.log에는 DWB `ObstacleFootprint/Trajectory Hits Obstacle` 445회, `no valid path`가 남았다.
+- 폐기한 가설: 팔 모드(moveit)가 depth 거짓 장애물을 만든다 → 정지 상태 비교(`Log/w4_probe`, `w4_probe2`)에서 forward와 moveit의 depth 점 수(1764)와 costmap 값이 같았다. 같은 코드로 돌린 일반 순회(`Log/w4_tour`)는 성공했다.
+- 원인(**확정**): gz `DetachableJoint`는 시작할 때 **붙은 상태**로 만들어진다. 그래서 `grasp_attach:=true`인 combo 월드에서 방 밖 (8, 11~12)에 둔 큐브 3개가 순회 내내 link5에 10 m 넘게 고정돼 있었다. `fetch_trials.py`도 시작할 때 큐브를 떼지만, 그 시점은 순회가 끝난 뒤다.
+- 해결(e965471): `gazebo_managed_session.detach_parked_cubes`를 추가했다. combo에서 Gazebo가 뜬 직후, 점검 모형을 띄우기 전에 큐브마다 detach를 3번 보낸다. 재시험(`Log/w4_dbg/20261222_020737`) 결과 순회 4곳은 모두 판정(실패 0)됐고, 가져오기 7단계도 모두 ok였다.
+- 남은 것: 같은 재시험에서 놓은 오차가 10.32 cm로, 기준 10 cm를 넘어 `fetch_place_unconfirmed`가 됐다. 상자 월드의 놓은 오차는 W1 7.69 / 9.05 cm, 이번 10.32 cm로, 메쉬 월드 G(평균 약 5 cm)보다 크다. 관리 모드 시험 행(정답 위치 기록 포함)을 세션 로그 `fetch_trial.log`에 남기도록 했다(cd6b005). 원인 조사는 아래에 이어 적는다.
