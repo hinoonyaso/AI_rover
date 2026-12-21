@@ -27,6 +27,7 @@ fetch turns it on (2026-12-22, AMCL on the lap2 map ~7.6 cm off at the user poin
 한글: 접근 전 스캔 매칭으로 AMCL 재위치(실기 +8~9 cm -> -2 cm). sim은 기본으로 끄고, 한 월드 가져오기에서는 켠다.
 """
 import math
+import re
 import time
 
 pi = math.pi
@@ -124,6 +125,12 @@ def main():
             self.relocalize = bool(gp('relocalize', True).value)
             self.reloc_radius = float(gp('relocalize_radius_m', 0.3).value)
             self.reloc_timeout = float(gp('relocalize_timeout_s', 60.0).value)
+            # scan_match_init --min-score (its default 0.80). The one-world sim fetch uses 0.70:
+            # objects missing from the lap2 map (fixtures, desk, tag) kept the score below 0.80
+            # at every stop (0.81-0.83 at ground truth, margin 0.28-0.33; 2026-12-22).
+            # The margin rule is unchanged.
+            # 한글: 스캔 매칭 최소 점수. 한 월드 sim에서는 지도에 없는 물체 때문에 0.70을 쓴다.
+            self.reloc_min_score = float(gp('relocalize_min_score', 0.80).value)
             # Experimental guard is opt-in and must never run on the real robot.
             # 한글: 실험 검사는 명시적으로 켜야 하며 실제 로봇에서는 실행하지 않는다.
             import os
@@ -284,7 +291,8 @@ def main():
             try:
                 cmd = ['ros2', 'run', 'jetrover_navigation', 'scan_match_init.py',
                        '--near', '%.3f' % robot[0], '%.3f' % robot[1],
-                       '--near-radius', str(self.reloc_radius)]
+                       '--near-radius', str(self.reloc_radius),
+                       '--min-score', '%.2f' % self.reloc_min_score]
                 if self.get_parameter('use_sim_time').value:
                     # sim: stamp /initialpose with the sim clock (2026-12-22). / sim 시계로 시각 도장
                     cmd += ['--ros-args', '-p', 'use_sim_time:=true']
@@ -293,14 +301,17 @@ def main():
             except subprocess.TimeoutExpired:
                 return 'scan matching timed out'
             ok, pose = scan_match_published(rc.stdout + rc.stderr)
+            # score / margin for the log (2026-12-22). / 로그용 점수·차이
+            found = re.search(r'score ([\d.]+), margin ([\d.]+)', rc.stdout + rc.stderr)
+            quality = f' (score {found.group(1)}, margin {found.group(2)})' if found else ''
             if not ok:
-                return 'not confident: kept AMCL'
+                return 'not confident: kept AMCL' + quality
             time.sleep(2.0)       # AMCL takes /initialpose and republishes TF / AMCL 반영 대기
             after = self.pose()
             shift = (math.hypot(after[0] - robot[0], after[1] - robot[1])
                      if after else float('nan'))
             return (f'AMCL reset to ({pose[0]:.2f}, {pose[1]:.2f}, {pose[2]:.0f} deg), '
-                    f'moved {shift * 100:.1f} cm')
+                    f'moved {shift * 100:.1f} cm' + quality)
 
         def pose(self):
             try:

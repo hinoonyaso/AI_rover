@@ -48,6 +48,9 @@ def generate_launch_description():
     # 한글: 정밀 접근의 스캔 매칭 재위치. auto는 실기 켬·sim 끔(기존과 같음).
     # 한 월드 가져오기에서는 sim에서도 켠다(lap2 지도 AMCL이 사용자 지점에서 약 7.6 cm 치우침).
     reloc_arg = DeclareLaunchArgument('relocalize', default_value='auto')
+    # scan_match_init minimum score for that relocalize (default 0.80 = unchanged).
+    # 한글: 재위치 스캔 매칭 최소 점수(기본 0.80, 기존과 같음).
+    reloc_score_arg = DeclareLaunchArgument('relocalize_min_score', default_value='0.80')
     localization = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(nav_share, 'launch', 'localization.launch.py')),
@@ -95,10 +98,12 @@ def generate_launch_description():
             reloc = (not sim) if reloc == 'auto' else reloc == 'true'
             actions.append(Node(package='jetrover_navigation', executable='precise_approach.py',
                                 name='precise_approach', output='screen',
-                                parameters=[{'use_sim_time': sim, 'relocalize': reloc}]))
+                                parameters=[{'use_sim_time': sim, 'relocalize': reloc,
+                                             'relocalize_min_score': float(LaunchConfiguration(
+                                                 'relocalize_min_score').perform(context))}]))
         return actions
 
     return LaunchDescription(
         [map_arg, log_level_arg, params_arg, auto_arg, sim_arg, approach_arg, reloc_arg,
-         localization,
+         reloc_score_arg, localization,
          OpaqueFunction(function=include_navigation)])

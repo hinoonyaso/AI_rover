@@ -485,7 +485,9 @@ def main():
                     # AMCL on the lap2 map stopped ~7.6 cm short of the user point and the drop missed 10 cm in 2 of 5
                     # (W5 2026-12-22, troubleshooting/075): scan-match relocalize before each precise approach.
                     # 한글: lap2 지도 AMCL이 사용자 지점에서 약 7.6 cm 치우쳐 5회 중 2회 놓기 실패 → 정밀 접근 전 재위치.
-                    nav_command.append('relocalize:=true')
+                    # Min score 0.70: fixtures / desk / tag are not in the lap2 map and kept every match below 0.80
+                    # (relocalize was refused at all 8 stops). 한글: 지도에 없는 물체 때문에 모든 매칭이 0.80 아래였다.
+                    nav_command += ['relocalize:=true', 'relocalize_min_score:=0.70']
                 nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
                                        start_new_session=True)
                 # Fast DDS sometimes drops a lifecycle change_state response ("failed to send response ... client will
