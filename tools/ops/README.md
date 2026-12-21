@@ -138,6 +138,15 @@ systemctl --user disable jetinspect-robot-ready.target # 부팅 자동 기동 �
 ```
 이전 유닛 파일 백업: `~/jetrover_ws/Log/systemd_backup_20261220/`.
 
+**본체 화면 키오스크(2026-12-22 사용자 승인으로 등록)**: `jetinspect-hmi-kiosk.service`(enabled, `graphical-session.target`)가 GNOME 로그인 뒤 Firefox `--kiosk`로 `https://<LAN IP>:8765/hmi/`를 연다. 로봇 자신에서 온 `GET /api/hmi`는 로그인이 필요 없다(결정 (a)). Firefox(snap)는 약 630 MB를 쓴다.
+- 프로필: `~/snap/firefox/common/hmi-profile`(snap은 `~/.local` 같은 숨김 폴더를 못 연다).
+- 자체 서명 인증서 예외: 프로필의 `cert_override.txt`. **인증서를 다시 만들거나 IP가 바뀌면 다시 쓴다**(서비스를 멈춘 상태에서):
+  ```bash
+  FP=$(openssl x509 -in ~/.local/share/jetinspect-ops/tls/dashboard.crt -noout -fingerprint -sha256 | cut -d= -f2)
+  printf '# PSM Certificate Override Settings file\n# This is a generated file!  Do not edit.\n%s:8765:\tOID.2.16.840.1.101.3.4.2.1\t%s\t\n' <LAN IP> "$FP" > ~/snap/firefox/common/hmi-profile/cert_override.txt
+  ```
+- 끄기: `systemctl --user disable --now jetinspect-hmi-kiosk`. 문제 기록: troubleshooting/077.
+
 ```bash
 # Python 의존성 복원 및 화면 빌드 (Node와 MySQL 바이너리 설치는 별도)
 env -u PYTHONPATH ~/.local/share/jetinspect-ops/venv/bin/pip install -r ~/jetrover_ws/tools/ops/requirements.txt

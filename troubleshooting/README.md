@@ -108,3 +108,4 @@
 - [074 Gazebo FetchObject 빨간 큐브 대신 메시 붉은 면 검출](074-sim-red-cube-mesh-false-detection.md) — 넓힌 빨강 HSV 범위(채도 하한 80)에 방 메시 적갈색 벽이 들어가 가장 큰 blob으로 선택됨(벽 3201 px vs 큐브 1726 px). sim 시험은 초록 큐브로 우회, 범위 변경은 하지 않음.
 - [075 Gazebo FetchObject 큐브를 든 뒤 출발 못함](075-fetch-carry-depth-gate-stop.md) — 확인 단계가 팔을 look_floor에 둔 채 끝나 depth 홈 자세 게이트가 발행을 멈추고 collision_monitor가 정지(360 s 무이동). 주행 전 팔을 홈으로(`--stow`). 해결.
 - [076 대시보드 물건 가져오기 세션에서 tag_align 노드 생성 실패](076-cyclone-participant-index-fetch-session.md) — Cyclone 루프백 탐색의 참가자 번호 0~9가 모자람 → fetch 세션만 60으로 늘려 해결.
+- [077 HMI 키오스크(Firefox snap) 서비스 즉시 종료·인증서 경고](077-hmi-kiosk-snap-firefox.md) — `NoNewPrivileges`가 snap의 setuid snap-confine을 막음 → 줄 제거. 자체 서명(CA:FALSE) 인증서는 certutil 신뢰로 안 됨 → 프로필 cert_override.txt에 지문 예외. 해결.

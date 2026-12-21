@@ -1,11 +1,12 @@
-# Robot screen kiosk (checklist 20, prd/robot-screen-hmi.md). FILE ONLY: not installed or enabled (user decision 2,
-# 2026-12-20 — registering and auto-start need a separate approval).
+# Robot screen kiosk (checklist 20, prd/robot-screen-hmi.md). Installed and enabled 2026-12-22 (user approval; the
+# file alone was user decision 2, 2026-12-20). 한글: 2026-12-22 사용자 승인으로 설치·자동 시작 등록.
 # Firefox, not Chromium: Chromium is not installed on this Jetson and needs sudo; Firefox has --kiosk.
 # Auth: GET /api/hmi needs no login from the robot itself (decision (a) 2026-12-20, access_control.robot_self).
 # Before use: (1) run it on the robot (other PCs still need a login),
-# (2) trust the dashboard certificate in the kiosk profile, (3) make DP-1 the primary display (Firefox has no
+# (2) trust the dashboard certificate in the kiosk profile
+# (certutil -A -d sql:$HOME/snap/firefox/common/hmi-profile -n jetinspect-dashboard -t P,, -i dashboard.crt), (3) make DP-1 the primary display (Firefox has no
 # window-position flag; GNOME opens it on the primary monitor).
-# 한글: 본체 화면 키오스크. 파일만 두며 등록·자동 시작은 따로 승인받는다. Chromium이 없어 Firefox --kiosk를 쓴다.
+# 한글: 본체 화면 키오스크. Chromium이 없어 Firefox --kiosk를 쓴다.
 # 인증: 로봇 자신에서 온 GET /api/hmi는 로그인 없이 허용(결정 (a)). 쓰기 전에 인증서 신뢰, DP-1을 기본 화면으로 설정.
 [Unit]
 Description=JetInspect robot screen kiosk (/hmi/, 1024x600, output only)
@@ -15,11 +16,14 @@ PartOf=graphical-session.target
 [Service]
 Type=simple
 EnvironmentFile=%h/.local/share/jetinspect-ops/tls/lan.env
-ExecStartPre=/usr/bin/mkdir -p %h/.local/share/jetinspect-ops/hmi-firefox-profile
-ExecStart=/usr/bin/firefox --kiosk --new-instance --profile %h/.local/share/jetinspect-ops/hmi-firefox-profile https://${JETINSPECT_LAN_IP}:8765/hmi/
+# Firefox is a snap: it cannot open hidden folders in home (~/.local), so the profile lives in its own snap folder.
+# 한글: Firefox가 snap이라 홈의 숨김 폴더를 못 연다 → 프로필은 snap 전용 폴더에 둔다.
+ExecStartPre=/usr/bin/mkdir -p %h/snap/firefox/common/hmi-profile
+ExecStart=/usr/bin/firefox --kiosk --new-instance --profile %h/snap/firefox/common/hmi-profile https://${JETINSPECT_LAN_IP}:8765/hmi/
 Restart=on-failure
 RestartSec=10
-NoNewPrivileges=true
+# No NoNewPrivileges: the Firefox snap starts through setuid snap-confine, which it blocks (exit 1 at once,
+# 2026-12-22). 한글: NoNewPrivileges를 두지 않는다 — snap Firefox는 setuid snap-confine으로 시작해 막히면 바로 종료된다.
 
 [Install]
 WantedBy=graphical-session.target
