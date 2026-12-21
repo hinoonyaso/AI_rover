@@ -46,3 +46,12 @@
   `cube_repeatability.model_pose`에 1 s 간격 5회 재시도를 넣었다(b31e85d).
 - 운반 중 낙하(F5c 5회)의 원인은 여전히 **미확인**이다. 이제는 `carry check`로 성공 보고는 막힌다.
 - 놓은 오차가 10 cm 근처(9.9·9.2 cm)인 회차가 있어, 놓기 위치 정밀도는 여유가 작다(원인 미조사: AMCL 오차 + 정밀 접근 허용오차로 추정).
+
+## 2026-12-22 W1 상자 월드(`lap2_room_box_fetch.sdf`, 호스트 `Log/w1_box`) — 운반 확인 오판
+- 3회 중 2회 통과(놓은 오차 7.69 / 9.05 cm).
+- 2회차는 `carry check: cube not in the gripper` → `dropped_in_transit`로 실패했다. 그런데 끝 위치에서 큐브는 **z 0.268 m**에 있었다. 운반 확인은 팔을 움직이기 전에 하므로, 접어 둔 그리퍼에 붙은 채였다는 뜻이다. 실제로 떨어졌다면 바닥(z 0.015)에 있어야 한다.
+- 원인(**추정**, 정황 근거): `cube_in_gripper`가 읽는 gz 자세 세 개 중 하나가 빈 응답이었다. 그러면 결과가 None이 되고, 문구에 거리가 없는 "not in the gripper"로 처리된다(로그 문구가 바로 그 형태였다). F5d에서 본 빈 응답과 같은 현상이다.
+- 대응(6dbdae3):
+  - `pick_detected.gz_pose`에 1 s 간격 4회 재시도를 넣었다.
+  - 자세를 끝내 못 읽으면 `carry check: gz pose unavailable` → `sim_pose_unavailable`로 떨어뜨림과 구분한다(화면 문구 "Gazebo 위치를 읽지 못함").
+- F5c 5회의 실제 낙하(큐브가 바닥에 있었음)와는 다른 경우다. 그 원인은 여전히 미확인이다.

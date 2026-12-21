@@ -583,10 +583,10 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [~] locations, documents, document_chunks — locations는 2026-12-20 `semantic_map.yaml`에서 60초마다 동기화(원본은 yaml, 해시가 같으면 쓰지 않음, `/api/locations`). 2026-12-20 documents·document_chunks 메타 표 추가(`backend/knowledge_meta.py`): 벡터는 Qdrant, 표에는 문서별 해시·청크 수·색인 세대와 청크별 점 id·위치·본문 해시. 재색인 성공 뒤 자동 동기화, `POST /api/knowledge/meta-sync`(운영자), `GET /api/knowledge/meta-check`(누락·변경·세대 불일치 개수). 시험: SQLite·MySQL(임시 DB) 각 12/12, API 2/2, 실제 색인 백업 복원본 9문서·195청크 동기화 후 일치. 운영 MySQL 반영은 대시보드 재시작 뒤
 - [~] (최종 단계) PostgreSQL로 마이그레이션 — 2026-12-20 호환 코드: `ops_store`·`knowledge_meta` DDL에 PostgreSQL 분기(BIGSERIAL, DOUBLE PRECISION, 새 행 id는 RETURNING), `test_ops_store.py`가 `OPS_TEST_DB=sqlite|mysql|postgresql`로 같은 시험을 돌림. **2026-12-22 PostgreSQL 16.16 설치(사용자 sudo) 후 같은 12개 시험이 PostgreSQL·SQLite·MySQL에서 모두 통과**(psycopg 3.3.10, 운영 venv). 임무 저장소(`mission_mysql.py`, pymysql 직접 사용)는 아직 MySQL 전용. 운영 전환은 나중(사용자 결정 3)
   - 운영 전환(2026-12-22 사용자 결정: 데이터 옮기고 MySQL 보관) — PRD `prd/postgresql-switch.md`, 시험 `prd/postgresql-switch-test-plan.md`
-    - [ ] P1 `JETINSPECT_DB` 설정 분기 + `mission_postgres.py`(advisory lock)
-    - [ ] P2 대시보드 SQL 방언 분리·스키마·평가 스크립트
-    - [ ] P3 이전 도구 `migrate_mysql_to_postgres.py`(행 수·지문 대조)
-    - [ ] P4 `backup.sh` pg_dump
+    - [x] P1 `JETINSPECT_DB` 설정 분기 + `mission_postgres.py`(advisory lock) — 2026-12-22: `backend/db_config.py`(엔진 URL·임무 관리자·드라이버 예외), PostgreSQL 임무 관리자(`pg_try_advisory_lock`, 재연결 금지). `test_mission_postgres.py` 7개(MySQL 시험과 같은 시나리오, 시험 DB의 일회용 스키마) 통과, 기존 백엔드 시험 회귀 없음. 기본값은 전환(P5) 전까지 mysql
+    - [x] P2 대시보드 SQL 방언 분리·스키마·평가 스크립트 — 2026-12-22: 지표 7일 정리 SQL 방언 분기, `init_db.py` 양쪽 DDL, 평가 스크립트 DB 확인을 설정 따라가게. PostgreSQL 시험 DB에서 표 생성·정리·앱 로드 확인
+    - [x] P3 이전 도구 `migrate_mysql_to_postgres.py`(행 수·지문 대조) — 2026-12-22: 앱 DDL로 대상 표 생성 → 대상에 행 있으면 거부 → id 유지 복사·시퀀스 재설정 → 표별 행 수·SHA-256 지문. 시험 1개(한글·id 연속·두 번째 실행 거부·PostgreSQL 관리자로 열림). **운영 데이터 리허설: 표 11개 모두 일치**(지표 3,805행 등)
+    - [x] P4 `backup.sh` pg_dump — 2026-12-22: `JETINSPECT_DB`에 따라 `pg_dump --format=custom`(표 12개 확인)·`mysqldump`
     - [ ] P5 운영 전환(사용자 확인)·되돌리기 문서
 
 ## 22. Semantic Map (desk, charger, door, delivery_station, storage) — PRD `prd/semantic-map-memory.md`(2026-12-04 초안, 가정 5개 사용자 확인 필요), 시험 `prd/semantic-map-memory-test-plan.md`. 로봇 동작 없음
@@ -677,9 +677,9 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [ ] 전체 시나리오 통합 및 반복 시험
   - [x] G sim 임무 연속 실행(2026-12-21, `prd/offline-remaining-plan-20261220.md` G): 대시보드 임무 관리자로 점검 순회 → 물건 가져오기 → 출발점 복귀를 임무마다 Gazebo를 새로 띄워 연달아 실행(`tools/mission/sim_chain_trials.py`, 월드·지도가 달라 사용자 결정). **5/5 회차 모두 성공**, 회차당 약 12분, 놓기 오차 3.17~8.57 cm(`docs/benchmarks/sim/sim_chain_20261221.md`)
   - [ ] 한 월드 통합(2026-12-22 사용자 결정: 상자 월드 + 새 대시보드 임무 `inspect_and_fetch`) — PRD `prd/sim-one-world-fetch.md`, 시험 `prd/sim-one-world-fetch-test-plan.md`
-    - [ ] W1 상자 월드 가져오기 단독(lap2 지도, 태그·큐브는 순회 뒤 배치)
+    - [x] W1 상자 월드 가져오기 단독(lap2 지도, 태그·큐브는 순회 뒤 배치) — 2026-12-22: 원래 상자 월드엔 큐브 모델이 없어 큐브 3개를 방 밖에 둔 사본 `lap2_room_box_fetch.sdf`를 만듦(두 월드는 원점·방이 같음). `fetch_trials.py` 3회(기본 Nav2 설정) 2회 통과, 놓은 오차 7.69·9.05 cm. 실패 1회는 운반 확인이 gz 빈 응답을 '그리퍼에 없음'으로 오판(큐브는 z 0.268로 손에 있었음) → 재시도·별도 사유(troubleshooting/075)
+    - [x] W3 계약·작업자·관리 세션·화면 — 2026-12-22: `inspect_and_fetch`(큐브 색 선택), 성공은 순회·가져오기 결과 모두 유효해야, 실패는 유효한 부분 보존. 세션은 순회 → `fetch_trials --from-here`(로봇 이동·초기 위치 없음, 태그·큐브는 이때 배치) → `gazebo_nav_trial --return-only`(정밀 BT 한 구간). 시험: 계약·저장 6, 세션 연결 4(가짜 하위 실행), Firefox 결과 카드
     - [ ] W2 moveit 팔 모드에서 정상 순회
-    - [ ] W3 계약·작업자·관리 세션·화면
     - [ ] W4 대시보드 끝단 1회
     - [ ] W5 연속 5회
 
