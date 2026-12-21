@@ -31,11 +31,13 @@ def main():
         if args[:1] == ['--colour'] and len(args) >= 2:
             colour, args = args[1], args[2:]
     fetch = kind == 'fetch_object'
+    combo = kind == 'inspect_and_fetch'   # prd/sim-one-world-fetch.md W4 / 한 월드 점검 후 가져오기
     if (args not in ([], ['--cancel-preparing'], ['--cancel-navigation'])
-            or kind not in ('inspect_stack_light', 'inspect_gauge', 'inspect_valve', 'inspect_aisle', 'fetch_object')
-            or (scenario is not None and (kind in ('inspect_stack_light', 'fetch_object')
+            or kind not in ('inspect_stack_light', 'inspect_gauge', 'inspect_valve', 'inspect_aisle', 'fetch_object',
+                             'inspect_and_fetch')
+            or (scenario is not None and (kind in ('inspect_stack_light', 'fetch_object', 'inspect_and_fetch')
                                           or scenario not in ('normal', 'abnormal')))
-            or (colour is not None and (not fetch or colour not in ('red', 'green', 'blue')))):
+            or (colour is not None and (not (fetch or combo) or colour not in ('red', 'green', 'blue')))):
         raise ValueError('unsupported test option')
     parameters = {'scenario': scenario} if scenario else ({'colour': colour} if colour else {})
     cancel_stage = {'--cancel-preparing': 'gazebo_preparing', '--cancel-navigation': 'gazebo_navigation'}.get(args[0] if args else '')
@@ -66,7 +68,7 @@ def main():
                                                 'parameters': parameters})
             mission_id = mission['id']
             request(f'/api/missions/{mission_id}/start', {})
-            deadline = time.monotonic() + (1500 if fetch else 420)  # fetch ~10 min / 가져오기는 약 10분
+            deadline = time.monotonic() + (2400 if combo else 1500 if fetch else 420)  # fetch ~10 min / 가져오기는 약 10분
             last = None
             cancel_sent = False
             while time.monotonic() < deadline:
@@ -91,6 +93,23 @@ def main():
                             raise RuntimeError('preparation cancellation not confirmed')
                         return
                     stages = [event['stage'] for event in events]
+                    if combo:
+                        saved = mission.get('result') or {}
+                        result, tour = saved.get('fetch') or {}, saved.get('tour') or {}
+                        if (mission['state'] != 'succeeded' or mission['reason'] != 'inspect_fetch_completed'
+                                or not {'gazebo_inspection', 'gazebo_manipulation', 'gazebo_returning'} <= set(stages)
+                                or tour.get('failed') != 0 or not (result.get('drop_err_cm') is not None
+                                                                   and result['drop_err_cm'] <= 10)):
+                            raise RuntimeError('automatic Gazebo inspect-and-fetch did not succeed')
+                        with sqlite3.connect(directory / 'missions.sqlite3') as db:
+                            memory = db.execute('SELECT kind, subject, summary FROM robot_memory WHERE mission_id=?',
+                                                (mission_id,)).fetchall()
+                        kinds = [m[0] for m in memory]
+                        if kinds.count('object') != 1 or kinds.count('inspection') < len(tour['stations']):
+                            raise RuntimeError(f'inspect-and-fetch memory incomplete: {memory}')
+                        print('COMBO_OK', json.dumps({'tour': tour, 'fetch': result}), flush=True)
+                        print('MEMORY_OK', memory, flush=True)
+                        return
                     if fetch:
                         result = (mission.get('result') or {}).get('fetch') or {}
                         if (mission['state'] != 'succeeded' or mission['reason'] != 'fetch_completed'

@@ -105,9 +105,9 @@ def main():
     # 한글: 등록된 점검 지점으로 가서 판정한다.
     station_flags = ('--inspect-gauge', '--inspect-valve', '--inspect-aisle')
     inspect_kind = next((f[len('--inspect-'):] for f in station_flags if f in sys.argv[1:]), None)
-    exclusive = [f for f in ('--inspect', '--return', *station_flags) if f in sys.argv[1:]]
-    if (any(arg not in ('--resume', '--managed', '--inspect', '--prepare-only', '--return', '--clear-start',
-                        *station_flags)
+    exclusive = [f for f in ('--inspect', '--return', '--return-only', *station_flags) if f in sys.argv[1:]]
+    if (any(arg not in ('--resume', '--managed', '--inspect', '--prepare-only', '--return', '--return-only',
+                        '--clear-start', *station_flags)
             for arg in sys.argv[1:]) or
             len(set(sys.argv[1:])) != len(sys.argv[1:]) or
             # --prepare-only may come with --clear-start (inspection tour, prd/mission-bt.md B6).
@@ -116,6 +116,11 @@ def main():
             len(exclusive) > 1):
         raise ValueError('unsupported or duplicate option')
     resume = '--resume' in sys.argv[1:]
+    # --return-only (prd/sim-one-world-fetch.md): last leg of a one-world mission. The robot is wherever the fetch
+    # left it and AMCL has tracked it all along, so no spawn-pose check and no /initialpose; one precise leg home.
+    # 한글: 한 월드 임무의 마지막 구간. 로봇은 가져오기가 끝난 자리에 있고 AMCL이 계속 추정해 왔으므로
+    #       시작 자세 확인과 초기 위치 설정 없이 출발점까지 정밀 도착 한 구간만 간다.
+    return_only = '--return-only' in sys.argv[1:]
     managed = '--managed' in sys.argv[1:]
     def read_command():
         # Supervisor commands, one per line: cancel / pause / resume. EOF counts as cancel.
@@ -191,50 +196,51 @@ def main():
         if node.get_clock().now().nanoseconds <= start_clock:
             raise RuntimeError('simulation clock not advancing')
         print('verified: domain 31, localhost, GazeboSimSystem, Nav2 simulation time, advancing clock', flush=True)
-        verify_gazebo_pose(resume)
+        if not return_only:
+            verify_gazebo_pose(resume)
 
-        # Known Gazebo spawn pose; the earlier automatic scan match was not confident.
-        # 한글: Gazebo의 알려진 시작 자세이며 자동 스캔 매칭은 신뢰도 기준을 통과하지 못했다.
-        initial = node.create_publisher(PoseWithCovarianceStamped, '/initialpose', 10)
-        pose = PoseWithCovarianceStamped()
-        pose.header.frame_id = 'map'
-        pose.header.stamp = node.get_clock().now().to_msg()
-        sx, sy, syaw = start_pose()
-        pose.pose.pose.position.x = sx
-        pose.pose.pose.position.y = sy
-        pose.pose.pose.orientation.z = math.sin(syaw / 2)
-        pose.pose.pose.orientation.w = math.cos(syaw / 2)
-        pose.pose.covariance[0] = pose.pose.covariance[7] = 0.01
-        pose.pose.covariance[35] = 0.02
-        deadline = time.monotonic() + 15
-        while initial.get_subscription_count() == 0 and time.monotonic() < deadline:
-            rclpy.spin_once(node, timeout_sec=.1)
-        if initial.get_subscription_count() == 0:
-            raise RuntimeError('simulation AMCL initial-pose subscriber unavailable')
-        # Wait for AMCL's map transform instead of sending a goal against an old pose.
-        # 한글: 오래된 위치로 목표를 보내지 않도록 AMCL의 지도 변환을 기다린다.
-        buffer = Buffer()
-        listener = TransformListener(buffer, node)
-        deadline = time.monotonic() + 40
-        localized = False
-        next_pose = 0.0
-        while time.monotonic() < deadline:
-            if not resume and time.monotonic() >= next_pose:
-                pose.header.stamp = node.get_clock().now().to_msg()
-                initial.publish(pose)
-                next_pose = time.monotonic() + 1
-            rclpy.spin_once(node, timeout_sec=.2)
-            try:
-                position = buffer.lookup_transform('map', 'base_footprint', rclpy.time.Time()).transform.translation
-                expected_x, expected_y = (1.0, 1.45) if resume else start_pose()[:2]
-                if math.hypot(position.x - expected_x, position.y - expected_y) < (.30 if resume else .20):
-                    localized = True
-                    break
-            except TransformException:
-                pass
-        if not localized:
-            raise RuntimeError('simulation localization did not reach the expected starting pose')
-        print(f'simulation localization: x={position.x:.2f} y={position.y:.2f}', flush=True)
+            # Known Gazebo spawn pose; the earlier automatic scan match was not confident.
+            # 한글: Gazebo의 알려진 시작 자세이며 자동 스캔 매칭은 신뢰도 기준을 통과하지 못했다.
+            initial = node.create_publisher(PoseWithCovarianceStamped, '/initialpose', 10)
+            pose = PoseWithCovarianceStamped()
+            pose.header.frame_id = 'map'
+            pose.header.stamp = node.get_clock().now().to_msg()
+            sx, sy, syaw = start_pose()
+            pose.pose.pose.position.x = sx
+            pose.pose.pose.position.y = sy
+            pose.pose.pose.orientation.z = math.sin(syaw / 2)
+            pose.pose.pose.orientation.w = math.cos(syaw / 2)
+            pose.pose.covariance[0] = pose.pose.covariance[7] = 0.01
+            pose.pose.covariance[35] = 0.02
+            deadline = time.monotonic() + 15
+            while initial.get_subscription_count() == 0 and time.monotonic() < deadline:
+                rclpy.spin_once(node, timeout_sec=.1)
+            if initial.get_subscription_count() == 0:
+                raise RuntimeError('simulation AMCL initial-pose subscriber unavailable')
+            # Wait for AMCL's map transform instead of sending a goal against an old pose.
+            # 한글: 오래된 위치로 목표를 보내지 않도록 AMCL의 지도 변환을 기다린다.
+            buffer = Buffer()
+            listener = TransformListener(buffer, node)
+            deadline = time.monotonic() + 40
+            localized = False
+            next_pose = 0.0
+            while time.monotonic() < deadline:
+                if not resume and time.monotonic() >= next_pose:
+                    pose.header.stamp = node.get_clock().now().to_msg()
+                    initial.publish(pose)
+                    next_pose = time.monotonic() + 1
+                rclpy.spin_once(node, timeout_sec=.2)
+                try:
+                    position = buffer.lookup_transform('map', 'base_footprint', rclpy.time.Time()).transform.translation
+                    expected_x, expected_y = (1.0, 1.45) if resume else start_pose()[:2]
+                    if math.hypot(position.x - expected_x, position.y - expected_y) < (.30 if resume else .20):
+                        localized = True
+                        break
+                except TransformException:
+                    pass
+            if not localized:
+                raise RuntimeError('simulation localization did not reach the expected starting pose')
+            print(f'simulation localization: x={position.x:.2f} y={position.y:.2f}', flush=True)
         if '--prepare-only' in sys.argv:
             print('simulation preparation complete; no navigation goal sent', flush=True)
             return
@@ -258,6 +264,8 @@ def main():
             from station_observer import station_for
             pose = station_for(inspect_kind)['robot_pose']
             legs = [(pose['x'], pose['y'], pose['yaw'], 'gazebo_navigation', precise_ok)]
+        if return_only:
+            legs = [(*RETURN_START, 'gazebo_returning', precise_ok)]
         if '--return' in sys.argv:
             # The demo point is ~0.2 m from the wall ahead; turning back from there deadlocked:
             # the controller moved, collision_monitor DirStop (LiDAR) stopped it, "Failed to make
@@ -417,7 +425,7 @@ def main():
                 emit('canceled', 'inspection_canceled')
             else:
                 emit('failed', 'inspection_unconfirmed', diagnostics=observation.get('diagnostics'))
-        elif outcome == 'succeeded' and '--return' in sys.argv:
+        elif outcome == 'succeeded' and ('--return' in sys.argv or return_only):
             emit('succeeded', 'returned_to_start')
         else:
             emit(outcome, reason)

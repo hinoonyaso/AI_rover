@@ -281,6 +281,9 @@ def main():
     ap.add_argument('--managed', action='store_true',
                     help='F7 dashboard session: one mission, pass MISSION_* lines through, stdin cancel/pause/resume, '
                          'print MISSION_RESULT with the Gazebo drop check')
+    ap.add_argument('--from-here', action='store_true',
+                    help='keep the robot where it is (no teleport, no /initialpose): the fetch after a tour in one '
+                         'world (prd/sim-one-world-fetch.md)')
     args = ap.parse_args()
     global JOINTS
     if args.cancel_at or args.abort_at:
@@ -428,11 +431,14 @@ def managed_result(row, user, drop):
 
 def run_trial(n, args, rng, layout, start, desk, user, desk_stop, drop, sim):
     cx, cy, cyaw = place_cube(args, rng, layout, desk_stop)
-    set_pose('jetrover', start[0], start[1], 0.01, start[2])
-    time.sleep(2)
-    if args.amcl:
-        set_initial_pose(*start)
+    # --from-here (one-world mission after the tour): the robot stays where it is and AMCL keeps its estimate.
+    # 한글: 순회 뒤 이어서 할 때는 로봇을 옮기지 않고 AMCL 추정도 그대로 둔다.
+    if not args.from_here:
+        set_pose('jetrover', start[0], start[1], 0.01, start[2])
         time.sleep(2)
+        if args.amcl:
+            set_initial_pose(*start)
+            time.sleep(2)
     clear_costmaps()
     time.sleep(3)
     argv = ['ros2', 'run', 'jetrover_mission', 'mission_bt_runner', '--mission', 'fetch', *station_arg('desk', desk),

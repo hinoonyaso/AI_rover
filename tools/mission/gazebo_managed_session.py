@@ -60,6 +60,83 @@ def check_cancel():
             raise Canceled()
 
 
+def run_child(argv, env, procs):
+    """Run one mission child to its end: forward pause/resume/cancel, pass its lines through, return its
+    MISSION_RESULT dict (None if it printed none). The child joins `procs` for cleanup.
+    한글: 임무 하위 실행 하나를 끝까지 돌린다 — 일시정지·재개·취소 전달, 출력 중계, MISSION_RESULT 반환.
+    """
+    child = subprocess.Popen(argv, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+    procs.append(child)
+    cancel_sent = False
+    buffer = b''
+    result = None
+    while child.poll() is None or select.select([child.stdout], [], [], 0)[0]:
+        ready, _, _ = select.select([child.stdout, sys.stdin], [], [], .2)
+        if sys.stdin in ready and not cancel_sent:
+            # Forward pause/resume; anything else (or EOF) is a single cancel.
+            # 한글: 일시정지·재개는 그대로 전달하고, 그 밖의 입력(또는 종료)은 취소 한 번으로 보낸다.
+            line = sys.stdin.readline()
+            command = line.strip() if line and line.strip() in ('pause', 'resume') else 'cancel'
+            cancel_sent = command == 'cancel'
+            try:
+                child.stdin.write(command.encode() + b'\n')
+                child.stdin.flush()
+            except (BrokenPipeError, OSError):
+                pass
+        if child.stdout in ready:
+            chunk = os.read(child.stdout.fileno(), 65536)
+            if not chunk:
+                break
+            buffer += chunk
+            while b'\n' in buffer:
+                line, buffer = buffer.split(b'\n', 1)
+                if line.startswith(b'MISSION_RESULT '):
+                    try:
+                        result = json.loads(line[len(b'MISSION_RESULT '):])
+                    except ValueError:
+                        pass
+                else:
+                    print(line.decode(errors='replace'), flush=True)
+    return result if isinstance(result, dict) else None
+
+
+def failed_if_aborted(result):
+    """The dashboard contract has no "aborted": an emergency abort is a failed mission (reason kept).
+    한글: 대시보드 계약에 aborted가 없으므로 비상 중단은 실패(사유 emergency_abort 유지)로 넘긴다."""
+    if isinstance(result, dict) and result.get('state') == 'aborted':
+        result['state'] = 'failed'
+    return result
+
+
+def run_inspect_and_fetch(tour_args, fetch_args, return_args, env, procs):
+    """One-world mission (prd/sim-one-world-fetch.md): tour -> place tag and cube -> fetch -> return, stopping at the
+    first leg that does not succeed. The result keeps the tour's stations and the fetch steps done so far.
+    한글: 한 월드 임무 — 순회 → 태그·큐브 배치 → 가져오기 → 복귀. 성공하지 못한 구간에서 멈추고 그때까지의 결과를 남긴다.
+    """
+    tour = failed_if_aborted(run_child(tour_args, env, procs))
+    if tour is None:
+        raise RuntimeError('gazebo_result_unconfirmed')
+    stations = {k: tour[k] for k in ('stations', 'judged', 'failed') if k in tour}
+    if tour.get('state') != 'succeeded':
+        return {'state': tour.get('state'), 'reason': tour.get('reason'), **stations}
+    # The fetch child spawns the tag and moves the cube only now: the cube spot lies inside aisle_a.
+    # 한글: 태그와 큐브는 이제서야 놓는다(큐브 자리가 통로 점검 영역 안).
+    print('MISSION_STAGE gazebo_navigation', flush=True)
+    fetch = failed_if_aborted(run_child(fetch_args, env, procs))
+    if fetch is None:
+        raise RuntimeError('gazebo_result_unconfirmed')
+    part = {'fetch': fetch['fetch']} if isinstance(fetch.get('fetch'), dict) else {}
+    if fetch.get('state') != 'succeeded':
+        return {'state': fetch.get('state'), 'reason': fetch.get('reason'), **stations, **part}
+    back = run_child(return_args, env, procs)
+    if back is None:
+        raise RuntimeError('gazebo_result_unconfirmed')
+    if back.get('state') != 'succeeded':
+        return {'state': back.get('state'), 'reason': back.get('reason'), **stations, **part}
+    return {'state': 'succeeded', 'reason': 'inspect_fetch_completed', **stations, **part}
+
+
 RELAUNCH_MARK = '==== SESSION: Nav2 relaunch'
 NAV2_ATTEMPTS = 3              # first launch + 2 relaunches / 첫 실행 + 재실행 2회
 
@@ -120,6 +197,9 @@ FETCH_WORLD = 'room_lap2_objects.sdf'
 FETCH_MAP = 'maps/room1_slam_20261215.yaml'
 FETCH_LAYOUT = 'tools/sim/fetch_sim_places.yaml'
 FETCH_MAX_PARTICIPANTS = 60
+# One-world tour + fetch (prd/sim-one-world-fetch.md): box world with the three cubes parked outside the room.
+# 한글: 한 월드 점검 후 가져오기 — 큐브 3개를 방 밖에 둔 상자 월드.
+COMBO_WORLD = 'lap2_room_box_fetch.sdf'
 
 
 def workspace_paths(config):
@@ -298,18 +378,24 @@ def main():
     station_kinds = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
     # inspect_tour takes a preset: normal / abnormal / unreachable (prd/mission-bt.md B6). / 순회 프리셋.
     if (len(sys.argv) not in (2, 3) or sys.argv[1] not in ('navigate_demo', 'inspect_stack_light', 'return_to_start',
-                                                           'inspect_tour', 'fetch_object', *station_kinds)
+                                                           'inspect_tour', 'fetch_object', 'inspect_and_fetch',
+                                                           *station_kinds)
             or (len(sys.argv) == 3 and not (sys.argv[1] in station_kinds and sys.argv[2] in ('normal', 'abnormal')
                                             or sys.argv[1] == 'inspect_tour' and sys.argv[2] in TOUR_PRESETS
-                                            or sys.argv[1] == 'fetch_object' and sys.argv[2] in FETCH_COLOURS))):
+                                            or sys.argv[1] in ('fetch_object', 'inspect_and_fetch')
+                                            and sys.argv[2] in FETCH_COLOURS))):
         raise ValueError('unsupported simulated mission')
     tour = sys.argv[1] == 'inspect_tour'
     fetch = sys.argv[1] == 'fetch_object'
-    scenario = sys.argv[2] if len(sys.argv) == 3 else ('green' if fetch else 'normal')
+    # inspect_and_fetch: the normal tour, then the fetch, then home, in the box world with the cubes.
+    # 한글: 점검 후 물건 가져오기 — 정상 순회 → 가져오기 → 복귀(큐브를 넣은 상자 월드).
+    combo = sys.argv[1] == 'inspect_and_fetch'
+    scenario = sys.argv[2] if len(sys.argv) == 3 else ('green' if fetch or combo else 'normal')
+    tour_scenario = 'normal' if combo else scenario
     env = os.environ.copy()
     if not env.get('GZ_PARTITION', '').startswith('jetinspect_dashboard_'):
         raise RuntimeError('dedicated Gazebo partition required')
-    if fetch and env.get('RMW_IMPLEMENTATION') == 'rmw_cyclonedds_cpp':
+    if (fetch or combo) and env.get('RMW_IMPLEMENTATION') == 'rmw_cyclonedds_cpp':
         # Cyclone with loopback-only discovery allows participant indices 0-9 by default; Gazebo + Nav2 + MoveIt +
         # detectors + skill servers are more, and tag_align then failed "Failed to find a free participant index"
         # (F7 2026-12-21). Applied for the whole session so every participant probes the same range.
@@ -322,7 +408,8 @@ def main():
         raise Canceled()
     signal.signal(signal.SIGTERM, terminate)
     signal.signal(signal.SIGINT, terminate)
-    gazebo = nav = trial = server = bag = relay = None
+    gazebo = nav = server = bag = relay = None
+    children = []   # mission children, in start order / 임무 하위 실행(시작 순)
     result = None
     with tempfile.TemporaryDirectory(prefix='jetinspect-session-', dir='/tmp') as folder:
         directory = Path(folder)
@@ -342,6 +429,8 @@ def main():
                     start = yaml.safe_load((ROOT / FETCH_LAYOUT).read_text())['fetch']['start']
                     spawn = [f'x:={start["x"]}', f'y:={start["y"]}', f'yaw:={start["yaw"]}', f'world:={FETCH_WORLD}',
                              'arm_mode:=moveit', 'grasp_attach:=true']
+                if combo:
+                    spawn += [f'world:={COMBO_WORLD}', 'arm_mode:=moveit', 'grasp_attach:=true']
                 gazebo = subprocess.Popen(['ros2', 'launch', 'jetrover_gazebo', 'sim.launch.py', 'gui:=false', 'depth_obstacles:=true', *spawn],
                                           cwd=ROOT, env=env, stdout=gzlog, stderr=subprocess.STDOUT, start_new_session=True)
                 wait_log(directory / 'gazebo.log', 'Configured and activated mecanum_drive_controller', gazebo, 100)
@@ -349,9 +438,9 @@ def main():
                     spawn_stack_light(env, setup, directory / 'setup.log')
                 if sys.argv[1] in station_kinds:
                     spawn_station_fixture(sys.argv[1][len('inspect_'):], scenario, env, setup)
-                if tour:
-                    stations, registry = tour_stations(scenario)
-                    fixture_state = TOUR_PRESETS[scenario][1]
+                if tour or combo:
+                    stations, registry = tour_stations(tour_scenario)
+                    fixture_state = TOUR_PRESETS[tour_scenario][1]
                     for sid, *_ in stations:
                         kind = registry[sid]['type'] if sid in registry else None
                         if kind == 'stack_light':
@@ -360,7 +449,7 @@ def main():
                             spawn_station_fixture(kind, fixture_state, env, setup, sid)
                 # Stack light too: its judge finds the lamps by colour, and the MPPI inspection file failed on 2026-12-03.
                 # 한글: 경광등도 같은 설정(램프를 색으로 찾으므로 위치 오차에 강함, MPPI 점검 설정은 12-03 실패).
-                nav_params = (station_nav_params(directory) if sys.argv[1] in ('inspect_stack_light', 'inspect_tour', *station_kinds)
+                nav_params = (station_nav_params(directory) if sys.argv[1] in ('inspect_stack_light', 'inspect_tour', 'inspect_and_fetch', *station_kinds)
                               else navigation_nav_params(directory))
                 # precise_approach node on (default): inspection spots and the return leg use the precise-arrival BT
                 # (checklist 9.7, user decision 2026-12-13). 한글: 정밀 접근 노드를 띄운다(점검 지점·복귀는 정밀 도착 BT).
@@ -389,7 +478,7 @@ def main():
                     print('MISSION_STAGE gazebo_nav_relaunch', flush=True)
                     nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
                                            start_new_session=True)
-                if tour:
+                if tour or combo:
                     # Localize with the trial's checks (sim clock, spawn pose, AMCL) but send no goal, then start the
                     # inspection action server; the BT runner drives the tour.
                     # 한글: 시험 실행기의 확인(시뮬 시계·시작 자세·AMCL)으로 위치만 맞추고 목표는 보내지 않는다.
@@ -419,7 +508,7 @@ def main():
                     args = ['/usr/bin/python3', str(ROOT / 'tools/sim/fetch_trials.py'), '--managed', '--amcl',
                             '--colour', scenario]
                     env['LOGDIR'] = str(directory)      # helper logs kept with the session logs / 보조 노드 로그도 세션 로그로
-                if tour:
+                if tour or combo:
                     args = [str(ROOT / 'install/jetrover_mission/lib/jetrover_mission/mission_bt_runner')]
                     for sid, x, y, yaw in stations:
                         args += ['--station', f'{sid}={x},{y},{yaw}']
@@ -430,45 +519,21 @@ def main():
                 # (checklist 19). Its stdout is ours; each line is one write below PIPE_BUF.
                 # 한글: 대시보드 지도용 전역 경로. 순회 BT 실행기는 위치를 출력하지 않아 중계 노드가 대신한다.
                 relay = subprocess.Popen(['/usr/bin/python3', str(ROOT / 'tools/mission/mission_view_relay.py'),
-                                          *(['--pose'] if tour or fetch else [])],
+                                          *(['--pose'] if tour or fetch or combo else [])],
                                          cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stderr=setup, start_new_session=True)
-                trial = subprocess.Popen(args, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                         stderr=subprocess.STDOUT, start_new_session=True)
-                cancel_sent = False
-                buffer = b''
-                while trial.poll() is None or select.select([trial.stdout], [], [], 0)[0]:
-                    ready, _, _ = select.select([trial.stdout, sys.stdin], [], [], .2)
-                    if sys.stdin in ready and not cancel_sent:
-                        # Forward pause/resume; anything else (or EOF) is a single cancel.
-                        # 한글: 일시정지·재개는 그대로 전달하고, 그 밖의 입력(또는 종료)은 취소 한 번으로 보낸다.
-                        line = sys.stdin.readline()
-                        command = line.strip() if line and line.strip() in ('pause', 'resume') else 'cancel'
-                        cancel_sent = command == 'cancel'
-                        try:
-                            trial.stdin.write(command.encode() + b'\n')
-                            trial.stdin.flush()
-                        except (BrokenPipeError, OSError):
-                            pass
-                    if trial.stdout in ready:
-                        chunk = os.read(trial.stdout.fileno(), 65536)
-                        if not chunk:
-                            break
-                        buffer += chunk
-                        while b'\n' in buffer:
-                            line, buffer = buffer.split(b'\n', 1)
-                            if line.startswith(b'MISSION_RESULT '):
-                                try:
-                                    result = json.loads(line[len(b'MISSION_RESULT '):])
-                                except ValueError:
-                                    pass
-                            else:
-                                print(line.decode(errors='replace'), flush=True)
+                if combo:
+                    fetch_args = ['/usr/bin/python3', str(ROOT / 'tools/sim/fetch_trials.py'), '--managed', '--from-here',
+                                  '--colour', scenario]
+                    env['LOGDIR'] = str(directory)      # helper logs kept with the session logs / 보조 노드 로그도 세션 로그로
+                    return_args = ['/usr/bin/python3', str(ROOT / 'tools/mission/gazebo_nav_trial.py'), '--managed',
+                                   '--return-only']
+                    result = run_inspect_and_fetch(args, fetch_args, return_args, env, children)
+                else:
+                    result = run_child(args, env, children)
                 if not isinstance(result, dict):
                     raise RuntimeError('gazebo_result_unconfirmed')
-                if (tour or fetch) and result.get('state') == 'aborted':
-                    # The dashboard contract has no "aborted": an emergency abort is a failed mission (reason kept).
-                    # 한글: 대시보드 계약에 aborted가 없으므로 비상 중단은 실패(사유 emergency_abort 유지)로 넘긴다.
-                    result['state'] = 'failed'
+                if tour or fetch:
+                    failed_if_aborted(result)
         except Canceled:
             result = {'state': 'canceled', 'reason': 'gazebo_preparation_canceled'}
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
@@ -480,7 +545,7 @@ def main():
             if bag is not None and bag.stop() != 0:
                 print('MISSION_INFO bag_stop=unclean', flush=True)
             try:
-                for process in (relay, trial, server, nav, gazebo):
+                for process in (relay, *reversed(children), server, nav, gazebo):
                     stop_group(process)
             except RuntimeError:
                 result = {'state': 'interrupted', 'reason': 'gazebo_cleanup_unconfirmed'}

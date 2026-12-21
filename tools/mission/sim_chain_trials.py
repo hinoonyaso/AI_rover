@@ -4,7 +4,7 @@ Runs the isolated dashboard server (browser_test_server, real Gazebo worker on t
 starts three missions one after another. The tour and the fetch use different worlds and maps, so each mission gets
 its own Gazebo session (user decision 2026-12-21). Every mission's state, reason, stages and duration go to a JSONL
 file; a failed mission does not stop the round, so failures can be classified by cause.
-Usage: ~/.local/share/jetinspect-ops/venv/bin/python sim_chain_trials.py [--rounds 5] [--colour green] [--out FILE]
+Usage: ~/.local/share/jetinspect-ops/venv/bin/python sim_chain_trials.py [--rounds 5] [--colour green] [--one-world] [--out FILE]
 
 한글: 대시보드 임무 3개(점검 순회 → 물건 가져오기 → 출발점 복귀)를 Gazebo에서 연달아 실행한다.
       순회와 가져오기는 월드·지도가 달라 임무마다 Gazebo를 새로 띄운다(12-21 사용자 결정).
@@ -23,11 +23,13 @@ from uuid import uuid4
 from test_dashboard_gazebo import ROOT, VENV, request, stop
 
 TERMINAL = ('succeeded', 'failed', 'interrupted', 'canceled')
-TIMEOUT_S = 1800   # one mission, generous: the fetch alone takes ~10 min / 임무 하나의 상한(가져오기만 약 10분)
+TIMEOUT_S = 2400   # one mission, generous: fetch ~7 min, one-world ~15 min / 임무 하나의 상한(가져오기 약 7분, 한 월드 약 15분)
 
 
-def chain(colour):
-    """The three missions of one round. / 한 회차의 임무 3개."""
+def chain(colour, one_world=False):
+    """The missions of one round: three, or one inspect_and_fetch (--one-world). / 한 회차의 임무."""
+    if one_world:   # prd/sim-one-world-fetch.md W5: one Gazebo session / Gazebo 한 번
+        return [('inspect_and_fetch', {'colour': colour})]
     return [('inspect_tour', {'scenario': 'normal'}), ('fetch_object', {'colour': colour}), ('return_to_start', {})]
 
 
@@ -62,6 +64,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--rounds', type=int, default=5)
     parser.add_argument('--colour', choices=('red', 'green', 'blue'), default='green')
+    parser.add_argument('--one-world', action='store_true', help='one inspect_and_fetch mission per round')
     parser.add_argument('--out', default=str(ROOT / 'Log/sim_chain' / time.strftime('%Y%m%d_%H%M%S.jsonl')))
     args = parser.parse_args()
     out = Path(args.out)
@@ -92,7 +95,7 @@ def main():
                     time.sleep(.5)
             for round_no in range(1, args.rounds + 1):
                 print(f'ROUND {round_no}', flush=True)
-                for kind, parameters in chain(args.colour):
+                for kind, parameters in chain(args.colour, args.one_world):
                     row = {'round': round_no, **run_mission(kind, parameters)}
                     rows.append(row)
                     with out.open('a') as f:
@@ -103,7 +106,7 @@ def main():
             server_log.close()
     rounds_ok = sum(all(r['state'] == 'succeeded' for r in rows if r['round'] == n) for n in range(1, args.rounds + 1))
     print(f'SUMMARY rounds all-succeeded {rounds_ok}/{args.rounds}; file {out}', flush=True)
-    for kind, _ in chain(args.colour):
+    for kind, _ in chain(args.colour, args.one_world):
         mine = [r for r in rows if r['kind'] == kind]
         causes = sorted({r['reason'] for r in mine if r['state'] != 'succeeded'})
         print(f'  {kind}: {sum(r["state"] == "succeeded" for r in mine)}/{len(mine)} failures {causes}', flush=True)

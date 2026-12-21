@@ -94,5 +94,73 @@ class ManagedSessionTests(unittest.TestCase):
                         session.wait_log(path, 'nav2_ready', proc, 0.6)
 
 
+def fake_child(result, extra=''):
+    """argv of a child that prints a stage line and one MISSION_RESULT. / 결과 한 줄을 출력하는 가짜 하위 실행."""
+    import json
+    import sys
+    return [sys.executable, '-c', f'print("MISSION_STAGE x{extra}"); import json; '
+                                  f'print("MISSION_RESULT " + json.dumps({json.loads(json.dumps(result))!r}))']
+
+
+STATIONS = {'stations': [{'station': 'valve_t', 'state': 'normal', 'reason': '', 'inspection': None}],
+            'judged': 1, 'failed': 0}
+FETCH = {'colour': 'green', 'steps': []}
+
+
+class InspectAndFetchTests(unittest.TestCase):
+    """run_inspect_and_fetch with fake children (prd/sim-one-world-fetch.md W3). / 가짜 하위 실행으로 연결 시험."""
+
+    def run_chain(self, tour, fetch, back):
+        read, write = os.pipe()          # a stdin that never has input / 입력이 없는 stdin
+        procs = []
+        try:
+            with open(read) as stdin, patch.object(session.sys, 'stdin', stdin), redirect_stdout(io.StringIO()) as out:
+                result = session.run_inspect_and_fetch(fake_child(tour), fake_child(fetch), fake_child(back),
+                                                       os.environ.copy(), procs)
+        finally:
+            os.close(write)
+            for proc in procs:          # the session normally stops them / 세션이 보통 정리한다
+                proc.wait(timeout=10)
+                proc.stdin.close()
+                proc.stdout.close()
+        return result, procs, out.getvalue()
+
+    def test_all_legs_succeed(self):
+        result, procs, out = self.run_chain({'state': 'succeeded', 'reason': 'tour_completed', **STATIONS},
+                                            {'state': 'succeeded', 'reason': 'fetch_completed', 'fetch': FETCH},
+                                            {'state': 'succeeded', 'reason': 'returned_to_start'})
+        self.assertEqual(result, {'state': 'succeeded', 'reason': 'inspect_fetch_completed', **STATIONS, 'fetch': FETCH})
+        self.assertEqual(len(procs), 3)
+        self.assertEqual(out.count('MISSION_STAGE x'), 3)
+        self.assertNotIn('MISSION_RESULT', out)
+
+    def test_tour_failure_stops_before_fetch(self):
+        result, procs, _ = self.run_chain({'state': 'aborted', 'reason': 'emergency_abort', **STATIONS},
+                                          {'state': 'succeeded', 'reason': 'fetch_completed', 'fetch': FETCH},
+                                          {'state': 'succeeded', 'reason': 'returned_to_start'})
+        self.assertEqual(result, {'state': 'failed', 'reason': 'emergency_abort', **STATIONS})
+        self.assertEqual(len(procs), 1)
+
+    def test_fetch_and_return_failures_keep_parts(self):
+        result, procs, _ = self.run_chain({'state': 'succeeded', 'reason': 'tour_completed', **STATIONS},
+                                          {'state': 'failed', 'reason': 'fetch_place_unconfirmed', 'fetch': FETCH},
+                                          {'state': 'succeeded', 'reason': 'returned_to_start'})
+        self.assertEqual(result, {'state': 'failed', 'reason': 'fetch_place_unconfirmed', **STATIONS, 'fetch': FETCH})
+        self.assertEqual(len(procs), 2)
+        result, _, _ = self.run_chain({'state': 'succeeded', 'reason': 'tour_completed', **STATIONS},
+                                      {'state': 'succeeded', 'reason': 'fetch_completed', 'fetch': FETCH},
+                                      {'state': 'failed', 'reason': 'nav2_aborted'})
+        self.assertEqual(result, {'state': 'failed', 'reason': 'nav2_aborted', **STATIONS, 'fetch': FETCH})
+
+    def test_child_without_result_is_unconfirmed(self):
+        read, write = os.pipe()
+        try:
+            with open(read) as stdin, patch.object(session.sys, 'stdin', stdin), redirect_stdout(io.StringIO()):
+                with self.assertRaises(RuntimeError):
+                    session.run_inspect_and_fetch([session.sys.executable, '-c', 'pass'], [], [], os.environ.copy(), [])
+        finally:
+            os.close(write)
+
+
 if __name__ == '__main__':
     unittest.main()
