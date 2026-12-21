@@ -487,7 +487,9 @@ def main():
                     # 한글: lap2 지도 AMCL이 사용자 지점에서 약 7.6 cm 치우쳐 5회 중 2회 놓기 실패 → 정밀 접근 전 재위치.
                     # Min score 0.70: fixtures / desk / tag are not in the lap2 map and kept every match below 0.80
                     # (relocalize was refused at all 8 stops). 한글: 지도에 없는 물체 때문에 모든 매칭이 0.80 아래였다.
-                    nav_command += ['relocalize:=true', 'relocalize_min_score:=0.70']
+                    # normal: not before tag alignment's fine approaches (a reset between them broke convergence,
+                    # NOT_CONVERGED). 한글: 태그 정렬(fine) 전에는 하지 않는다(반복 사이 재위치로 수렴 실패).
+                    nav_command += ['relocalize:=normal', 'relocalize_min_score:=0.70']
                 nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
                                        start_new_session=True)
                 # Fast DDS sometimes drops a lifecycle change_state response ("failed to send response ... client will

@@ -131,6 +131,11 @@ def main():
             # The margin rule is unchanged.
             # 한글: 스캔 매칭 최소 점수. 한 월드 sim에서는 지도에 없는 물체 때문에 0.70을 쓴다.
             self.reloc_min_score = float(gp('relocalize_min_score', 0.80).value)
+            # false: relocalize only before the normal action, not before
+            # precise_approach_fine (tag alignment repeats fine approaches; a 1-2 cm AMCL
+            # reset between them kept it from converging, sim 2026-12-22). Default true.
+            # 한글: false면 태그 정렬(fine) 전에는 재위치하지 않는다(반복 사이 재위치로 수렴 실패).
+            self.reloc_fine = bool(gp('relocalize_fine', True).value)
             # Experimental guard is opt-in and must never run on the real robot.
             # 한글: 실험 검사는 명시적으로 켜야 하며 실제 로봇에서는 실행하지 않는다.
             import os
@@ -394,7 +399,7 @@ def main():
                 # 한글: 재위치 전에는 AMCL 이동을 고려해 0.10 m 더 허용한다.
                 return self.fail(handle, result, START_TOO_FAR,
                                  f'goal {math.hypot(ex, ey):.2f} m away (> {self.max_start} m)')
-            if self.relocalize:
+            if self.relocalize and (kind == 'normal' or self.reloc_fine):
                 self.stop()
                 self.get_logger().info('relocalize: ' + self.relocalize_now())
                 robot = self.pose()

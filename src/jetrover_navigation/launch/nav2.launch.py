@@ -47,6 +47,7 @@ def generate_launch_description():
     # AMCL on the lap2 map stopped the robot ~7.6 cm off the user point.
     # 한글: 정밀 접근의 스캔 매칭 재위치. auto는 실기 켬·sim 끔(기존과 같음).
     # 한 월드 가져오기에서는 sim에서도 켠다(lap2 지도 AMCL이 사용자 지점에서 약 7.6 cm 치우침).
+    # auto | true | false | normal (normal = not before tag alignment's fine approach).
     reloc_arg = DeclareLaunchArgument('relocalize', default_value='auto')
     # scan_match_init minimum score for that relocalize (default 0.80 = unchanged).
     # 한글: 재위치 스캔 매칭 최소 점수(기본 0.80, 기존과 같음).
@@ -94,11 +95,14 @@ def generate_launch_description():
             }.items())]
         if LaunchConfiguration('precise_approach').perform(context).lower() == 'true':
             # 기본(auto): sim은 스캔 매칭 재위치를 끈다 / default: no scan-match relocalize in sim
-            reloc = LaunchConfiguration('relocalize').perform(context).lower()
-            reloc = (not sim) if reloc == 'auto' else reloc == 'true'
+            # normal: before the normal action only, not tag alignment's fine one (2026-12-22).
+            # 한글: normal이면 일반 정밀 접근 전에만(태그 정렬 fine 제외).
+            mode = LaunchConfiguration('relocalize').perform(context).lower()
+            reloc = (not sim) if mode == 'auto' else mode in ('true', 'normal')
             actions.append(Node(package='jetrover_navigation', executable='precise_approach.py',
                                 name='precise_approach', output='screen',
                                 parameters=[{'use_sim_time': sim, 'relocalize': reloc,
+                                             'relocalize_fine': mode != 'normal',
                                              'relocalize_min_score': float(LaunchConfiguration(
                                                  'relocalize_min_score').perform(context))}]))
         return actions
