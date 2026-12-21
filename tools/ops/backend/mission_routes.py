@@ -1,8 +1,7 @@
 """HTTP interface for simulation only. / 모의 임무 전용 HTTP 인터페이스."""
 import json
 import os
-import sqlite3
-import pymysql
+from db_config import DB_ERRORS
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request
@@ -75,7 +74,7 @@ async def payload(request):
 
 def handle(error):
     """Map expected failures to public responses. / 예상 오류를 공개 응답으로 변환한다."""
-    if isinstance(error, (sqlite3.Error, pymysql.Error)):
+    if isinstance(error, DB_ERRORS):
         return response_error('database_unavailable', 503)
     code = error.code
     status = {'mode_unavailable': 403, 'origin_denied': 403, 'mission_not_found': 404,
@@ -98,7 +97,7 @@ def list_missions(request: Request, offset: int = Query(default=0, ge=0, le=1000
         next_cursor = encode_cursor([page[-1]['created_at'], page[-1]['id']]) if len(rows) > limit and page else None
         return {'missions': [serialize(row) for row in page], 'next_cursor': next_cursor,
                 'next_offset': offset + limit if len(rows) > limit else None}
-    except (ContractError, sqlite3.Error, pymysql.Error) as exc:
+    except (ContractError, *DB_ERRORS) as exc:
         return handle(exc)
 
 
@@ -109,7 +108,7 @@ async def create_mission(request: Request):
         data = await payload(request)
         row, created = manager(request).create(data)
         return JSONResponse(serialize(row), status_code=201 if created else 200)
-    except (ContractError, sqlite3.Error, pymysql.Error) as exc:
+    except (ContractError, *DB_ERRORS) as exc:
         return handle(exc)
 
 
@@ -118,7 +117,7 @@ def get_mission(mission_id: str, request: Request):
     """Read a mock mission. / 모의 임무를 조회한다."""
     try:
         return serialize(manager(request).get(valid_id(mission_id)))
-    except (ContractError, sqlite3.Error, pymysql.Error) as exc:
+    except (ContractError, *DB_ERRORS) as exc:
         return handle(exc)
 
 
@@ -127,7 +126,7 @@ def mission_events(mission_id: str, request: Request):
     """Read mock mission events. / 모의 임무 이력을 조회한다."""
     try:
         return {'events': manager(request).events(valid_id(mission_id))}
-    except (ContractError, sqlite3.Error, pymysql.Error) as exc:
+    except (ContractError, *DB_ERRORS) as exc:
         return handle(exc)
 
 
@@ -136,7 +135,7 @@ def mission_recordings(mission_id: str, request: Request):
     """Rosbag locations of a mission (paths only, prd/mission-rosbag.md R4). / 임무 rosbag 위치(경로만)."""
     try:
         return {'recordings': manager(request).recordings(valid_id(mission_id))}
-    except (ContractError, sqlite3.Error, pymysql.Error) as exc:
+    except (ContractError, *DB_ERRORS) as exc:
         return handle(exc)
 
 
@@ -155,7 +154,7 @@ async def mission_command(mission_id: str, command: str, request: Request):
         row, changed = service.start(mission_id, include_changed=True) if command == 'start' else service.cancel(mission_id, include_changed=True)
         accepted = changed and (command == 'start' or row['state'] == 'cancel_requested')
         return JSONResponse(serialize(row), status_code=202 if accepted else 200)
-    except (ContractError, sqlite3.Error, pymysql.Error) as exc:
+    except (ContractError, *DB_ERRORS) as exc:
         return handle(exc)
 
 

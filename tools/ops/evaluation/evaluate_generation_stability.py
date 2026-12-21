@@ -16,10 +16,12 @@ import time
 from urllib.request import HTTPSHandler, ProxyHandler, build_opener
 
 import psutil
-import pymysql
+from sqlalchemy import create_engine, text
 
 ROOT = Path.home() / '.local/share/jetinspect-ops'
 BACKEND = Path(__file__).resolve().parents[1] / 'backend'
+sys.path.insert(0, str(BACKEND))
+import db_config  # noqa: E402  JETINSPECT_DB picks the database / 운영 DB 선택
 CHILD = """import json,sys
 sys.path.insert(0,sys.argv[1])
 from knowledge import Knowledge
@@ -81,10 +83,10 @@ def main():
                 record['sensor_error'] = True
             if now >= next_check:
                 try:
-                    db = pymysql.connect(unix_socket=str(ROOT/'mysql-run/mysql.sock'),user='root',database='jetinspect',connect_timeout=2)
-                    with db.cursor() as cursor:cursor.execute('SELECT 1');cursor.fetchone()
-                    db.close();record['database'] = 'connected'
-                except pymysql.MySQLError:record['database'] = 'unavailable'
+                    db = create_engine(db_config.engine_url())
+                    with db.connect() as conn:conn.execute(text('SELECT 1')).fetchone()
+                    db.dispose();record['database'] = 'connected'
+                except Exception:record['database'] = 'unavailable'
                 try:
                     with opener.open(args.url,timeout=4) as response:record['https'] = response.status
                 except Exception:record['https'] = 'error'

@@ -10,12 +10,11 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import os
 import stat
-import sqlite3
 import subprocess
-import pymysql
 
+import db_config
+from db_config import DB_ERRORS
 from mission_contract import ContractError
-from mission_mysql import MySQLMissionManager
 from gazebo_worker import GazeboWorker
 from mission_routes import router as mission_router
 from calibration_routes import router as calibration_router
@@ -39,11 +38,11 @@ import psutil
 from sqlalchemy import create_engine, text
 
 ROOT = Path.home() / '.local/share/jetinspect-ops'
-SOCKET = ROOT / 'mysql-run/mysql.sock'
 DIST = Path(__file__).resolve().parents[1] / 'frontend/dist'
-# The server has no network listener; the private Unix socket controls DB access.
-# 한글: DB 네트워크 포트는 열지 않으며 사용자 전용 유닉스 소켓으로 접근을 제한한다.
-DB_URL = f'mysql+pymysql://root@localhost/jetinspect?unix_socket={SOCKET}&connect_timeout=2'
+# The server has no network listener; a local Unix socket controls DB access. JETINSPECT_DB picks MySQL or
+# PostgreSQL (prd/postgresql-switch.md). 한글: DB 네트워크 포트는 열지 않고 로컬 유닉스 소켓으로만 접근한다.
+# JETINSPECT_DB로 MySQL/PostgreSQL을 고른다.
+DB_URL = db_config.engine_url()
 engine = create_engine(DB_URL, pool_pre_ping=True, pool_recycle=300)
 
 
@@ -81,7 +80,8 @@ def record_sample():
     data = metrics()
     try:
         with engine.begin() as conn:
-            conn.execute(text('DELETE FROM system_metrics WHERE recorded_at < NOW() - INTERVAL 7 DAY'))
+            conn.execute(text("DELETE FROM system_metrics WHERE recorded_at < NOW() - INTERVAL '7 days'" if engine.dialect.name == 'postgresql'
+                              else 'DELETE FROM system_metrics WHERE recorded_at < NOW() - INTERVAL 7 DAY'))
             conn.execute(text('INSERT INTO system_metrics (cpu_percent, memory_percent, disk_percent, temperature_c) VALUES (:cpu_percent, :memory_percent, :disk_percent, :temperature_c)'), data)
         return True
     except Exception:
@@ -158,8 +158,8 @@ async def lifespan(app):
         info = directory.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
             raise OSError('invalid simulation directory')
-        app.state.mission_manager = await asyncio.to_thread(MySQLMissionManager, SOCKET, legacy_path=directory / 'missions.sqlite3')
-    except (OSError, ValueError, ContractError, sqlite3.Error, pymysql.Error):
+        app.state.mission_manager = await asyncio.to_thread(db_config.mission_manager, directory / 'missions.sqlite3')
+    except (OSError, ValueError, ContractError, *DB_ERRORS):
         pass
 
     gazebo = GazeboWorker(app.state.mission_manager) if app.state.mission_manager is not None else None
@@ -171,16 +171,16 @@ async def lifespan(app):
             await asyncio.sleep(3)
             if app.state.mission_manager is None:
                 try:
-                    app.state.mission_manager = await asyncio.to_thread(MySQLMissionManager, SOCKET, legacy_path=directory / 'missions.sqlite3')
+                    app.state.mission_manager = await asyncio.to_thread(db_config.mission_manager, directory / 'missions.sqlite3')
                     gazebo = GazeboWorker(app.state.mission_manager)
                     app.state.gazebo_worker = gazebo
-                except (OSError, ValueError, ContractError, sqlite3.Error, pymysql.Error):
+                except (OSError, ValueError, ContractError, *DB_ERRORS):
                     continue
             if app.state.mission_manager is not None:
                 try:
                     await asyncio.to_thread(app.state.mission_manager.advance_active)
                     await asyncio.to_thread(gazebo.tick)
-                except (sqlite3.Error, pymysql.Error, ContractError):
+                except (*DB_ERRORS, ContractError):
                     # An active simulation must not continue unobserved when storage fails.
                     # 한글: 저장소 장애로 상태를 확인할 수 없으면 진행 중인 시뮬레이션에 취소를 요청한다.
                     await asyncio.to_thread(gazebo.close)
@@ -220,7 +220,7 @@ async def lifespan(app):
                         try:
                             await asyncio.to_thread(app.state.mission_manager.add_recording, None, 'snapshot',
                                                     f'local:{location}')
-                        except (ContractError, sqlite3.Error, pymysql.Error):
+                        except (ContractError, *DB_ERRORS):
                             pass
             if events:
                 await asyncio.to_thread(record_events, events)
