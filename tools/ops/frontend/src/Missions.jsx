@@ -20,7 +20,7 @@ export const stageLabel = stage => ({simulated_inspection: '모의 점검', gaze
 // FetchObject (prd/fetch-object.md F7): cube colour, steps and the Gazebo drop check. / 물건 가져오기 결과
 const cubeNames = {red: '빨강', green: '초록', blue: '파랑'};
 const fetchSteps = {nav_desk: '작업대로 주행', align: '태그 정렬', detect: '큐브 검출', pick: '집기', verify: '쥠 확인', nav_user: '사용자 지점으로 주행', place: '내려놓기'};
-const fetchReasons = {not_seen: '큐브가 안 보임', pick_timeout: '집기 시간 초과', dropped_in_transit: '운반 중 떨어짐', place_missed: '목표 지점에서 벗어남', still_held: '그리퍼에서 안 떨어짐', stow_failed: '팔 접기 실패', detect_error: '검출 오류'};
+const fetchReasons = {not_seen: '큐브가 안 보임', pick_timeout: '집기 시간 초과', dropped_in_transit: '운반 중 떨어짐', sim_pose_unavailable: 'Gazebo 위치를 읽지 못함', place_missed: '목표 지점에서 벗어남', still_held: '그리퍼에서 안 떨어짐', stow_failed: '팔 접기 실패', detect_error: '검출 오류'};
 export function FetchResult({fetch, state}) {
   if (!fetch) return <p className="record-note">{state === 'running' ? '진행 중입니다. 끝나면 단계별 결과가 표시됩니다.' : '확인된 결과가 없습니다.'}</p>;
   const where = fetch.cube ? `(${fetch.cube[0].toFixed(2)}, ${fetch.cube[1].toFixed(2)}) m` : '미확인';

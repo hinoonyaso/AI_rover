@@ -60,6 +60,7 @@ FAIL_CODES = (
     (r'^stow$', 'stow_failed'),
     (r'^place check: cube still', 'still_held'),
     (r'^place check', 'place_missed'),
+    (r'^carry check: gz pose unavailable', 'sim_pose_unavailable'),   # gz CLI gave no pose (W1) / gz 자세 없음
     (r'^carry check', 'dropped_in_transit'),
     (r'.', 'motion_failed'),
 )

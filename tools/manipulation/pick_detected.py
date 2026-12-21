@@ -71,8 +71,23 @@ def add_floor(rig, floor_z, timeout=10.0):
 GZ_CUBE = {'red': 'object_1', 'green': 'object_2', 'blue': 'object_3'}
 
 
-def gz_pose(*args):
-    """Last 'Pose' block of `gz model <args>` as (xyz, 3x3 R) or None. / gz CLI 자세 읽기."""
+def gz_pose(*args, tries=4):
+    """Last 'Pose' block of `gz model <args>` as (xyz, 3x3 R) or None. / gz CLI 자세 읽기.
+
+    The gz CLI sometimes prints no pose (F5d 2026-12-21; W1 2026-12-22 the carry check then reported a held cube as
+    "not in the gripper"), so an empty answer is retried. 한글: gz CLI가 가끔 자세를 안 내놓아(손에 든 큐브를
+    "없음"으로 판정, W1) 빈 응답은 다시 읽는다.
+    """
+    for attempt in range(tries):
+        pose = _gz_pose_once(args)
+        if pose is not None:
+            return pose
+        if attempt + 1 < tries:
+            time.sleep(1.0)
+    return None
+
+
+def _gz_pose_once(args):
     try:
         out = subprocess.run(['gz', 'model', *args], capture_output=True, text=True, timeout=20).stdout
     except (OSError, subprocess.TimeoutExpired):
@@ -306,9 +321,10 @@ def main():
             # Sim: the cube fell off during the carry in F5 trial 5 (2026-12-20); do not "place" an empty gripper.
             # 한글: 운반 중 큐브가 떨어진 일이 있어(F5 5회), 빈 그리퍼로 놓기를 하지 않는다.
             held = cube_in_gripper(args.colour)
-            step(held is not None and float(np.linalg.norm(held)) < 0.16,
-                 'carry check: cube not in the gripper' + (f' ({np.linalg.norm(held):.2f} m from link5)'
-                                                            if held is not None else ''))
+            # An unreadable pose is its own failure, not a drop (W1 2026-12-22). / 자세를 못 읽음은 떨어뜨림과 구분
+            step(held is not None, 'carry check: gz pose unavailable')
+            step(float(np.linalg.norm(held)) < 0.16,
+                 f'carry check: cube not in the gripper ({np.linalg.norm(held):.2f} m from link5)')
         step(rig.go('above place', 'arm', poses['above']), 'above place')
         step(rig.go('place', 'arm', poses['grasp']), 'place')
         if args.gripper == 'real':
