@@ -156,6 +156,7 @@
 | 2026-12-15 | sim Nav2 지도(8.14, 메쉬 world만) | `sim_avoid_run.sh`: WORLD `room_lap2*`이면 `map:=maps/room1_slam_20261215.yaml`(기존 nav2.launch 기본 lap2). 시도: `nav2.launch.py`에서 use_sim_time 기준 기본값 → 되돌림(상자 world·점검 순회는 lap2로 만든 world) | LiDAR-지도 중앙값 9.3 → 2.2 cm. 회귀 S1/S2/S4 50/50, S4 간격 5.4 → 6.1 cm, D 54/55(D10~D13은 lap2와 같은 실패), 사용자 결정(`docs/benchmarks/sim/new_map_20261215.md`) |
 | 2026-12-20 | 정밀 접근 두 번째 액션 `precise_approach_fine`(체크리스트 10, 사용자 승인) | `precise_approach.py`에 `fine_pos_tol_m` 0.01·`fine_yaw_tol_deg` 1.0 액션 추가(두 액션 동시 실행 거부). 기존 `precise_approach` 2 cm·2°는 그대로. `tag_align.py` 기본 사용 | sim AprilTag 정렬: 2 cm는 허용오차 경계에서 멈춰 최대 2.00 cm, 1 cm·1°는 8/8 최대 0.98 cm·0.60° (`docs/benchmarks/sim/apriltag_align_20261220.md`) |
 | 2026-12-20 | 태그 장소 workstation 접근점(troubleshooting/073, 사용자 승인 (a)) | `tag_places.yaml` approach y 1.30 → 1.43(sim 값). 상자 모서리 여유 0.19 → 약 0.31 m, 태그 앞 0.42 m. RotationShim은 그대로 | 출발점 5회 3/3(이전 3/3 시간 초과), 전체 10회 10/10, 최대 1.08 cm·0.40° |
+| 2026-12-22 | sim 정밀 접근 재위치(한 월드 가져오기, 사용자 승인) | `nav2.launch.py`에 `relocalize` 인자 추가(기본 auto = 실기 켬·sim 끔, 기존과 같음). 관리 세션 `inspect_and_fetch`만 `relocalize:=true`. 정밀 접근은 sim time이면 스캔 매칭에 `use_sim_time:=true`를 넘긴다 | W5 3/5: 놓기 오차 7.5~14 cm. 사용자 지점 AMCL x 치우침 약 7.6 cm(troubleshooting/075). 적용 후 결과는 `docs/benchmarks/sim/sim_one_world_20261222.md` |
 
 ## 해석 시 주의
 - 위 표의 이유 중 **"추정"** 표시는 실제로 검증되지 않았다 (특히 모터 데드존 가설).

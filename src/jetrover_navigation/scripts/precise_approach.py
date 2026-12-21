@@ -22,8 +22,9 @@ under-reports motion by 5-7 %, so the robot stopped 8-9 cm past the goal althoug
 said 1.5 cm. Before approaching, the node waits until /odom says the robot stands still,
 runs scan_match_init.py near the current pose (radius relocalize_radius_m) and, when the
 match is confident, AMCL is reset to it (/initialpose). Straight 1.00 m x3 then ended
-0.98 m by tape. Off in the simulator (ground-truth localization).
-한글: 접근 전 스캔 매칭으로 AMCL 재위치(실기 +8~9 cm -> -2 cm). sim은 끈다.
+0.98 m by tape. Off in the simulator by default (nav2.launch.py relocalize:=auto); the one-world
+fetch turns it on (2026-12-22, AMCL on the lap2 map ~7.6 cm off at the user point).
+한글: 접근 전 스캔 매칭으로 AMCL 재위치(실기 +8~9 cm -> -2 cm). sim은 기본으로 끄고, 한 월드 가져오기에서는 켠다.
 """
 import math
 import time
@@ -284,6 +285,9 @@ def main():
                 cmd = ['ros2', 'run', 'jetrover_navigation', 'scan_match_init.py',
                        '--near', '%.3f' % robot[0], '%.3f' % robot[1],
                        '--near-radius', str(self.reloc_radius)]
+                if self.get_parameter('use_sim_time').value:
+                    # sim: stamp /initialpose with the sim clock (2026-12-22). / sim 시계로 시각 도장
+                    cmd += ['--ros-args', '-p', 'use_sim_time:=true']
                 rc = subprocess.run(cmd, capture_output=True, text=True,
                                     timeout=self.reloc_timeout)
             except subprocess.TimeoutExpired:

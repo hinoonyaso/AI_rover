@@ -481,6 +481,11 @@ def main():
                 if fetch:   # F5/F6 setup: default parameters, the mesh world's map, start pose from the trial driver
                     nav_command = ['ros2', 'launch', 'jetrover_navigation', 'nav2.launch.py', 'use_sim_time:=true',
                                    f'map:={ROOT / FETCH_MAP}', 'auto_localize:=false']
+                if combo:
+                    # AMCL on the lap2 map stopped ~7.6 cm short of the user point and the drop missed 10 cm in 2 of 5
+                    # (W5 2026-12-22, troubleshooting/075): scan-match relocalize before each precise approach.
+                    # 한글: lap2 지도 AMCL이 사용자 지점에서 약 7.6 cm 치우쳐 5회 중 2회 놓기 실패 → 정밀 접근 전 재위치.
+                    nav_command.append('relocalize:=true')
                 nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
                                        start_new_session=True)
                 # Fast DDS sometimes drops a lifecycle change_state response ("failed to send response ... client will

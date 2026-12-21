@@ -42,6 +42,12 @@ def generate_launch_description():
     # Also start the precise_approach action server used by the precise-arrival BT (9.3);
     # false when a test tool runs its own.
     approach_arg = DeclareLaunchArgument('precise_approach', default_value='true')
+    # Scan-match relocalize in precise_approach: auto = on for the robot, off in sim
+    # (unchanged default). true in sim for the one-world fetch (2026-12-22, troubleshooting/075):
+    # AMCL on the lap2 map stopped the robot ~7.6 cm off the user point.
+    # 한글: 정밀 접근의 스캔 매칭 재위치. auto는 실기 켬·sim 끔(기존과 같음).
+    # 한 월드 가져오기에서는 sim에서도 켠다(lap2 지도 AMCL이 사용자 지점에서 약 7.6 cm 치우침).
+    reloc_arg = DeclareLaunchArgument('relocalize', default_value='auto')
     localization = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(nav_share, 'launch', 'localization.launch.py')),
@@ -84,12 +90,15 @@ def generate_launch_description():
                 'log_level': LaunchConfiguration('log_level'),
             }.items())]
         if LaunchConfiguration('precise_approach').perform(context).lower() == 'true':
-            # sim은 정답 위치를 쓰므로 스캔 매칭 재위치를 끈다 / no scan-match relocalize in sim (ground-truth pose)
+            # 기본(auto): sim은 스캔 매칭 재위치를 끈다 / default: no scan-match relocalize in sim
+            reloc = LaunchConfiguration('relocalize').perform(context).lower()
+            reloc = (not sim) if reloc == 'auto' else reloc == 'true'
             actions.append(Node(package='jetrover_navigation', executable='precise_approach.py',
                                 name='precise_approach', output='screen',
-                                parameters=[{'use_sim_time': sim, 'relocalize': not sim}]))
+                                parameters=[{'use_sim_time': sim, 'relocalize': reloc}]))
         return actions
 
     return LaunchDescription(
-        [map_arg, log_level_arg, params_arg, auto_arg, sim_arg, approach_arg, localization,
+        [map_arg, log_level_arg, params_arg, auto_arg, sim_arg, approach_arg, reloc_arg,
+         localization,
          OpaqueFunction(function=include_navigation)])
