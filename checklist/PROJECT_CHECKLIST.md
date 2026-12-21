@@ -566,6 +566,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [~] Emergency stop / mission cancel — Gazebo 임무 취소·비상 중단 있음, 실기 정지 API 없음 (2026-12-20 정리)
 
 ## 20. Robot Screen UI (본체 HMI, kiosk mode — 2026-12-20 Firefox 키오스크 파일, Chromium 미설치)
+- [~] 키오스크 서비스 등록 — 2026-12-22 사용자 승인으로 `jetinspect-hmi-kiosk.service` 설치·enable. snap Firefox가 `NoNewPrivileges`로 즉시 종료·자체 서명 인증서 경고 → 줄 제거·프로필 `cert_override.txt`로 해결(troubleshooting/077). 현재 X 화면(모니터 없음, 640×480)에서 HMI 표시를 캡처로 확인. 남은 것: 본체 1024×600 화면을 연결해 기본 화면(DP-1)에 전체 화면으로 뜨는지 확인
 2026-10-10 확인: 본체 디스플레이는 **1024×600(DP-1), 터치 없음** → **출력 전용 화면**. 조작(Home/Cancel/Stop, Auto/Manual)은
 게임패드·웹(13단계 관제 페이지)·음성으로. 비상정지는 화면에 의존하지 않는다. 현장 시험 모니터링은 host RViz로 해결(별도 화면 불필요).
 - [~] Battery, Robot state, Current mission — 2026-12-20 `/hmi/` 페이지·`GET /api/hmi`(`backend/hmi_summary.py`): 배터리 전압·단계(11.0/10.0 V 표시 규칙), 진단 집계 상태와 문제 항목, 현재 임무 이름·단계·경과. 끊김 3회 뒤 모두 미확인. H1 단위 4건·H2 Firefox 1024×600 통과. 인증은 결정 (a): 로봇 자신에서 온 `GET /api/hmi`만 로그인 없이 허용(시험 통과). 본체 화면 확인은 대시보드 반영·서비스 등록 승인 뒤(`prd/robot-screen-hmi-test-plan.md`)
@@ -580,7 +581,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 최종 단계에서 PostgreSQL로 이전 + RAG용 별도 VectorDB를 붙인다(제품 미정 — 24번 섹션).
 - [x] MySQL로 초기 스키마 구현: missions·mission_events·robot_events·system_metrics **구현**(`jetinspect-mysql` 서비스). 2026-12-20 alerts·detections·locations 추가(`ops_store.py`, 시작 시 없으면 생성·DB가 늦으면 재시도). 임시 MySQL DB에서 DDL·전이·확인·장소·검출 확인 후 삭제, SQLite 단위시험 9 + API 13. 운영 DB에는 서비스 재시작 때 생성됨(사용자 확인 대기)
 - [~] locations, documents, document_chunks — locations는 2026-12-20 `semantic_map.yaml`에서 60초마다 동기화(원본은 yaml, 해시가 같으면 쓰지 않음, `/api/locations`). 2026-12-20 documents·document_chunks 메타 표 추가(`backend/knowledge_meta.py`): 벡터는 Qdrant, 표에는 문서별 해시·청크 수·색인 세대와 청크별 점 id·위치·본문 해시. 재색인 성공 뒤 자동 동기화, `POST /api/knowledge/meta-sync`(운영자), `GET /api/knowledge/meta-check`(누락·변경·세대 불일치 개수). 시험: SQLite·MySQL(임시 DB) 각 12/12, API 2/2, 실제 색인 백업 복원본 9문서·195청크 동기화 후 일치. 운영 MySQL 반영은 대시보드 재시작 뒤
-- [~] (최종 단계) PostgreSQL로 마이그레이션 — 2026-12-20 호환 코드: `ops_store`·`knowledge_meta` DDL에 PostgreSQL 분기(BIGSERIAL, DOUBLE PRECISION, 새 행 id는 RETURNING), `test_ops_store.py`가 `OPS_TEST_DB=sqlite|mysql|postgresql`로 같은 시험을 돌림. PostgreSQL 시험은 sudo apt 설치 대기(`setup/ENVIRONMENT_SETUP.md` 2026-12-20). 임무 저장소(`mission_mysql.py`, pymysql 직접 사용)는 아직 MySQL 전용. 운영 전환은 나중(사용자 결정 3)
+- [~] (최종 단계) PostgreSQL로 마이그레이션 — 2026-12-20 호환 코드: `ops_store`·`knowledge_meta` DDL에 PostgreSQL 분기(BIGSERIAL, DOUBLE PRECISION, 새 행 id는 RETURNING), `test_ops_store.py`가 `OPS_TEST_DB=sqlite|mysql|postgresql`로 같은 시험을 돌림. **2026-12-22 PostgreSQL 16.16 설치(사용자 sudo) 후 같은 12개 시험이 PostgreSQL·SQLite·MySQL에서 모두 통과**(psycopg 3.3.10, 운영 venv). 임무 저장소(`mission_mysql.py`, pymysql 직접 사용)는 아직 MySQL 전용. 운영 전환은 나중(사용자 결정 3)
 
 ## 22. Semantic Map (desk, charger, door, delivery_station, storage) — PRD `prd/semantic-map-memory.md`(2026-12-04 초안, 가정 5개 사용자 확인 필요), 시험 `prd/semantic-map-memory-test-plan.md`. 로봇 동작 없음
 - [x] 장소 이름, x, y, yaw, type, description — 아래 S1~S3 (2026-12-20 정리)

@@ -197,7 +197,7 @@ STM32 펌웨어(`firmware/rrc_m4`)의 micro-ROS 정적 라이브러리를 Jetson
 - 되돌리기: 세션 환경 변수만 Fast DDS로 되돌리면 된다(패키지는 남겨도 무해).
 - 상태: 2026-12-08 사용자 설치 완료(`ros-jazzy-rmw-cyclonedds-cpp` 2.2.4-1noble, `librmw_cyclonedds_cpp.so` 확인, 루프백 talker/listener·서비스 목록 정상). 비교 결과는 troubleshooting/067 끝.
 
-## 2026-12-20 — Jetson: PostgreSQL 서버(호환 시험용, 요청 중 — 아직 설치 안 함)
+## 2026-12-20 — Jetson: PostgreSQL 서버(호환 시험용, 2026-12-22 사용자가 설치함)
 - 이유: 계획 F(체크리스트 21, 사용자 결정 3) — 운영 DB 코드(`ops_store`, `knowledge_meta`)가 PostgreSQL에서도 같은 시험을 통과하는지 확인한다. 운영 DB 전환은 하지 않는다.
 - 명령(sudo — 사용자 실행): `sudo apt install -y postgresql`
 - 설치 뒤 시험 DB(사용자 실행, 한 번):
@@ -207,3 +207,11 @@ STM32 펌웨어(`firmware/rrc_m4`)의 micro-ROS 정적 라이브러리를 Jetson
   `OPS_TEST_DB=postgresql OPS_TEST_PG_URL=postgresql+psycopg:///jetinspect_pgtest ~/.local/share/jetinspect-ops/venv/bin/python -m unittest test_ops_store`(tools/ops에서).
 - 메모리: PostgreSQL 기본 설정은 수십 MB. 시험이 끝나면 `sudo systemctl disable --now postgresql`로 꺼 둘 수 있다.
 - 되돌리기: `sudo apt remove postgresql`(데이터 폴더 `/var/lib/postgresql`는 남음).
+
+## 2026-12-22 — Jetson: libnss3-tools(키오스크 인증서 신뢰용, 2026-12-22 사용자가 설치함)
+- 이유: HMI 키오스크(Firefox snap, `tools/ops/systemd/jetinspect-hmi-kiosk.service`)가 자체 서명 대시보드 인증서를 신뢰하도록 프로필에 등록하는 `certutil`이 필요하다.
+- 명령(sudo — 사용자 실행): `sudo apt install -y libnss3-tools` (PostgreSQL 설치와 같이 실행).
+- 등록(sudo 불필요): `certutil -A -d sql:$HOME/snap/firefox/common/hmi-profile -n jetinspect-dashboard -t P,, -i ~/.local/share/jetinspect-ops/tls/dashboard.crt`
+- 확인: `certutil -L -d sql:$HOME/snap/firefox/common/hmi-profile`에 `jetinspect-dashboard  P,,`.
+- 되돌리기: `sudo apt remove libnss3-tools`.
+- 결과(2026-12-22): PostgreSQL 16.16 active, DB `jetinspect_pgtest`(소유자 sang). 운영 venv에 `psycopg[binary]` 3.3.10 — Jetson에 uv가 없어 venv의 pip로 설치. `certutil -t P,,` 신뢰는 CA:FALSE 자체 서명 인증서에 효과가 없어 키오스크는 `cert_override.txt`를 쓴다(troubleshooting/077). certutil은 프로필 DB 생성·확인에만 썼다.
