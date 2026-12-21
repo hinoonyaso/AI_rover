@@ -73,7 +73,7 @@ def validate_create_request(payload):
         raise ContractError('mode_unavailable')
     supported = {'simulation': ('inspection_demo',),
                  'gazebo': ('navigate_demo', 'inspect_stack_light', 'return_to_start', 'inspect_tour',
-                            'fetch_object', *STATION_KINDS)}[payload['mode']]
+                            'fetch_object', 'inspect_and_fetch', *STATION_KINDS)}[payload['mode']]
     if payload['kind'] not in supported:
         raise ContractError('unsupported_kind')
     parameters = payload['parameters']
@@ -84,7 +84,9 @@ def validate_create_request(payload):
         allowed = ({}, *({'scenario': name} for name in TOUR_SCENARIOS))
     # FetchObject picks one sim cube colour (prd/fetch-object.md F7); none = green (red matches the room mesh, 074).
     # 한글: 물건 가져오기는 큐브 색을 고른다. 없으면 초록(빨강은 방 메쉬와 겹침, troubleshooting/074).
-    if payload['kind'] == 'fetch_object':
+    # inspect_and_fetch (prd/sim-one-world-fetch.md): normal tour then the fetch, same colour choice.
+    # 한글: 점검 후 물건 가져오기 — 정상 순회 뒤 가져오기, 큐브 색 선택은 같다.
+    if payload['kind'] in ('fetch_object', 'inspect_and_fetch'):
         allowed = ({}, *({'colour': name} for name in FETCH_COLOURS))
     if not isinstance(parameters, dict) or parameters not in allowed:
         raise ContractError('invalid_parameters')

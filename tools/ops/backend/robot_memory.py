@@ -17,7 +17,8 @@ STATION_KINDS = {'inspect_gauge': 'gauge_a', 'inspect_valve': 'valve_a', 'inspec
                  'inspect_stack_light': 'stack_light_a'}
 MISSION_NAMES = {'inspect_gauge': '게이지 점검', 'inspect_valve': '밸브 점검', 'inspect_aisle': '안전통로 점검',
                  'inspect_stack_light': '경광등 점검', 'navigate_demo': '시범 주행', 'return_to_start': '출발점 복귀',
-                 'inspection_demo': '모의 점검', 'inspect_tour': '점검 순회', 'fetch_object': '물건 가져오기'}
+                 'inspection_demo': '모의 점검', 'inspect_tour': '점검 순회', 'fetch_object': '물건 가져오기',
+                 'inspect_and_fetch': '점검 후 물건 가져오기'}
 CUBE_NAMES = {'red': '빨간', 'green': '초록', 'blue': '파란'}
 STATE_NAMES = {'succeeded': '성공', 'failed': '실패', 'canceled': '취소', 'interrupted': '중단'}
 COLOR_NAMES = {'red': '빨강', 'yellow': '노랑', 'green': '초록'}

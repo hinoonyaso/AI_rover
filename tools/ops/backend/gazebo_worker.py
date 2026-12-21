@@ -26,7 +26,8 @@ DEBUG_DIR = os.environ.get('JETINSPECT_INSPECTION_DEBUG_DIR', '')   # host path 
 
 
 STATION_KINDS = ('inspect_gauge', 'inspect_valve', 'inspect_aisle')
-KINDS = ('navigate_demo', 'inspect_stack_light', 'return_to_start', 'inspect_tour', 'fetch_object', *STATION_KINDS)
+KINDS = ('navigate_demo', 'inspect_stack_light', 'return_to_start', 'inspect_tour', 'fetch_object', 'inspect_and_fetch',
+         *STATION_KINDS)
 TOUR_SCENARIOS = ('normal', 'abnormal', 'unreachable')   # prd/mission-bt.md B6 / 순회 프리셋
 FETCH_COLOURS = ('red', 'green', 'blue')                 # prd/fetch-object.md F7 / 큐브 색
 # FetchObject arm steps shown as one dashboard stage. / 물건 가져오기 팔 작업 단계
@@ -36,7 +37,7 @@ FETCH_ARM_STAGES = (b'fetch_align', b'fetch_detect', b'fetch_pick', b'fetch_veri
 def remote_command(kind, scenario=None):
     """SSH argv that runs the managed session on the Gazebo host. / 호스트에서 관리 세션을 실행하는 SSH 명령."""
     valid = (('normal', 'abnormal') if kind in STATION_KINDS else TOUR_SCENARIOS if kind == 'inspect_tour'
-             else FETCH_COLOURS if kind == 'fetch_object' else ())
+             else FETCH_COLOURS if kind in ('fetch_object', 'inspect_and_fetch') else ())
     if kind not in KINDS or (scenario is not None and scenario not in valid):
         raise ValueError('unsupported kind')
     suffix = f' {scenario}' if scenario else ''
@@ -185,13 +186,14 @@ class GazeboWorker:
             except (TypeError, ValueError):
                 parameters = {}
             self.scenario = parameters.get('scenario') if self.kind in (*STATION_KINDS, 'inspect_tour') else None
-            if self.kind == 'fetch_object':
+            if self.kind in ('fetch_object', 'inspect_and_fetch'):
                 self.scenario = parameters.get('colour', 'green')
-            if self.kind in ('inspect_tour', 'fetch_object') and not self.auto_start:
+            if self.kind in ('inspect_tour', 'fetch_object', 'inspect_and_fetch') and not self.auto_start:
                 # The tour / fetch need the managed session (BT runner + skill servers). / 순회·가져오기는 관리 세션 필요.
                 self.manager.finish_gazebo(self.mission_id, 'interrupted',
                                            'tour_requires_managed_session' if self.kind == 'inspect_tour'
-                                           else 'fetch_requires_managed_session')
+                                           else 'fetch_requires_managed_session' if self.kind == 'fetch_object'
+                                           else 'inspect_fetch_requires_managed_session')
                 self.mission_id = None
                 return
             self.read_offset = 0

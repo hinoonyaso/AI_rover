@@ -275,11 +275,11 @@ class SimulationManager:
         with self._transaction() as conn:
             row = self._row(conn, mission_id)
             # A tour drives again after each station's inspection (prd/mission-bt.md B7). / 순회는 점검 후 다시 주행.
-            current = self.MOTION_STAGES + (('gazebo_inspection',) if row['kind'] == 'inspect_tour' else ())
+            current = self.MOTION_STAGES + (('gazebo_inspection',) if row['kind'] in ('inspect_tour', 'inspect_and_fetch') else ())
             if (row['mode'] != 'gazebo' or row['state'] != 'running' or row['stage'] == stage
                     or row['stage'] not in current):
                 return
-            if stage == 'gazebo_manipulation' and row['kind'] != 'fetch_object':   # arm steps: FetchObject only
+            if stage == 'gazebo_manipulation' and row['kind'] not in ('fetch_object', 'inspect_and_fetch'):   # arm steps: fetch only
                 return
             version = row['version'] + 1
             conn.execute('UPDATE missions SET stage=?, version=? WHERE id=?', (stage, version, mission_id))
@@ -291,7 +291,7 @@ class SimulationManager:
         """Record the confirmed inspection stage once. / 확인된 점검 단계 진입을 한 번 기록한다."""
         with self._transaction() as conn:
             row = self._row(conn, mission_id)
-            if (row['mode'] != 'gazebo' or row['kind'] not in ('inspect_stack_light', 'inspect_tour', *STATION_KINDS)
+            if (row['mode'] != 'gazebo' or row['kind'] not in ('inspect_stack_light', 'inspect_tour', 'inspect_and_fetch', *STATION_KINDS)
                     or row['state'] != 'running'):
                 return
             if row['stage'] != 'gazebo_navigation':
@@ -351,6 +351,18 @@ class SimulationManager:
                     result['fetch'] = fetch
                 elif valid_fetch_result(fetch):
                     result = {'source': 'gazebo', 'simulated': True, 'fetch': fetch}
+            # Tour then fetch in one world (prd/sim-one-world-fetch.md): success needs both results; otherwise the
+            # valid parts are kept. 한글: 한 월드 점검 후 가져오기 — 성공은 두 결과 모두 유효해야, 그 밖은 유효한 부분만.
+            if row['kind'] == 'inspect_and_fetch':
+                if outcome == 'succeeded' and (reason != 'inspect_fetch_completed' or not valid_tour_result(tour)
+                                               or not valid_fetch_result(fetch, True)):
+                    outcome, reason, result = 'interrupted', 'inspect_fetch_result_unconfirmed', None
+                elif outcome == 'succeeded':
+                    result['tour'], result['fetch'] = tour, fetch
+                else:
+                    parts = {k: v for k, v in (('tour', tour if valid_tour_result(tour) else None),
+                                               ('fetch', fetch if valid_fetch_result(fetch) else None)) if v}
+                    result = {'source': 'gazebo', 'simulated': True, **parts} if parts else None
             return dict(self._transition(conn, row, outcome, stage=row['stage'], reason=reason, result=result, source='gazebo'))
 
     def get(self, mission_id):

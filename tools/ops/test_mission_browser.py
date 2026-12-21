@@ -45,6 +45,14 @@ def main():
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
         env = os.environ.copy()
         env['MISSION_BROWSER_TEST_DB'] = str(Path(tmp) / 'missions.db')
+        # Build the current frontend into the scratch folder unless one is given; the deployed dist may be older.
+        # 한글: 주어진 빌드가 없으면 현재 화면을 임시 폴더에 빌드한다(배포 dist는 예전 것일 수 있다).
+        if not env.get('BROWSER_TEST_DIST'):
+            dist = Path(tmp) / 'dist'
+            build_env = {**env, 'PATH': f"{Path.home() / '.local/share/jetinspect-ops/node/bin'}:{env['PATH']}"}
+            subprocess.run(['npx', 'vite', 'build', '--outDir', str(dist), '--emptyOutDir'], cwd=ROOT / 'frontend',
+                           env=build_env, check=True, stdout=subprocess.DEVNULL, timeout=180)
+            env['BROWSER_TEST_DIST'] = str(dist)
         env['PYTHONPATH'] = str(ROOT / 'backend') + ':' + str(ROOT)
         server = subprocess.Popen([str(PYTHON), '-m', 'uvicorn', 'browser_test_server:app', '--host', '127.0.0.1', '--port', '18765'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         driver = subprocess.Popen(['geckodriver', '--host', '127.0.0.1', '--port', '18444'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -131,6 +139,23 @@ def main():
                            (json.dumps({'source': 'gazebo', 'simulated': True, 'fetch': fetch_result}), fetch_mission['id']))
             wait_for(lambda: (body if all(value in (body := content()) for value in
                                         ('파랑 큐브', '(0.21, 0.66) m', '6.3 cm', '기준 10 cm')) else None))
+            # Tour then fetch in one world (prd/sim-one-world-fetch.md W3): both result tables on one mission.
+            # 한글: 한 월드 점검 후 가져오기 — 한 임무에 순회 표와 가져오기 표가 함께 보인다.
+            combo_option = wait_for(lambda: element("//option[@value='inspect_fetch']"))
+            call(base + '/element/' + combo_option + '/click', 'POST', {})
+            click('임무 생성')
+            combo = wait_for(lambda: next((item for item in call('http://127.0.0.1:18765/api/missions')['missions']
+                                           if item['kind'] == 'inspect_and_fetch'), None))
+            assert combo['parameters'] == {'colour': 'blue'}, combo['parameters']   # colour choice kept / 색 선택 유지
+            combo_tour = {'stations': [{'station': 'valve_t', 'state': 'failed', 'reason': 'nav2_aborted',
+                                        'inspection': None}], 'judged': 0, 'failed': 1}
+            with sqlite3.connect(Path(tmp) / 'missions.db') as db:
+                db.execute("UPDATE missions SET state='failed', stage='gazebo_manipulation', reason='fetch_place_unconfirmed', "
+                           "result=? WHERE id=?", (json.dumps({'source': 'gazebo', 'simulated': True, 'tour': combo_tour,
+                                                              'fetch': fetch_result}), combo['id']))
+            wait_for(lambda: (body if all(value in (body := content()) for value in
+                                        ('Gazebo 점검 후 물건 가져오기', '점검 순회 결과', '주행 실패(경로 없음)',
+                                         '물건 가져오기 결과', '큐브가 내려놓을 지점에 없습니다.')) else None))
             # Upload only a generated synthetic clip to the disposable server.
             # 한글: 격리 서버에 합성 영상만 업로드한다.
             # Firefox snap has a private /tmp; use a temporary visible home directory.
@@ -156,7 +181,7 @@ def main():
             wait_for(lambda: (body if all(value in (body := content()) for value in
                                         ('실제 성능 미검증', '빨강: 켜짐', '노랑: 꺼짐', '초록: 켜짐')) else None), 40)
             assert element("//img[@alt='첫 관측 표본과 판정 영역']")
-            print('Firefox: mock lifecycle, inspection diagnostics, fetch result card and synthetic video review passed')
+            print('Firefox: mock lifecycle, inspection diagnostics, fetch and inspect-and-fetch result cards, synthetic video review passed')
         finally:
             if upload_tmp:
                 upload_tmp.cleanup()
