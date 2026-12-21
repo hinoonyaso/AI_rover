@@ -45,5 +45,25 @@ class GazeboTransportTests(unittest.TestCase):
                         require_simulation()
 
 
+class CycloneParticipantUriTests(unittest.TestCase):
+    """Only the participant-index setting of the fetch sessions passes (076, W4). / 참가자 번호 설정만 통과."""
+
+    def test_participant_index_only(self):
+        from gazebo_nav_trial import cyclone_participant_uri
+        base = {'ROS_DOMAIN_ID': '31', 'RMW_IMPLEMENTATION': 'rmw_cyclonedds_cpp',
+                'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST', 'GZ_IP': '127.0.0.1'}
+        with patch.dict(os.environ, {**base, 'CYCLONEDDS_URI': cyclone_participant_uri(60)}, clear=True):
+            require_simulation()
+        for bad in (cyclone_participant_uri(60).replace('</Discovery>', '<Peers><Peer address="192.0.2.1"/></Peers>'
+                                                                         '</Discovery>'),
+                    cyclone_participant_uri(60) + ' ', 'file:///tmp/x.xml'):
+            with self.subTest(bad=bad), patch.dict(os.environ, {**base, 'CYCLONEDDS_URI': bad}, clear=True):
+                with self.assertRaises(RuntimeError):
+                    require_simulation()
+        fast = {**base, 'RMW_IMPLEMENTATION': 'rmw_fastrtps_cpp', 'CYCLONEDDS_URI': cyclone_participant_uri(60)}
+        with patch.dict(os.environ, fast, clear=True), self.assertRaises(RuntimeError):
+            require_simulation()   # never with Fast DDS / Fast DDS에서는 불허
+
+
 if __name__ == '__main__':
     unittest.main()

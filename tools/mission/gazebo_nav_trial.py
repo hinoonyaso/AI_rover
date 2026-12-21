@@ -9,8 +9,16 @@ import select
 import subprocess
 import os
 import sys
+import re
 import time
 from pathlib import Path
+
+
+def cyclone_participant_uri(limit):
+    """The only CYCLONEDDS_URI a simulation session may set: a larger participant-index range, nothing else
+    (troubleshooting/076). 한글: 시뮬레이션 세션이 쓸 수 있는 유일한 CYCLONEDDS_URI — 참가자 번호 상한만 늘린다."""
+    return ('<CycloneDDS><Domain><Discovery><MaxAutoParticipantIndex>' + str(int(limit))
+            + '</MaxAutoParticipantIndex></Discovery></Domain></CycloneDDS>')
 
 
 def require_simulation():
@@ -20,7 +28,13 @@ def require_simulation():
         raise RuntimeError('requires isolated domain 31 and Fast DDS or Cyclone DDS')
     for name in ('ROS_STATIC_PEERS', 'ROS_DISCOVERY_SERVER', 'FASTDDS_DEFAULT_PROFILES_FILE',
                  'CYCLONEDDS_URI', 'FASTDDS_BUILTIN_TRANSPORTS', 'ROS_LOCALHOST_ONLY'):
-        if os.environ.get(name):
+        value = os.environ.get(name)
+        # The participant-index setting of the fetch sessions is allowed with Cyclone (076; W4 2026-12-22 the
+        # one-world session's preparation was refused). 한글: Cyclone에서 참가자 번호 설정만은 허용(W4에서 거부됐었다).
+        if (name == 'CYCLONEDDS_URI' and rmw == 'rmw_cyclonedds_cpp' and value
+                and re.fullmatch(re.escape(cyclone_participant_uri(0)).replace('0', r'\d{1,3}', 1), value)):
+            continue
+        if value:
             raise RuntimeError(f'{name} must be unset')
     discovery = os.environ.get('ROS_AUTOMATIC_DISCOVERY_RANGE')
     if rmw == 'rmw_cyclonedds_cpp':

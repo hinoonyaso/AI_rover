@@ -14,7 +14,7 @@ import time
 
 import yaml
 
-from gazebo_nav_trial import require_simulation
+from gazebo_nav_trial import cyclone_participant_uri, require_simulation
 
 ROOT_FOR_IMPORT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT_FOR_IMPORT / 'tools/ops/backend'))
@@ -400,8 +400,7 @@ def main():
         # detectors + skill servers are more, and tag_align then failed "Failed to find a free participant index"
         # (F7 2026-12-21). Applied for the whole session so every participant probes the same range.
         # 한글: Cyclone 루프백 탐색은 기본 참가자 번호가 0~9뿐이라 물건 가져오기 세션에서 모자랐다 → 세션 전체에서 늘린다.
-        env['CYCLONEDDS_URI'] = ('<CycloneDDS><Domain><Discovery><MaxAutoParticipantIndex>' + str(FETCH_MAX_PARTICIPANTS)
-                                 + '</MaxAutoParticipantIndex></Discovery></Domain></CycloneDDS>')
+        env['CYCLONEDDS_URI'] = cyclone_participant_uri(FETCH_MAX_PARTICIPANTS)
     # Termination also unwinds the owned child groups instead of orphaning them.
     # 한글: 종료 신호에도 소유한 하위 프로세스 그룹을 정리한다.
     def terminate(_sig, _frame):
