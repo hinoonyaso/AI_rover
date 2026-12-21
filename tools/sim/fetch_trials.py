@@ -328,6 +328,10 @@ def main():
             return check_only(args, desk_stop, rng, layout)
         if args.managed:
             row = run_trial(1, args, rng, layout, start, desk, user, desk_stop, drop, sim)
+            # Full row (Gazebo truth trace included) kept with the session logs for diagnosis (W4 2026-12-22).
+            # 한글: 진단용으로 시험 행 전체(Gazebo 정답 위치 기록 포함)를 세션 로그 폴더에 남긴다.
+            with open(os.path.join(logdir, 'fetch_trial.log'), 'w') as kept:
+                json.dump(row, kept, default=str)
             print('MISSION_RESULT ' + json.dumps(managed_result(row, user, drop)), flush=True)
             return 0
 
