@@ -582,6 +582,12 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 - [x] MySQL로 초기 스키마 구현: missions·mission_events·robot_events·system_metrics **구현**(`jetinspect-mysql` 서비스). 2026-12-20 alerts·detections·locations 추가(`ops_store.py`, 시작 시 없으면 생성·DB가 늦으면 재시도). 임시 MySQL DB에서 DDL·전이·확인·장소·검출 확인 후 삭제, SQLite 단위시험 9 + API 13. 운영 DB에는 서비스 재시작 때 생성됨(사용자 확인 대기)
 - [~] locations, documents, document_chunks — locations는 2026-12-20 `semantic_map.yaml`에서 60초마다 동기화(원본은 yaml, 해시가 같으면 쓰지 않음, `/api/locations`). 2026-12-20 documents·document_chunks 메타 표 추가(`backend/knowledge_meta.py`): 벡터는 Qdrant, 표에는 문서별 해시·청크 수·색인 세대와 청크별 점 id·위치·본문 해시. 재색인 성공 뒤 자동 동기화, `POST /api/knowledge/meta-sync`(운영자), `GET /api/knowledge/meta-check`(누락·변경·세대 불일치 개수). 시험: SQLite·MySQL(임시 DB) 각 12/12, API 2/2, 실제 색인 백업 복원본 9문서·195청크 동기화 후 일치. 운영 MySQL 반영은 대시보드 재시작 뒤
 - [~] (최종 단계) PostgreSQL로 마이그레이션 — 2026-12-20 호환 코드: `ops_store`·`knowledge_meta` DDL에 PostgreSQL 분기(BIGSERIAL, DOUBLE PRECISION, 새 행 id는 RETURNING), `test_ops_store.py`가 `OPS_TEST_DB=sqlite|mysql|postgresql`로 같은 시험을 돌림. **2026-12-22 PostgreSQL 16.16 설치(사용자 sudo) 후 같은 12개 시험이 PostgreSQL·SQLite·MySQL에서 모두 통과**(psycopg 3.3.10, 운영 venv). 임무 저장소(`mission_mysql.py`, pymysql 직접 사용)는 아직 MySQL 전용. 운영 전환은 나중(사용자 결정 3)
+  - 운영 전환(2026-12-22 사용자 결정: 데이터 옮기고 MySQL 보관) — PRD `prd/postgresql-switch.md`, 시험 `prd/postgresql-switch-test-plan.md`
+    - [ ] P1 `JETINSPECT_DB` 설정 분기 + `mission_postgres.py`(advisory lock)
+    - [ ] P2 대시보드 SQL 방언 분리·스키마·평가 스크립트
+    - [ ] P3 이전 도구 `migrate_mysql_to_postgres.py`(행 수·지문 대조)
+    - [ ] P4 `backup.sh` pg_dump
+    - [ ] P5 운영 전환(사용자 확인)·되돌리기 문서
 
 ## 22. Semantic Map (desk, charger, door, delivery_station, storage) — PRD `prd/semantic-map-memory.md`(2026-12-04 초안, 가정 5개 사용자 확인 필요), 시험 `prd/semantic-map-memory-test-plan.md`. 로봇 동작 없음
 - [x] 장소 이름, x, y, yaw, type, description — 아래 S1~S3 (2026-12-20 정리)
@@ -670,7 +676,12 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 "책상에서 빨간 캔 가져와" → Voice/React → LLM → Structured Mission → BehaviorTree.CPP → NavigateToDesk(Nav2) → AprilTag Align → YOLO → RGB-D → 3D XYZ → TF2 → MoveIt2 → Grasp → Verify → NavigateToUser → Deliver → DB/Web 관제에 결과 기록
 - [ ] 전체 시나리오 통합 및 반복 시험
   - [x] G sim 임무 연속 실행(2026-12-21, `prd/offline-remaining-plan-20261220.md` G): 대시보드 임무 관리자로 점검 순회 → 물건 가져오기 → 출발점 복귀를 임무마다 Gazebo를 새로 띄워 연달아 실행(`tools/mission/sim_chain_trials.py`, 월드·지도가 달라 사용자 결정). **5/5 회차 모두 성공**, 회차당 약 12분, 놓기 오차 3.17~8.57 cm(`docs/benchmarks/sim/sim_chain_20261221.md`)
-  - [ ] 한 월드 통합: 상자 월드에 책상·큐브·태그를 넣고 가져오기 위치를 lap2 지도 기준으로 다시 정한 뒤 태그 정렬·집기 재검증
+  - [ ] 한 월드 통합(2026-12-22 사용자 결정: 상자 월드 + 새 대시보드 임무 `inspect_and_fetch`) — PRD `prd/sim-one-world-fetch.md`, 시험 `prd/sim-one-world-fetch-test-plan.md`
+    - [ ] W1 상자 월드 가져오기 단독(lap2 지도, 태그·큐브는 순회 뒤 배치)
+    - [ ] W2 moveit 팔 모드에서 정상 순회
+    - [ ] W3 계약·작업자·관리 세션·화면
+    - [ ] W4 대시보드 끝단 1회
+    - [ ] W5 연속 5회
 
 ## 32. 설비 점검·웹 관제·음성·RAG 우선 작업 (2026-11-19)
 
