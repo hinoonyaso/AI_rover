@@ -676,7 +676,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 "책상에서 빨간 캔 가져와" → Voice/React → LLM → Structured Mission → BehaviorTree.CPP → NavigateToDesk(Nav2) → AprilTag Align → YOLO → RGB-D → 3D XYZ → TF2 → MoveIt2 → Grasp → Verify → NavigateToUser → Deliver → DB/Web 관제에 결과 기록
 - [ ] 전체 시나리오 통합 및 반복 시험
   - [x] G sim 임무 연속 실행(2026-12-21, `prd/offline-remaining-plan-20261220.md` G): 대시보드 임무 관리자로 점검 순회 → 물건 가져오기 → 출발점 복귀를 임무마다 Gazebo를 새로 띄워 연달아 실행(`tools/mission/sim_chain_trials.py`, 월드·지도가 달라 사용자 결정). **5/5 회차 모두 성공**, 회차당 약 12분, 놓기 오차 3.17~8.57 cm(`docs/benchmarks/sim/sim_chain_20261221.md`)
-  - [ ] 한 월드 통합(2026-12-22 사용자 결정: 상자 월드 + 새 대시보드 임무 `inspect_and_fetch`) — PRD `prd/sim-one-world-fetch.md`, 시험 `prd/sim-one-world-fetch-test-plan.md`
+  - [x] 한 월드 통합(2026-12-22 사용자 결정: 상자 월드 + 새 대시보드 임무 `inspect_and_fetch`, W1~W5 완료 — 재위치 후 연속 5/5, 놓기 평균 2.9 cm) — PRD `prd/sim-one-world-fetch.md`, 시험 `prd/sim-one-world-fetch-test-plan.md`
     - [x] W1 상자 월드 가져오기 단독(lap2 지도, 태그·큐브는 순회 뒤 배치) — 2026-12-22: 원래 상자 월드엔 큐브 모델이 없어 큐브 3개를 방 밖에 둔 사본 `lap2_room_box_fetch.sdf`를 만듦(두 월드는 원점·방이 같음). `fetch_trials.py` 3회(기본 Nav2 설정) 2회 통과, 놓은 오차 7.69·9.05 cm. 실패 1회는 운반 확인이 gz 빈 응답을 '그리퍼에 없음'으로 오판(큐브는 z 0.268로 손에 있었음) → 재시도·별도 사유(troubleshooting/075)
     - [x] W3 계약·작업자·관리 세션·화면 — 2026-12-22: `inspect_and_fetch`(큐브 색 선택), 성공은 순회·가져오기 결과 모두 유효해야, 실패는 유효한 부분 보존. 세션은 순회 → `fetch_trials --from-here`(로봇 이동·초기 위치 없음, 태그·큐브는 이때 배치) → `gazebo_nav_trial --return-only`(정밀 BT 한 구간). 시험: 계약·저장 6, 세션 연결 4(가짜 하위 실행), Firefox 결과 카드
     - [x] W2 moveit 팔 모드에서 정상 순회 — 2026-12-22: 처음엔 4구간이 모두 실패했다(DWB 장애물·경로 없음). 팔 모드 가설은 폐기했다(정지 상태 depth 점·costmap이 forward와 같음). 원인은 DetachableJoint가 시작할 때 붙은 채로 만들어져 방 밖 큐브 3개가 link5에 고정돼 있던 것 → 순회 전에 detach(e965471, troubleshooting/075). 재시험 2회 모두 4곳 판정·실패 0
