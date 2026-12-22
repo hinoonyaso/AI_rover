@@ -263,7 +263,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [ ] 8.13.6 장기: 기준 영상 차분 대신 TF/URDF self-filter + 바닥 제거(서보 백래시에 둔감하게)
   - [~] 8.13.6a 실험 바닥 필터 TF 지연: 정지 센서 시험에서 장애물 점 최대 3.621초 공백. 스레드 분리 및 입력 프레임 제한 실패; 기존 floor_aware=false 대조 50초 최대 공백 0.202초, 5cm 물체 검출 미검증 ([061](../troubleshooting/061-floor-filter-tf-stalls.md)) → 2026-11-28 재작성(최신 TF + 바닥 평면 기준 높이 + 정적 `depth_floor_origin` 발행): 실기 정지 40초 최대 공백 0.476 s, TF 누락 0, 빈 바닥 0점, 5 cm 상자 5.5 cm(공식 9.3 cm). 켜기 전 코스트맵 반영·주행 확인 남음.
 - [ ] 8.10 성능 지표 기록 (**2026-10-06: 계획 `prd/nav2-baseline-test-plan.md`, 3시나리오×5회=15회, 도구 `tools/nav/benchmark/`(지표 단위시험 통과, **2026-10-10 실기 bag 4개로 analyze.py 검증**: 시간 0.1 s 이내 일치, 목표 오차는 마지막 /amcl_pose가 3~8 cm 과대 → /tf 기반으로 수정, `prd/nav2-baseline-test-plan.md`), 시험 자체는 미실시. 엔코더 odom 적용 전 baseline 용도**): CTE RMS, Goal Position/Yaw Error, Success Rate, Planning/Replanning Latency (표본 2개, 3회차 이후 집계)
-- [ ] 8.11 (여유 있으면) 직선/90도 코너/좁은 통로/장애물 회피 개별 시나리오 — LiDAR 뒤쪽 160° 사각지대(로봇팔에 가려짐)가 costmap에서 오탐지 안 하는지 확인
+- [~] 8.11 (여유 있으면) 직선/90도 코너/좁은 통로/장애물 회피 개별 시나리오 — LiDAR 뒤쪽 160° 사각지대(로봇팔에 가려짐)가 costmap에서 오탐지 안 하는지 확인 — 2026-12-22(`prd/offline-remaining-plan-20261222.md` T): 좁은 통로는 7.1(N45/N50 3/3)로 대신함. **뒤쪽 사각지대: 실기 bag 97개·costmap 3,893프레임에서 사각(실측 152~156°) 깊숙한 곳에 새 표시 0**, 경계 7° 안쪽 가장자리 37칸뿐(`docs/benchmarks/navigation/rear_blind_20261222.md`, `tools/nav/rear_blind_costmap.py`). 남은 위험은 반대 방향(사각은 지우지도 못함·후진 시 못 봄). 직선(S1)·90° 코너(C90) sim은 진행 중
 - [~] **8.12(2026-10-05) 2D LiDAR가 못 보는 얇은 장애물(의자 다리 등) 대응** — troubleshooting/021.
   팔을 카메라-전방 home pose로 두고(14번 참고) `sparse_point_cloud`가 `/depth_cam/depth/points_sparse`를
   local costmap의 두 번째 `observation_sources`(`depth_cloud`, PointCloud2, min/max_obstacle_height=-0.1/2.0,
@@ -494,7 +494,7 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
   - [x] B6 관리 세션 `inspect_tour`(시나리오 프리셋) — 호스트 3회 연속 성공, 주행 불가 지점·취소·비상 중단 — 2026-12-07 호스트: 정상 3회 연속 성공(판정 4/4씩, 회당 약 3.5분), 이상 1회(밸브 닫힘·게이지 7.59·통로 막힘 전부 이상 정답), 도달 불가 1회(blocked_t `nav2_aborted` 기록 후 gauge_t 계속), 주행 중 취소 2.2 s·비상 중단(발행 후 약 2 s) 즉시 종료, 남은 프로세스 0(`tools/sim/tour_interrupt.py`). 오판 0. 발견·수정: 실행기 종료 데드락(070), Fast DDS 상태 전환 응답 유실 → 두 lifecycle 관리자 대기 + 최대 2회 재실행(067)
   - [x] B7 대시보드 임무 종류·지점별 결과·기억 저장 + 기존 단일 지점 임무 회귀 — 2026-12-08 대시보드 재시작(사용자 승인) 후, 같은 백엔드의 격리 시험 서버(`browser_test_server.py`, 실제 Gazebo 작업자 → SSH → 호스트)로: `inspect_tour unreachable` 성공 (준비→주행→점검→주행→점검 단계 표시, stack_light_a 관측·blocked_t nav2_aborted 실패·gauge_t 3.254 bar 정상), 기억 4줄(임무·경광등·실패·게이지) 1회씩, Firefox 상세 화면에 순회 결과표·단계 이력 확인. 단일 임무 회귀: 게이지 3.198·밸브 열림·통로 정상·경광등 관측·navigate_demo 성공. **return_to_start는 1회 nav2_aborted**(호스트 재현 1/2) — 왕복 지점 "no valid path", 이번 변경과 무관한 기존 경로 문제로 065에 미해결 기록. 운영 대시보드(로그인)로 직접 돌린 것은 아님
 - [~] Gazebo 경광등 점검: `prd/gazebo-stack-light.md`, 시험 `prd/gazebo-stack-light-test-plan.md` (2026-11-16 사용자 승인).
-  - [~] 대시보드 Gazebo 자동 준비 (`prd/dashboard-gazebo-auto-start.md`, 2026-11-17): 격리 환경·가상 경광등 자동 생성 및 임무 완료/취소 시 정리. 사전 수동 실행 없는 API→주행→점검 1회 성공, 준비 중 취소 1회 및 잔여 프로세스 없음. 반복·강제 종료 검증은 남음.
+  - [x] 대시보드 Gazebo 자동 준비 (`prd/dashboard-gazebo-auto-start.md`, 2026-11-17): 격리 환경·가상 경광등 자동 생성 및 임무 완료/취소 시 정리. 사전 수동 실행 없는 API→주행→점검 1회 성공, 준비 중 취소 1회 및 잔여 프로세스 없음. 반복·강제 종료 검증은 남음. **2026-12-22 반복·강제 종료 완료(`prd/offline-remaining-plan-20261222.md` R)**: 경광등 점검 5회 연속 5/5. 주행 중 강제 종료 3종 — Jetson 작업자 ssh SIGKILL(2 s 만에 interrupted, 8 s 안에 잔여 0), 호스트 관리 세션 SIGKILL(수정 전 임무가 끝나지 않고 Gazebo·Nav2·bag 고아 → 세션 표식 + 감시 프로세스로 4 s·잔여 0, troubleshooting/078), 시험 서버 SIGKILL 후 재시작(4 s 만에 manager_restarted, 10 s 안에 잔여 0). 시험 `test_dashboard_auto_gazebo.py --kill-navigation ssh|session|server`
   - [x] RGB 영상의 색별 점등·소등·깜빡임 판정과 불충분 관측 처리, 합성 영상 L0 시험 4건 통과(2026-11-16). 임계값은 시뮬레이션 시험용이며 Gazebo 영상 검증·연동은 이후 작업.
   - [~] 별도 Gazebo 시험 월드·모형과 실제 가상 카메라 영상 검증: 고정 카메라에서 세 색 점등·소등과 초록 깜빡임 확인. 주행 후 로봇 카메라로 on/off/on과 off/on/off 조합 확인(2026-11-16). 로봇 카메라 깜빡임 및 실기는 미검증.
   - [~] Gazebo 주행 뒤 점검 실행 및 결과·실패·취소 처리: 브라우저 점검 중 취소, Gazebo 점검 중 관리자 재시작·영상 브리지 중단 시험 각 1회 통과(2026-11-16). 반복 기동 오류 재현 시 라이프사이클 서비스 응답 전송 시간 초과 확인; 시험 준비 판단 오류 수정 후 전체 임무 3/3 성공. 응답 전송 실패의 근본 원인·장시간 안정성은 미확정.
@@ -604,10 +604,10 @@ STM32가 encoder feedback을 보내지 않으므로 실제 이동거리가 아�
 ## 24. RAG (Document → Chunk → Embedding → VectorDB → Top-K → LLM)
 
 - [~] **지식 검색·벡터 DB 관제**: Qdrant 로컬 DB·다국어 검색·로컬 답변·대시보드 기본 구현. 실제 색인 9개 문서/195청크, 표본 검색·격리 API 시험; 실제 로그인→검색·답변 확인; 기본 답변 원문 방식으로 변경, 30개 고정 질문 출처 Hit@5 25/25·거부 5/5. 생성형 정확도/동시 부하 및 음성/이력 연계 미완료 (`prd/rag-knowledge-workspace.md`).
-  - [~] 로컬 벡터 DB 및 다국어 임베딩 호환성·자원 측정 (Jetson에서 작동 확인; 동시 부하 미검증)
+  - [x] 로컬 벡터 DB 및 다국어 임베딩 호환성·자원 측정 (Jetson에서 작동 확인; 동시 부하 미검증) — 2026-12-22 동시 부하(V): 실제 저장소 복사본·격리 서버에서 4명 60초 동시 검색. **수정 전 94 %가 503**(검색이 잠금을 기다리지 않고 거절) → 검색만 잠금을 최대 3 s 기다리게(`SEARCH_WAIT_S`, 재색인 중엔 그대로 실패) → 941회 오류 0, 중앙값 0.25 s·p95 0.28 s. 겹친 답변 요청은 설계대로 200/409. **운영 반영은 다음 대시보드 재시작 때**
   - [~] 자료 허용목록·신뢰 메타데이터·안전한 색인과 복구 (9개 지정 문서, 재색인 실패 시 기존 유지 검증; 백업 복원 미검증)
   - [~] 검색·출처 기반 답변 API 및 권한·오류 처리 (격리 API 시험과 로컬 LLM 단일 응답 확인; 실제 HTTPS 로그인·검색·답변 확인. 2026-12-21 로컬 LLM 생성 정확도: 문서 밖 질문 거부 9/9, 정답 핵심어 포함 10/20(문단에 답이 있을 때 10/15), 기대 출처 인용 11/20, 지연 중앙값 150 s → 생성은 보조로만, 기본은 원문 발췌 유지(`docs/benchmarks/rag/generation_accuracy_20261221.md`))
-  - [~] 대시보드 질의·벡터 DB 탐색·색인 관리 (빌드 통과; 브라우저 실사용 검증 대기)
+  - [~] 대시보드 질의·벡터 DB 탐색·색인 관리 (빌드 통과; 브라우저 실사용 검증 대기) — 2026-12-22 Firefox 자동 시험 `tools/ops/test_knowledge_browser.py`(저장소 복사본, 외부 전송 버튼은 누르지 않음): 색인 상태·문단 탐색·근거만 검색·로컬 근거 답변·이어서 질문·무관 질문(근거 없음 표시) 통과. 남은 것: 사용자의 운영 대시보드 직접 사용 1회
   - [~] 대표 질의·통합·동시 부하 평가: 30개 고정 질문 출처 및 거부 평가 완료, 문맥 확장·부분 일치 이후 기존 15개 질문의 엄격 문구 포함 12/15, 새 질문 7/8; 이전 생성형 2건 부정확, 센서 동시 약 159초 관측; 독립 평가·장시간 부하·음성/이력 연계 미완료
 자료: JetRover manual, STM32 protocol, STM32 hang NOTES, Nav2 config, MoveIt setup, Camera/LiDAR manual, Troubleshooting, Calibration 기록
 - [x] Document loader, Chunker, Embedding — `tools/ops/backend/knowledge.py`, 허용목록 9개 문서/195청크, 다국어 임베딩 (2026-11-28 갱신)
