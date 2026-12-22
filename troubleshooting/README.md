@@ -111,3 +111,4 @@
 - [077 HMI 키오스크(Firefox snap) 서비스 즉시 종료·인증서 경고](077-hmi-kiosk-snap-firefox.md) — `NoNewPrivileges`가 snap의 setuid snap-confine을 막음 → 줄 제거. 자체 서명(CA:FALSE) 인증서는 certutil 신뢰로 안 됨 → 프로필 cert_override.txt에 지문 예외. 해결.
 - [078 대시보드 Gazebo 세션 강제 종료 시 고아 프로세스·끝나지 않는 임무](078-session-hard-kill-orphans.md) — 세션 SIGKILL 시 새 세션으로 띄운 Gazebo·Nav2·bag이 고아로 남고 경로 중계가 ssh 채널을 잡아 임무가 안 끝남. PDEATHSIG는 launch가 노드보다 먼저 죽어 폐기 → 환경 표식 + 감시 프로세스(SIGINT→SIGTERM→SIGKILL)로 해결.
 - [079 지식 검색 동시 요청 대부분 503](079-knowledge-concurrent-search-503.md) — 검색이 재색인과 같은 잠금을 기다리지 않고 거절 → 검색만 최대 3 s 대기. 4명 동시 941회 오류 0. 해결(운영 반영은 재시작 때).
+- [080 MPPI controller_server 첫 목표에서 segfault](080-mppi-critic-xtensor-mismatch.md) — Nav2 MPPI는 xsimd xtensor(정렬 16/32), LateralRatioCritic은 std::allocator xtensor로 빌드돼 자료형 불일치 → CMake가 설치 라이브러리 심볼에서 정렬을 읽어 같은 매크로로 빌드. 해결.
