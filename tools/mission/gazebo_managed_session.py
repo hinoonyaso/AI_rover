@@ -21,6 +21,22 @@ sys.path.insert(0, str(ROOT_FOR_IMPORT / 'tools/ops/backend'))
 import bag_recorder  # noqa: E402  (prd/mission-rosbag.md R1, no ROS imports)
 
 ROOT = Path(__file__).resolve().parents[2]
+PR_SET_PDEATHSIG = 1
+
+
+def die_with_parent():
+    """Preexec_fn: the child gets SIGTERM when this session dies, even by SIGKILL (Linux prctl).
+
+    A killed session used to orphan Gazebo/Nav2 on the host, and the view relay kept the ssh channel open so the
+    dashboard mission stayed running forever (prd/offline-remaining-plan-20261222.md R, troubleshooting/076).
+    한글: 세션이 SIGKILL로 죽어도 하위 프로세스가 SIGTERM을 받게 한다. 전에는 Gazebo·Nav2가 고아로 남고 경로 중계가
+    ssh 채널을 잡고 있어 대시보드 임무가 끝나지 않았다.
+    """
+    import ctypes
+    ctypes.CDLL('libc.so.6', use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
+    # The parent may already be gone between fork and prctl. / fork와 prctl 사이에 부모가 이미 죽었을 수 있다.
+    if os.getppid() == 1:
+        os.kill(os.getpid(), signal.SIGTERM)
 
 
 class Canceled(Exception):
@@ -66,7 +82,7 @@ def run_child(argv, env, procs):
     한글: 임무 하위 실행 하나를 끝까지 돌린다 — 일시정지·재개·취소 전달, 출력 중계, MISSION_RESULT 반환.
     """
     child = subprocess.Popen(argv, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, start_new_session=True)
+                             stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=die_with_parent)
     procs.append(child)
     cancel_sent = False
     buffer = b''
@@ -171,7 +187,8 @@ def wait_log(path, text, process, timeout):
 
 def run_checked(command, env, log, timeout):
     """Run one owned setup command with timeout and cancellation. / 소유한 준비 명령을 시간 제한과 취소 처리로 실행한다."""
-    process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                               start_new_session=True, preexec_fn=die_with_parent)
     try:
         end = time.monotonic() + timeout
         while process.poll() is None and time.monotonic() < end:
@@ -453,7 +470,8 @@ def main():
                 if combo:
                     spawn += [f'world:={COMBO_WORLD}', 'arm_mode:=moveit', 'grasp_attach:=true']
                 gazebo = subprocess.Popen(['ros2', 'launch', 'jetrover_gazebo', 'sim.launch.py', 'gui:=false', 'depth_obstacles:=true', *spawn],
-                                          cwd=ROOT, env=env, stdout=gzlog, stderr=subprocess.STDOUT, start_new_session=True)
+                                          cwd=ROOT, env=env, stdout=gzlog, stderr=subprocess.STDOUT,
+                                          start_new_session=True, preexec_fn=die_with_parent)
                 wait_log(directory / 'gazebo.log', 'Configured and activated mecanum_drive_controller', gazebo, 100)
                 if combo:
                     detach_parked_cubes(env, setup)
@@ -491,7 +509,7 @@ def main():
                     # NOT_CONVERGED). 한글: 태그 정렬(fine) 전에는 하지 않는다(반복 사이 재위치로 수렴 실패).
                     nav_command += ['relocalize:=normal', 'relocalize_min_score:=0.70']
                 nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
-                                       start_new_session=True)
+                                       start_new_session=True, preexec_fn=die_with_parent)
                 # Fast DDS sometimes drops a lifecycle change_state response ("failed to send response ... client will
                 # not receive response"): the lifecycle manager then waits forever (map_server, amcl, controller_server
                 # seen). Both managers are normally active 1 / 6 s after launch, so wait for both and relaunch Nav2 up to
@@ -509,7 +527,7 @@ def main():
                     navlog.flush()
                     print('MISSION_STAGE gazebo_nav_relaunch', flush=True)
                     nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
-                                           start_new_session=True)
+                                           start_new_session=True, preexec_fn=die_with_parent)
                 if tour or combo:
                     # Localize with the trial's checks (sim clock, spawn pose, AMCL) but send no goal, then start the
                     # inspection action server; the BT runner drives the tour.
@@ -524,7 +542,7 @@ def main():
                     server = subprocess.Popen(['/usr/bin/python3', str(ROOT / 'tools/mission/inspection_action_server.py'),
                                                '--ros-args', '-p', 'use_sim_time:=true'],
                                               cwd=ROOT, env=env, stdout=inspect_log, stderr=subprocess.STDOUT,
-                                              start_new_session=True)
+                                              start_new_session=True, preexec_fn=die_with_parent)
                 bag = start_mission_bag(sys.argv[1], env)
                 print('MISSION_STAGE gazebo_navigation', flush=True)
                 args = ['/usr/bin/python3', str(ROOT / 'tools/mission/gazebo_nav_trial.py'), '--managed']
@@ -552,7 +570,8 @@ def main():
                 # 한글: 대시보드 지도용 전역 경로. 순회 BT 실행기는 위치를 출력하지 않아 중계 노드가 대신한다.
                 relay = subprocess.Popen(['/usr/bin/python3', str(ROOT / 'tools/mission/mission_view_relay.py'),
                                           *(['--pose'] if tour or fetch or combo else [])],
-                                         cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stderr=setup, start_new_session=True)
+                                         cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stderr=setup,
+                                         start_new_session=True, preexec_fn=die_with_parent)
                 if combo:
                     fetch_args = ['/usr/bin/python3', str(ROOT / 'tools/sim/fetch_trials.py'), '--managed', '--from-here',
                                   '--colour', scenario]
