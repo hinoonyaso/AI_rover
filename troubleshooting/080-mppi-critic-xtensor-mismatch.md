@@ -2,7 +2,7 @@
 
 - 날짜: 2026-12-22
 - 관련: `src/jetrover_nav_plugins`(LateralRatioCritic, 8.13.18), `prd/offline-remaining-plan-20261222.md` S
-- 상태: 해결 (Jetson 빌드·시험 통과, 호스트 재빌드·재시험은 아래 "확인")
+- 상태: 해결
 
 ## 증상
 호스트 Gazebo에서 DWB/MPPI 비교 큐를 돌렸다(`CTRL=mppi`, `nav2_params_mppi.yaml`). 첫 목표를 받자마자 `controller_server`가 exit code −11(segfault)로 죽었다. lifecycle 관리자가 Nav2를 내려서 이후 목표 29개가 모두 `rejected`였다.
@@ -21,7 +21,7 @@
 
 ## 확인
 - Jetson: 빌드 시 "alignment 16"을 읽었다. 플러그인 심볼이 `xsimd::aligned_allocator<float, 16>`으로 바뀌었다. `colcon test` 22개 중 실패 0이다.
-- 호스트: 큐가 끝난 뒤 재빌드하고 MPPI 비교를 다시 돌린다. 결과는 `docs/benchmarks/navigation/dwb_vs_mppi_sim_20261222.md`에 적는다.
+- 호스트: 재빌드 때 "alignment 32"를 읽었다. 플러그인 심볼이 `aligned_allocator<float, 32>`로 바뀌었다. MPPI 30구간에서 segfault 0, 28/30 성공(실패 2는 S4 시간 초과, `docs/benchmarks/navigation/dwb_vs_mppi_sim_20261222.md`).
 
 ## 재발 방지
 - Nav2 플러그인을 xtensor로 만들 때는 Nav2와 같은 xtensor 매크로로 빌드한다. 확인 방법: `nm -DC <플러그인>.so | grep -o 'uvector<float, [^>]*>'` 결과가 `libmppi_critics.so`와 같아야 한다.
