@@ -5,7 +5,9 @@
 - 상태: 해결 (Jetson 빌드·시험 통과, 호스트 재빌드·재시험은 아래 "확인")
 
 ## 증상
-호스트 Gazebo에서 DWB/MPPI 비교 큐를 돌렸다(`CTRL=mppi`, `nav2_params_mppi.yaml`). 첫 목표를 받자마자 `controller_server`가 exit code −11(segfault)로 죽었다. lifecycle 관리자가 Nav2를 내려서 이후 목표 29개가 모두 `rejected`였다. 같은 설정에서 LateralRatioCritic을 끈 `mppi_nolr`는 죽지 않았다.
+호스트 Gazebo에서 DWB/MPPI 비교 큐를 돌렸다(`CTRL=mppi`, `nav2_params_mppi.yaml`). 첫 목표를 받자마자 `controller_server`가 exit code −11(segfault)로 죽었다. lifecycle 관리자가 Nav2를 내려서 이후 목표 29개가 모두 `rejected`였다.
+
+함께 발견한 것: 호스트의 MPPI 변형 파일이 오래된 상태였다. 변형은 git이 추적하지 않는 생성 파일(`tools/nav/ab_params/.gitignore`)이라 호스트에는 11-22에 만든 `nav2_params_mppi.yaml`만 있었다. `_nolr` 파일은 아예 없어서 `mppi_nolr` 단계는 Nav2가 뜨지 못했다. 따라서 "LateralRatioCritic을 끄면 죽지 않는다"는 대조는 이번에 얻지 못했다. → `sim_avoid_run.sh`가 MPPI 변형을 쓸 때마다 `make_variants.sh`로 다시 만든다.
 
 ## 원인
 - 설치된 `nav2_mppi_controller`는 `XTENSOR_USE_XSIMD`로 빌드돼 있다. 그래서 `xt::xtensor<float, 1>`이 `uvector<float, xsimd::aligned_allocator<float, N>>`이다. N은 Jetson(arm64)에서 16, 호스트(amd64, AVX 빌드)에서 32다. `nm -DC libmppi_critics.so`로 확인했다.

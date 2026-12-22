@@ -20,7 +20,11 @@ source /opt/ros/jazzy/setup.bash; source "$ROOT/install/setup.bash"
 CTRL=${CTRL:-dwb}; TAG=${TAG:-$CTRL}; LOGDIR=${LOGDIR:-/tmp}
 case "$CTRL" in
   dwb) PF="" ;;
-  mppi|mppi_nolr|mppi_nodb) PF="params_file:=$ROOT/tools/nav/ab_params/nav2_params_${CTRL}.yaml" ;;
+  # The variants are generated, untracked files: regenerate them from this checkout's nav2_params.yaml every run.
+  # 2026-12-22 the host still had an 11-22 nav2_params_mppi.yaml and no _nolr file at all (troubleshooting/080).
+  # 한글: 변형은 git이 추적하지 않는 생성 파일 → 매번 이 체크아웃의 nav2_params.yaml로 다시 만든다(호스트에 옛 파일이 남아 있었다).
+  mppi|mppi_nolr|mppi_nodb) bash "$ROOT/tools/nav/ab_params/make_variants.sh" >/dev/null || exit 1
+    PF="params_file:=$ROOT/tools/nav/ab_params/nav2_params_${CTRL}.yaml" ;;
   *) PF="params_file:=$CTRL" ;;
 esac
 [ -n "${PARAMS:-}" ] && PF="params_file:=$PARAMS"

@@ -6,8 +6,10 @@
 # Usage: make_variants.sh, then
 #   ros2 launch jetrover_navigation nav2.launch.py params_file:=$HOME/jetrover_ws/tools/nav/ab_params/nav2_params_wobble_limited.yaml
 set -euo pipefail
-src=~/jetrover_ws/install/jetrover_navigation/share/jetrover_navigation/config/nav2_params.yaml
 dir=$(cd "$(dirname "$0")" && pwd)
+# Source = this checkout's config (2026-12-22): it used ~/jetrover_ws/install, which on the Gazebo host is an old
+# 10-18 checkout (troubleshooting/080). 한글: 원본은 이 체크아웃의 설정 — 예전엔 ~/jetrover_ws/install을 읽어 호스트에서 옛 설정이 됐다.
+src=$(cd "$dir/../../.." && pwd)/src/jetrover_navigation/config/nav2_params.yaml
 test_only='s|^\(\s*\)BaseObstacle.scale: 0.1 .*|\1BaseObstacle.scale: 0.02  # WOBBLE TEST ONLY (default 0.1)|'
 sed -e "$test_only" "$src" > "$dir/nav2_params_wobble_limited.yaml"
 sed -e "$test_only" \
