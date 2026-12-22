@@ -18,6 +18,7 @@ from qdrant_client import QdrantClient, models
 PROJECT = Path(__file__).resolve().parents[3]
 STORE = Path.home() / '.local/share/jetinspect-ops/knowledge'
 MODEL = 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2'
+SEARCH_WAIT_S = 3.0   # how long a search waits for the store lock / 검색이 저장소 잠금을 기다리는 시간
 SOURCES = {
     'prd/jetinspect-m-pipelines.md': '계획',
     'prd/dashboard-sensor-calibration.md': '계획',
@@ -137,7 +138,10 @@ class Knowledge:
         query = re.sub(r'라이더', '라이다', query)
         if self.live_question(query):
             return []
-        if not self.lock.acquire(blocking=False):
+        # Queue briefly behind another search (~0.1 s each) instead of failing at once; a rebuild still fails after
+        # the wait. Concurrent users got 503 for 94 % of searches (2026-12-22, prd/offline-remaining-plan-20261222.md V).
+        # 한글: 다른 검색(각 약 0.1초) 뒤에 잠깐 줄을 선다. 재색인 중이면 기다린 뒤 실패. 동시 사용자 검색의 94 %가 503이었다.
+        if not self.lock.acquire(timeout=SEARCH_WAIT_S):
             raise RuntimeError('색인 또는 다른 질의가 진행 중입니다')
         try:
             name = self.active()

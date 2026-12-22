@@ -123,10 +123,19 @@ if os.environ.get('BROWSER_TEST_HMI_FILE'):
             raise HTTPException(status_code=503) from None
 
 
-@app.get('/api/knowledge/answer')
-def test_knowledge_answer(q: str):
-    """Provide synthetic document evidence for browser tests. / 브라우저 시험용 가상 문서 근거를 제공한다."""
-    return {'answer': '시험 문서 원문입니다.', 'results': [{'source': 'test/sensor.md', 'text': '시험 문서 원문입니다.'}]}
+if os.environ.get('KNOWLEDGE_TEST_STORE'):
+    # The real knowledge API on a COPY of the vector store: the running dashboard holds the Qdrant local-store
+    # lock (prd/offline-remaining-plan-20261222.md V). 한글: 실제 지식 API를 벡터 저장소 복사본으로 — 운영
+    # 대시보드가 Qdrant 로컬 저장소 잠금을 잡고 있어 원본은 열 수 없다.
+    import knowledge_routes
+    from knowledge import Knowledge
+    knowledge_routes._instance = Knowledge(store=Path(os.environ['KNOWLEDGE_TEST_STORE']))
+    app.include_router(knowledge_routes.router)
+else:
+    @app.get('/api/knowledge/answer')
+    def test_knowledge_answer(q: str):
+        """Provide synthetic document evidence for browser tests. / 브라우저 시험용 가상 문서 근거를 제공한다."""
+        return {'answer': '시험 문서 원문입니다.', 'results': [{'source': 'test/sensor.md', 'text': '시험 문서 원문입니다.'}]}
 
 
 app.include_router(router)

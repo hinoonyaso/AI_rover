@@ -40,6 +40,31 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(self.db.search('라이다')[0]['source'], 'safe.md')
         self.assertNotIn('SECRET', str(self.db.browse()))
 
+    def test_concurrent_searches_queue_but_rebuild_still_blocks(self):
+        """Searches wait briefly for each other; a held lock past the wait still fails (offline plan 2 V)."""
+        import threading
+        self.db.rebuild()
+        results, errors = [], []
+
+        def worker():
+            for _ in range(5):
+                try:
+                    results.append(self.db.search('라이다')[0]['source'])
+                except RuntimeError as exc:
+                    errors.append(str(exc))
+        threads = [threading.Thread(target=worker) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual((len(results), errors), (20, []))
+        self.db.lock.acquire()   # e.g. a rebuild in progress / 재색인 중과 같은 상태
+        try:
+            with patch.object(knowledge, 'SEARCH_WAIT_S', 0.2), self.assertRaises(RuntimeError):
+                self.db.search('라이다')
+        finally:
+            self.db.lock.release()
+
     def test_failed_rebuild_preserves_active_generation(self):
         self.db.rebuild(); original = self.db.active()
         with patch.object(self.db, 'documents', side_effect=ValueError('failure')):
