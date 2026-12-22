@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 import yaml
 
@@ -21,22 +22,69 @@ sys.path.insert(0, str(ROOT_FOR_IMPORT / 'tools/ops/backend'))
 import bag_recorder  # noqa: E402  (prd/mission-rosbag.md R1, no ROS imports)
 
 ROOT = Path(__file__).resolve().parents[2]
-PR_SET_PDEATHSIG = 1
+SESSION_TOKEN_ENV = 'JETINSPECT_SESSION_TOKEN'
 
 
-def die_with_parent():
-    """Preexec_fn: the child gets SIGTERM when this session dies, even by SIGKILL (Linux prctl).
+def session_processes(token):
+    """Return PID -> process group of every process that inherited this session token (children, grandchildren).
 
-    A killed session used to orphan Gazebo/Nav2 on the host, and the view relay kept the ssh channel open so the
-    dashboard mission stayed running forever (prd/offline-remaining-plan-20261222.md R, troubleshooting/076).
-    한글: 세션이 SIGKILL로 죽어도 하위 프로세스가 SIGTERM을 받게 한다. 전에는 Gazebo·Nav2가 고아로 남고 경로 중계가
-    ssh 채널을 잡고 있어 대시보드 임무가 끝나지 않았다.
+    한글: 이 세션 표식을 물려받은 모든 프로세스(자식·손자)의 PID와 프로세스 그룹.
     """
-    import ctypes
-    ctypes.CDLL('libc.so.6', use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
-    # The parent may already be gone between fork and prctl. / fork와 prctl 사이에 부모가 이미 죽었을 수 있다.
-    if os.getppid() == 1:
-        os.kill(os.getpid(), signal.SIGTERM)
+    marker = f'{SESSION_TOKEN_ENV}={token}'.encode()
+    found = {}
+    for entry in Path('/proc').iterdir():
+        if not entry.name.isdigit() or int(entry.name) == os.getpid():
+            continue
+        try:
+            if marker in (entry / 'environ').read_bytes().split(b'\0'):
+                found[int(entry.name)] = os.getpgid(int(entry.name))
+        except (OSError, ProcessLookupError):
+            continue
+    return found
+
+
+def watchdog(session_pid, token):
+    """Separate process: once the session is gone, unwind whatever it left with SIGINT -> SIGTERM -> SIGKILL.
+
+    A SIGKILLed session (OOM killer, kill -9) used to orphan Gazebo/Nav2/rosbag on the host, and the view relay kept
+    the ssh channel open so the dashboard mission never ended (prd/offline-remaining-plan-20261222.md R,
+    troubleshooting/076). After a normal end the session has already stopped everything and this finds nothing.
+    한글: 별도 프로세스. 세션이 사라지면 남긴 프로세스를 SIGINT → SIGTERM → SIGKILL로 정리한다. 세션이 SIGKILL로 죽으면
+    Gazebo·Nav2·rosbag이 고아로 남고 경로 중계가 ssh 채널을 잡아 대시보드 임무가 끝나지 않았다. 정상 종료 뒤에는
+    이미 다 정리돼 있어 아무것도 찾지 않는다.
+    """
+    while True:
+        try:
+            os.kill(session_pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(1)
+    for sig, wait in ((signal.SIGINT, 10), (signal.SIGTERM, 5), (signal.SIGKILL, 2)):
+        left = session_processes(token)
+        if not left:
+            return
+        for group in set(left.values()):
+            try:
+                os.killpg(group, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+        end = time.monotonic() + wait
+        while time.monotonic() < end and session_processes(token):
+            time.sleep(.5)
+
+
+def start_watchdog(env):
+    """Tag the session environment and start its watchdog (no ssh channel inherited).
+
+    한글: 세션 환경에 표식을 달고 감시 프로세스를 띄운다(ssh 채널을 물려받지 않음).
+    """
+    token = uuid.uuid4().hex
+    env[SESSION_TOKEN_ENV] = token
+    clean = {k: v for k, v in env.items() if k != SESSION_TOKEN_ENV}
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--watchdog', str(os.getpid()), token],
+                     env=clean, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True, close_fds=True)
+    return token
 
 
 class Canceled(Exception):
@@ -82,7 +130,7 @@ def run_child(argv, env, procs):
     한글: 임무 하위 실행 하나를 끝까지 돌린다 — 일시정지·재개·취소 전달, 출력 중계, MISSION_RESULT 반환.
     """
     child = subprocess.Popen(argv, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=die_with_parent)
+                             stderr=subprocess.STDOUT, start_new_session=True)
     procs.append(child)
     cancel_sent = False
     buffer = b''
@@ -188,7 +236,7 @@ def wait_log(path, text, process, timeout):
 def run_checked(command, env, log, timeout):
     """Run one owned setup command with timeout and cancellation. / 소유한 준비 명령을 시간 제한과 취소 처리로 실행한다."""
     process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
-                               start_new_session=True, preexec_fn=die_with_parent)
+                               start_new_session=True)
     try:
         end = time.monotonic() + timeout
         while process.poll() is None and time.monotonic() < end:
@@ -411,6 +459,9 @@ def start_mission_bag(kind, env):
 
 def main():
     """Prepare, run, and clean up an isolated Gazebo mission. / 격리 Gazebo 임무를 준비·실행·정리한다."""
+    if sys.argv[1:2] == ['--watchdog'] and len(sys.argv) == 4:
+        watchdog(int(sys.argv[2]), sys.argv[3])
+        return
     require_simulation()
     # Station kinds take an optional scenario that sets the fixture: normal / abnormal (I7).
     # 한글: 점검 지점 임무는 모형 상태를 정하는 시나리오(normal/abnormal)를 선택적으로 받는다.
@@ -457,6 +508,7 @@ def main():
             conflicts = {'/base_node', '/controller_manager', '/amcl', '/map_server', '/bt_navigator', '/ros_gz_bridge'}
             if conflicts.intersection(nodes.stdout.splitlines()):
                 raise RuntimeError('gazebo_environment_busy')
+            start_watchdog(env)   # before the first owned child / 첫 하위 프로세스보다 먼저
             check_cancel()
             with (directory / 'gazebo.log').open('w+') as gzlog, (directory / 'nav.log').open('w+') as navlog, (directory / 'setup.log').open('w+') as setup:
                 # Every dashboard mission starts at the clear spawn; the wall-side default made
@@ -471,7 +523,7 @@ def main():
                     spawn += [f'world:={COMBO_WORLD}', 'arm_mode:=moveit', 'grasp_attach:=true']
                 gazebo = subprocess.Popen(['ros2', 'launch', 'jetrover_gazebo', 'sim.launch.py', 'gui:=false', 'depth_obstacles:=true', *spawn],
                                           cwd=ROOT, env=env, stdout=gzlog, stderr=subprocess.STDOUT,
-                                          start_new_session=True, preexec_fn=die_with_parent)
+                                          start_new_session=True)
                 wait_log(directory / 'gazebo.log', 'Configured and activated mecanum_drive_controller', gazebo, 100)
                 if combo:
                     detach_parked_cubes(env, setup)
@@ -509,7 +561,7 @@ def main():
                     # NOT_CONVERGED). 한글: 태그 정렬(fine) 전에는 하지 않는다(반복 사이 재위치로 수렴 실패).
                     nav_command += ['relocalize:=normal', 'relocalize_min_score:=0.70']
                 nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
-                                       start_new_session=True, preexec_fn=die_with_parent)
+                                       start_new_session=True)
                 # Fast DDS sometimes drops a lifecycle change_state response ("failed to send response ... client will
                 # not receive response"): the lifecycle manager then waits forever (map_server, amcl, controller_server
                 # seen). Both managers are normally active 1 / 6 s after launch, so wait for both and relaunch Nav2 up to
@@ -527,7 +579,7 @@ def main():
                     navlog.flush()
                     print('MISSION_STAGE gazebo_nav_relaunch', flush=True)
                     nav = subprocess.Popen(nav_command, cwd=ROOT, env=env, stdout=navlog, stderr=subprocess.STDOUT,
-                                           start_new_session=True, preexec_fn=die_with_parent)
+                                           start_new_session=True)
                 if tour or combo:
                     # Localize with the trial's checks (sim clock, spawn pose, AMCL) but send no goal, then start the
                     # inspection action server; the BT runner drives the tour.
@@ -542,7 +594,7 @@ def main():
                     server = subprocess.Popen(['/usr/bin/python3', str(ROOT / 'tools/mission/inspection_action_server.py'),
                                                '--ros-args', '-p', 'use_sim_time:=true'],
                                               cwd=ROOT, env=env, stdout=inspect_log, stderr=subprocess.STDOUT,
-                                              start_new_session=True, preexec_fn=die_with_parent)
+                                              start_new_session=True)
                 bag = start_mission_bag(sys.argv[1], env)
                 print('MISSION_STAGE gazebo_navigation', flush=True)
                 args = ['/usr/bin/python3', str(ROOT / 'tools/mission/gazebo_nav_trial.py'), '--managed']
@@ -571,7 +623,7 @@ def main():
                 relay = subprocess.Popen(['/usr/bin/python3', str(ROOT / 'tools/mission/mission_view_relay.py'),
                                           *(['--pose'] if tour or fetch or combo else [])],
                                          cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stderr=setup,
-                                         start_new_session=True, preexec_fn=die_with_parent)
+                                         start_new_session=True)
                 if combo:
                     fetch_args = ['/usr/bin/python3', str(ROOT / 'tools/sim/fetch_trials.py'), '--managed', '--from-here',
                                   '--colour', scenario]

@@ -162,5 +162,41 @@ class InspectAndFetchTests(unittest.TestCase):
             os.close(write)
 
 
+
+class WatchdogTests(unittest.TestCase):
+    def test_killed_session_leftovers_are_unwound(self):
+        """A SIGKILLed session's tagged processes are stopped, also one ignoring SIGINT/SIGTERM (R, 076)."""
+        import signal
+        import subprocess
+        import sys
+        import time
+        import uuid
+        token = uuid.uuid4().hex
+        env = dict(os.environ, **{session.SESSION_TOKEN_ENV: token})
+        fake_session = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])
+        plain = subprocess.Popen(['sleep', '120'], env=env, start_new_session=True)
+        stubborn = subprocess.Popen([sys.executable, '-c', 'import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); '
+                                     'signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(120)'],
+                                    env=env, start_new_session=True)
+        clean = {k: v for k, v in env.items() if k != session.SESSION_TOKEN_ENV}
+        dog = subprocess.Popen([sys.executable, session.__file__, '--watchdog', str(fake_session.pid), token],
+                               env=clean, start_new_session=True)
+        try:
+            time.sleep(1.5)
+            self.assertIsNone(plain.poll())   # session alive -> nothing touched / 세션이 살아 있으면 건드리지 않음
+            self.assertEqual(set(session.session_processes(token)), {plain.pid, stubborn.pid})
+            fake_session.send_signal(signal.SIGKILL)
+            fake_session.wait()
+            dog.wait(timeout=30)
+            self.assertEqual(plain.wait(timeout=1), -signal.SIGINT)
+            self.assertEqual(stubborn.wait(timeout=1), -signal.SIGKILL)
+            self.assertEqual(session.session_processes(token), {})
+        finally:
+            for process in (fake_session, plain, stubborn, dog):
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+
+
 if __name__ == '__main__':
     unittest.main()
