@@ -48,7 +48,7 @@ def watchdog(session_pid, token):
 
     A SIGKILLed session (OOM killer, kill -9) used to orphan Gazebo/Nav2/rosbag on the host, and the view relay kept
     the ssh channel open so the dashboard mission never ended (prd/offline-remaining-plan-20261222.md R,
-    troubleshooting/076). After a normal end the session has already stopped everything and this finds nothing.
+    troubleshooting/078). After a normal end the session has already stopped everything and this finds nothing.
     한글: 별도 프로세스. 세션이 사라지면 남긴 프로세스를 SIGINT → SIGTERM → SIGKILL로 정리한다. 세션이 SIGKILL로 죽으면
     Gazebo·Nav2·rosbag이 고아로 남고 경로 중계가 ssh 채널을 잡아 대시보드 임무가 끝나지 않았다. 정상 종료 뒤에는
     이미 다 정리돼 있어 아무것도 찾지 않는다.

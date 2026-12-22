@@ -77,7 +77,9 @@ def inject_kill(target, server):
         os.kill(pids[0], 9)
         return pids
     if target == 'session':
-        pick = ("ps -eo pid,args | awk '$2 == \"/usr/bin/python3\" && $3 ~ /gazebo_managed_session\\.py$/ {print $1}'")
+        # The session's own watchdog runs the same script with --watchdog. / 감시 프로세스(--watchdog)는 제외
+        pick = ("ps -eo pid,args | awk '$2 == \"/usr/bin/python3\" && $3 ~ /gazebo_managed_session\\.py$/ "
+                "&& $4 != \"--watchdog\" {print $1}'")
         out = subprocess.run(['ssh', '-o', 'BatchMode=yes', HOST, pick], capture_output=True, text=True, timeout=30)
         pids = out.stdout.split()
         if len(pids) != 1:

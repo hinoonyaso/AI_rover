@@ -109,3 +109,4 @@
 - [075 Gazebo FetchObject 큐브를 든 뒤 출발 못함](075-fetch-carry-depth-gate-stop.md) — 확인 단계가 팔을 look_floor에 둔 채 끝나 depth 홈 자세 게이트가 발행을 멈추고 collision_monitor가 정지(360 s 무이동). 주행 전 팔을 홈으로(`--stow`). 해결.
 - [076 대시보드 물건 가져오기 세션에서 tag_align 노드 생성 실패](076-cyclone-participant-index-fetch-session.md) — Cyclone 루프백 탐색의 참가자 번호 0~9가 모자람 → fetch 세션만 60으로 늘려 해결.
 - [077 HMI 키오스크(Firefox snap) 서비스 즉시 종료·인증서 경고](077-hmi-kiosk-snap-firefox.md) — `NoNewPrivileges`가 snap의 setuid snap-confine을 막음 → 줄 제거. 자체 서명(CA:FALSE) 인증서는 certutil 신뢰로 안 됨 → 프로필 cert_override.txt에 지문 예외. 해결.
+- [078 대시보드 Gazebo 세션 강제 종료 시 고아 프로세스·끝나지 않는 임무](078-session-hard-kill-orphans.md) — 세션 SIGKILL 시 새 세션으로 띄운 Gazebo·Nav2·bag이 고아로 남고 경로 중계가 ssh 채널을 잡아 임무가 안 끝남. PDEATHSIG는 launch가 노드보다 먼저 죽어 폐기 → 환경 표식 + 감시 프로세스(SIGINT→SIGTERM→SIGKILL)로 해결.

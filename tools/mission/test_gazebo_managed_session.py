@@ -165,7 +165,7 @@ class InspectAndFetchTests(unittest.TestCase):
 
 class WatchdogTests(unittest.TestCase):
     def test_killed_session_leftovers_are_unwound(self):
-        """A SIGKILLed session's tagged processes are stopped, also one ignoring SIGINT/SIGTERM (R, 076)."""
+        """A SIGKILLed session's tagged processes are stopped, also one ignoring SIGINT/SIGTERM (R, 078)."""
         import signal
         import subprocess
         import sys
