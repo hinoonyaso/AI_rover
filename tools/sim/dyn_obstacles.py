@@ -176,6 +176,13 @@ def scenarios():
         # 0.45 m gap (footprint 0.28 + padding 2 x 0.05 = 0.38 m -> 3.5 cm each side) and 0.40 m to find the limit
         'N45': {'legs': leg, 'motions': _gate_motions(0.45)},
         'N40': {'legs': leg, 'motions': _gate_motions(0.40)},
+        # C90 (2026-12-22, checklist 8.11, prd/offline-remaining-plan-20261222.md T) 90-degree corner: a LiDAR-visible
+        # wall left of the lane (x 0.65, y 0.25-0.95) blocks the straight line to a goal in the west, so the robot
+        # drives north and turns left around the wall end; the rear corner sweeps past it.
+        # 한글: 90° 코너 — 차선 왼쪽 벽(x 0.65, y 0.25~0.95)이 서쪽 목표로 가는 직선을 막아, 북쪽으로 가다 벽 끝을 돌아
+        #       왼쪽으로 꺾는다(뒤 모서리가 벽 끝을 스침).
+        'C90': {'legs': {'AB': ((*A, 90.0), (0.35, 1.15))},
+                'motions': [Motion('gate_l', [(0.65, 0.60)], 0.0, yaw_deg=90.0, after_s=0.0, park_at_end=False)]},
     }
 
 

@@ -11,6 +11,7 @@ Scenarios (map = Gazebo world; the box is the 33 x 22 x 11 cm `object_0`; the 3 
   S1  (0.55, 0.40, 90 deg) -> (0.55, 1.20)               no obstacle on the line (box far away at 1.21, 0.78)
   S2  A (1.02, 0.30, 83) <-> B (1.00, 1.25)              box at (1.21, 0.78): its left edge 4.5 cm right of the line
   S4  A <-> B                                            box at (1.00, 0.78): in the middle of the line
+  S3  (0.47, 0.52, -100 deg) -> (1.00, 0.27)             goal ~75 deg to the side (real F2-4 stall), box as S2
 (simulation-room coordinates: the real F2 geometry, 20 cm further north, is not usable in the scanned room, see SCENARIOS)
 Each leg is its own trial. Output: Log/sim_avoid_trials.csv, Log/sim_avoid/<tag>_<scenario>_<leg>_<n>_<stamp>.json
 Success = Nav2 succeeded AND no contact (footprint-box gap > 0) AND the box was pushed < 2 cm.
@@ -66,6 +67,10 @@ SCENARIOS = {
     'S1': {'box': (1.21, 0.78), 'legs': {'AB': ((0.55, 0.40, 90.0), (0.55, 1.20))}},
     'S2': {'box': (1.21, 0.78), 'legs': {'AB': ((*A, 83.0), B), 'BA': ((*B, -97.0), A)}},
     'S4': {'box': (1.00, 0.78), 'legs': {'AB': ((*A, 83.0), B), 'BA': ((*B, -97.0), A)}},
+    # Goal about 75 deg to the side of the start heading: where the real F2-4 trial stalled (8.13.17; old
+    # tools/sim/run_scenarios.sh S3). Added for the DWB/MPPI comparison, prd/offline-remaining-plan-20261222.md S.
+    # 한글: 출발 방향 기준 옆 약 75°의 목표 — 실기 F2-4가 정체한 자리(옛 run_scenarios.sh S3). DWB/MPPI 비교용.
+    'S3': {'box': (1.21, 0.78), 'legs': {'AB': ((0.47, 0.52, -100.0), (1.00, 0.27))}},
 }
 # 동적 장애물 시나리오 D1~D4(8.16): 정지 상자 object_0은 방 밖으로 치우고 dyn_obstacles.py의 모델을 움직인다.
 # Dynamic-obstacle scenarios: object_0 is parked away; the models of dyn_obstacles.py move (motions rebuilt every trial).
@@ -475,7 +480,7 @@ def main():
     # all = 정지 상자 S1/S2/S4(예전과 같음), dyn = 동적 D1~D4 / all keeps its old meaning (static scenarios), dyn = D1-D4
     if args.scenario in ('all', 'dyn'):
         scens = [s for s in sorted(SCENARIOS) if bool(SCENARIOS[s].get('dyn')) == (args.scenario == 'dyn')
-                 and not s.startswith('N')]   # N50/N60 (narrow passage) run by name / 좁은 통로는 이름으로
+                 and not s.startswith(('N', 'C'))]   # N50/N60 (narrow), C90 (corner) by name / 좁은 통로·코너는 이름으로
     else:
         scens = args.scenario.split(',')
         bad = [s for s in scens if s not in SCENARIOS]
